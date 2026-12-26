@@ -72,6 +72,17 @@ For the shortcut's icon, copy one of the images in this folder to the SD card if
 Forwarders need Atmosphere with signature patches; installed unsigned titles can be flagged online, so stay offline
 or use emuMMC. Your console, your risk. This package does not include a forwarder.
 
+What is new in RC15 (0.9.0-rc15, build @BUILD_ID@)
+--------------------------------------------------------------------
+RC15 REPLACES rc14 (same title ID): install it over rc14 the same way (saves, settings and the shader cache stay). RC15 = RC14 + OC
+planner external-clock floor, opt-in open hint with Lab row 'Open hint (test)', clean-ups and tests. Nothing else changes defaults.
+  - [on] Overclock planner: with sys-clk (or another clock manager) running, "Boosted" and the other profiles never go below the
+    clock it already holds (RC14 could try to set the CPU to 1581 MHz under sys-clk's 1785). The overclock Info shows a "Clock manager"
+    row. Not yet measured on a console.
+  - [opt-in] Open hint (NGB_IO_OPEN_HINT), OFF by default: a repeat file check is skipped when opening. Settings > Lab > "Open hint
+    (test)" Default / On (restart needed), or the line NGB_IO_OPEN_HINT=1 in ngb-env.txt. Open prefetch (NGB_IO_OPEN_PREFETCH) stays OFF.
+  - Text and tests: Spanish accents in the Lab rows, the technical overview refreshed, scheduler property tests, make_unique clean-ups.
+
 What is new in RC14 (0.9.0-rc14, build @BUILD_ID@)
 --------------------------------------------------------------------
 RC14 REPLACES rc13 (same title ID): install it over rc13 the same way (saves, settings and the shader cache stay). Marks: [on] on by

@@ -53,6 +53,15 @@ Tests
                         check the change took (ENV_FILE line in boot-ui.log names the key); set it back to Default.
                         Then Export logs: the row shows the path of the ngb-logs file and the file is on the card.
 
+What is new in RC15 (0.9.0-rc15, build @BUILD_ID@)
+--------------------------------------------------------------------
+Check these in addition to the lists below:
+[ ] K. Clock manager   Only if you run sys-clk: Settings > Performance > Overclock = Boosted. The CPU clock must not drop below what
+                        sys-clk holds (see OC_SAMPLE in the diag: cpu_mhz stays at or above its Off value). The Info row "Clock manager"
+                        names it. Set Overclock back afterwards.
+[ ] L. Open hint       (optional) Settings > Lab > "Open hint (test)" = On, restart, load one level and compare the loading time with
+                        Default. Set the row back to Default.
+
 What is new in RC14 (0.9.0-rc14, build @BUILD_ID@)
 --------------------------------------------------------------------
 Check these in addition to the list above (the RC13 block below still applies):
