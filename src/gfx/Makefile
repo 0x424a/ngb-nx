@@ -60,6 +60,13 @@ $(BUILD)/test_draw_probe: $(T)/test_draw_probe.cpp $(T)/draw_probe.hpp $(BUILD)/
 $(BUILD)/ngb-scene-tool: $(T)/scene_tool.cpp $(T)/draw_probe.hpp $(BUILD)/libngbgfx.a $(LIB_HDR)
 	$(CXX) $(CXXFLAGS) $< $(BUILD)/libngbgfx.a -o $@
 
+# L4 B2 micro-benchmark (not a test; optimised, no sanitizers): make -C src/gfx bench-const
+bench-const: $(BUILD)/bench/bench_const_upload
+	$(BUILD)/bench/bench_const_upload && NGB_PGRAPH_CONST_VEC4=0 $(BUILD)/bench/bench_const_upload
+$(BUILD)/bench/bench_const_upload: $(T)/bench_const_upload.cpp $(addprefix $(T)/,nv_streams.hpp) $(LIB_SRC) $(LIB_HDR)
+	@mkdir -p $(BUILD)/bench
+	$(CXX) -std=c++17 -O2 -Wall -Wextra -Werror $(T)/bench_const_upload.cpp $(LIB_SRC) -o $@
+
 test: all
 	@set -e; for t in $(TESTS); do (cd $(T) && "$(CURDIR)/$(BUILD)/$$t"); done
 	@$(MAKE) --no-print-directory scenes
@@ -91,4 +98,4 @@ $(BUILD)/ngb-vk-scene-runner: $(T)/vk/vk_scene_runner.cpp $(LIB_SRC) $(LIB_HDR)
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all test scenes bless vk-runner clean capture-replay
+.PHONY: bench-const all test scenes bless vk-runner clean capture-replay

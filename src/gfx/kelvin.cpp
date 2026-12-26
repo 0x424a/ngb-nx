@@ -329,6 +329,16 @@ const std::array<KOp, 2048>& kelvin_op_table() {
     return t;
 }
 
+}  // namespace
+
+// L4 B2: NGB_PGRAPH_CONST_VEC4=0 keeps the per-word constant stores of method_span (Kelvin::constant_span); read once.
+bool Kelvin::const_vec4() {
+    static const bool on = [] { const char* e = std::getenv("NGB_PGRAPH_CONST_VEC4"); return !(e && e[0] == '0'); }();
+    return on;
+}
+
+namespace {
+
 // NGB_PGRAPH_KELVIN_TABLE=0: classify every method with the range checks (the order before ADR 0041), for A/Bs.
 bool table_dispatch() {
     static const bool on = [] { const char* e = std::getenv("NGB_PGRAPH_KELVIN_TABLE"); return !(e && e[0] == '0'); }();
@@ -693,6 +703,7 @@ std::size_t Kelvin::method_span(const std::uint32_t* it, std::size_t n) {
                              : in_window(m0, M_TRANSFORM_CONSTANT) ? static_cast<std::uint32_t>(M_TRANSFORM_CONSTANT)
                                                                    : 0u;
     if (!base || !table_dispatch()) return 0;
+    if (base == M_TRANSFORM_CONSTANT && const_vec4()) return constant_span(it, n);
     std::size_t k = 0;
     for (; k < n && it[k * kW + 2] == 0x97 && in_window(it[k * kW], base); ++k) {
         const unsigned s = (it[k * kW] - base) / 4;
@@ -712,6 +723,51 @@ std::size_t Kelvin::method_span(const std::uint32_t* it, std::size_t n) {
             if (s % 4 == 3) ++const_load_;
         }
     }
+    st_.methods += k;
+    st_.kelvin_methods += k;
+    return k;
+}
+
+// L4 B2 (NGB_PGRAPH_CONST_VEC4, kill switch =0): the constant window of method_span, one vec4 per store. Four items at
+// consecutive methods starting on a component-0 slot (s % 4 == 0, s + 1, s + 2, s + 3) write consts_[const_load_] with
+// one 16-byte copy of their params (the bit patterns, as as_f does) and advance const_load_ once; anything else (a
+// partial vec4, a repeated or out-of-order method, the end of the span) takes the per-word store of the generic path.
+// The dirty flags are set once for the span: vp_const_dirty_ and, for the indices ff_const_written watches (0-3, 59),
+// the FF groups. Same state, word for word, as the per-word loop (test_kelvin: const_vec4_matches_per_word).
+std::size_t Kelvin::constant_span(const std::uint32_t* it, std::size_t n) {
+    constexpr std::size_t kW = 3;
+    static_assert(sizeof(Vec4f) == 4 * sizeof(float), "Vec4f is four packed floats");
+    auto in_window = [](std::uint32_t m) { return m >= M_TRANSFORM_CONSTANT && m < M_TRANSFORM_CONSTANT + 128 && (m & 3) == 0; };
+    std::size_t k = 0;
+    bool wrote = false, ff_const = false, ff_misc = false;
+    auto note = [&](unsigned index) {
+        wrote = true;
+        ff_const = ff_const || index < 4;
+        ff_misc = ff_misc || index == 59;
+    };
+    while (k < n && it[k * kW + 2] == 0x97 && in_window(it[k * kW])) {
+        const std::uint32_t m = it[k * kW];
+        const unsigned s = (m - M_TRANSFORM_CONSTANT) / 4;
+        if (s % 4 == 0 && k + 3 < n && const_load_ < kVpConstants && it[(k + 1) * kW] == m + 4 && it[(k + 2) * kW] == m + 8 &&
+            it[(k + 3) * kW] == m + 12 && it[(k + 1) * kW + 2] == 0x97 && it[(k + 2) * kW + 2] == 0x97 &&
+            it[(k + 3) * kW + 2] == 0x97) {
+            const std::uint32_t w[4] = {it[k * kW + 1], it[(k + 1) * kW + 1], it[(k + 2) * kW + 1], it[(k + 3) * kW + 1]};
+            std::memcpy(&consts_[const_load_], w, sizeof w);
+            note(const_load_);
+            ++const_load_;
+            k += 4;
+            continue;
+        }
+        if (const_load_ < kVpConstants) {
+            set_comp(consts_[const_load_], s % 4, as_f(it[k * kW + 1]));
+            note(const_load_);
+        }
+        if (s % 4 == 3) ++const_load_;
+        ++k;
+    }
+    if (wrote) vp_const_dirty_ = true;
+    if (ff_const) ff_dirty_ |= kFfConst;
+    if (ff_misc) ff_dirty_ |= kFfMisc;
     st_.methods += k;
     st_.kelvin_methods += k;
     return k;

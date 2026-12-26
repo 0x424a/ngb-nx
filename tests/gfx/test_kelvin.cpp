@@ -924,6 +924,47 @@ TEST(method_span_matches_per_method) {
     CHECK_EQ(k.stats().methods, 2u);
 }
 
+// L4 B2 (Kelvin::constant_span, NGB_PGRAPH_CONST_VEC4): constant spans of every shape (aligned vec4 runs, partial and
+// misaligned runs, repeated and out-of-order methods, a class break, loads running past the last constant) leave the
+// same Kelvin state as one method() per word; capture_state lists every constant, so equal lists = equal constants.
+TEST(const_vec4_matches_per_word) {
+    std::uint32_t seed = 12345;
+    auto rnd = [&seed] { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
+    std::size_t spanned = 0;
+    for (int round = 0; round < 400; ++round) {
+        std::vector<std::uint32_t> words;   // method, param, class
+        const std::uint32_t load = round % 7 == 0 ? 186 + rnd() % 8 : rnd() % 192;
+        words.insert(words.end(), {0x1EA4, load, 0x97});
+        const int items = 1 + static_cast<int>(rnd() % 64);
+        std::uint32_t slot = rnd() % 32;
+        for (int i = 0; i < items; ++i) {
+            const unsigned shape = rnd() % 16;
+            if (shape == 0) slot = rnd() % 32;          // jump inside the window
+            const std::uint32_t cls = shape == 1 ? 0x62 : 0x97;
+            words.insert(words.end(), {0x0B80 + 4 * slot, rnd() ^ (rnd() << 12), cls});
+            if (shape != 2) slot = (slot + 1) % 32;     // shape 2: the same method again
+        }
+        NvCpuRenderer ra, rb;
+        ngbt_nv::Stream t = ngbt_nv::scene_vp_ops();
+        Kelvin a(ra, &t.ram), b(rb, &t.ram);
+        const std::size_t n = words.size() / 3;
+        for (std::size_t i = 0; i < n; ++i) {
+            const std::uint32_t m = words[3 * i], cls = words[3 * i + 2];
+            if (Kelvin::may_span(cls, m))
+                if (const std::size_t got = a.method_span(&words[3 * i], n - i)) { i += got - 1; spanned += got; continue; }
+            a.method(cls, m, words[3 * i + 1]);
+        }
+        for (std::size_t i = 0; i < n; ++i) b.method(words[3 * i + 2], words[3 * i], words[3 * i + 1]);
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> sa, sb;
+        a.capture_state(&sa);
+        b.capture_state(&sb);
+        CHECK(sa == sb);
+        CHECK_EQ(a.stats().methods, b.stats().methods);
+        CHECK_EQ(a.stats().kelvin_methods, b.stats().kelvin_methods);
+    }
+    CHECK(spanned > 1000u);
+}
+
 TEST(ff_fog_and_texgen) {
     ngbt_nv::Stream t = ngbt_nv::scene_ff_fog_texgen();
     NvCpuRenderer r;
