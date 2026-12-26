@@ -65,6 +65,25 @@ int pusher_core(const CorePlan& plan) {
     return -1;
 }
 
+bool parse_pusher_core(const char* text, int* core) {
+    if (!text || (text[0] != '1' && text[0] != '2') || text[1] != '\0') return false;
+    if (core) *core = text[0] - '0';
+    return true;
+}
+
+int pusher_core(const CorePlan& plan, int requested, bool* honoured) {
+    if (honoured) *honoured = false;
+    if (requested == 1 || requested == 2) {
+        const int g = plan.core[static_cast<int>(ThreadRole::Guest)];
+        for (int r = 0; r < kThreadRoles; ++r)
+            if (plan.core[r] == requested && requested != g) {
+                if (honoured) *honoured = true;
+                return requested;
+            }
+    }
+    return pusher_core(plan);
+}
+
 int record_core(const CorePlan& plan) {
     const int g = plan.core[static_cast<int>(ThreadRole::Guest)];
     for (ThreadRole r : {ThreadRole::Presenter, ThreadRole::Render}) {

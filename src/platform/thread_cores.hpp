@@ -53,6 +53,12 @@ constexpr int kPusherThreadPriority = 0x2C;
 // (a core the guest shares is the parse and the flip wait back on the game's core). -1: leave it unpinned, which on a
 // plan where every other core is the guest's means there is no better place.
 int pusher_core(const CorePlan& plan);
+// RC16 test flag NGB_PUSHER_CORE (opt-in, default = pusher_core(plan)): "1" or "2" asks for that core; anything else (unset, empty, 0, 3,
+// "2x", ...) is not a request. parse_pusher_core returns true and sets *core for a valid request.
+bool parse_pusher_core(const char* text, int* core);
+// The pusher's core with a request: the requested core when the plan uses it and it is not the guest's, else pusher_core(plan).
+// requested < 0 = no request. `honoured` (optional) says whether the request was used.
+int pusher_core(const CorePlan& plan, int requested, bool* honoured = nullptr);
 // Affinity mask for the pusher (and the render thread when its planned core is the guest's): every core in `avail`
 // except the guest's; 0 when that leaves nothing.
 std::uint64_t non_guest_mask(const CorePlan& plan, std::uint64_t avail);

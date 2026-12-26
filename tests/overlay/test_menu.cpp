@@ -1372,7 +1372,7 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
             return s == "NGB_GFX_BACKEND" ? "deko3d" : s == "NGB_GFX_DEKO3D_FAIL" ? "1" : nullptr;
         };
         CHECK(experiment_launch_value(experiments()[15], dk) == "One launch");
-        CHECK(experiments().size() == 21 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
+        CHECK(experiments().size() == 23 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
     }
     {   // Replay / Probe checks: hidden without a hook, run and report PASS / FAIL on the row and in the status
         Menu c = make();
@@ -1462,6 +1462,30 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
         auto env = [](const char* v) { return std::function<const char*(const char*)>([v](const char* k) -> const char* { return std::string(k) == "NGB_IO_OPEN_HINT" ? v : nullptr; }); };
         CHECK(experiment_launch_value(experiments()[20], env("1")) == "On" && experiment_launch_value(experiments()[20], env(nullptr)).empty() &&
               experiment_launch_value(experiments()[20], env("0")).empty());
+    }
+    {   // Pusher core (test) and Pusher timing (test): Default / Core 2 and Default / On, one key each
+        const auto pc_items = m.items();
+        const ItemView* pc = find_item(pc_items, Field::Exp21);
+        const ItemView* pt = find_item(pc_items, Field::Exp22);
+        CHECK(pc && pc->label == "Pusher core (test) (NGB_PUSHER_CORE)" && pc->value == "Default" && pc->policy == ApplyPolicy::Later);
+        CHECK(pt && pt->label == "Pusher timing (test) (NGB_PUSHER_CPU_TIME)" && pt->value == "Default" && pt->policy == ApplyPolicy::Later);
+        calls.clear();
+        m.set_value(Field::Exp21, 1);
+        CHECK(calls.size() == 1 && calls[0].key == "NGB_PUSHER_CORE" && calls[0].value == "2" && m.experiment_value(21) == "Core 2");
+        m.set_value(Field::Exp22, 1);
+        CHECK(calls.size() == 2 && calls[1].key == "NGB_PUSHER_CPU_TIME" && calls[1].value == "1" && m.experiment_value(22) == "On");
+        CHECK(m.experiments_restart_count() == 2);
+        m.set_value(Field::Exp21, 0);   // Default: the lines leave the file
+        m.set_value(Field::Exp22, 0);
+        CHECK(calls.size() == 4 && calls[2].value.empty() && calls[3].value.empty() && m.experiments_restart_count() == 0);
+        auto env = [](const char* k0, const char* v0) {
+            return std::function<const char*(const char*)>([k0, v0](const char* k) -> const char* { return std::string(k) == k0 ? v0 : nullptr; });
+        };
+        CHECK(experiment_launch_value(experiments()[21], env("NGB_PUSHER_CORE", "2")) == "Core 2" &&
+              experiment_launch_value(experiments()[21], env("NGB_PUSHER_CORE", "1")).empty() &&   // 1 is the default core: shown as Default
+              experiment_launch_value(experiments()[21], env("NGB_PUSHER_CORE", nullptr)).empty());
+        CHECK(experiment_launch_value(experiments()[22], env("NGB_PUSHER_CPU_TIME", "1")) == "On" &&
+              experiment_launch_value(experiments()[22], env("NGB_PUSHER_CPU_TIME", "0")).empty());
     }
     calls.clear();
     {   // launch values come from the three environment variables
