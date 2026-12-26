@@ -102,6 +102,7 @@
 #include "log_bundle.hpp"
 #include "remote_service.hpp"   // ngb-remote (RC16 B1): off unless sdmc:/switch/ngb-switch/remote.txt exists
 #include "remote_toml.hpp"
+#include "png.hpp"   // overlay::encode_png: the ngb-remote SCREENSHOT of the presented image
 #include "../../gfx/image.hpp"
 #include <ctime>
 #include "xbox_pad_bridge.hpp"
@@ -2492,7 +2493,7 @@ int main(int argc, char** argv) {
             std::snprintf(fps, sizeof fps, "%.1f", guest_rate.rate_fps());
             return "build=" + b + " renderer=" + rend + "(" + src + ") scene=" + scene + " fps=" + fps +
                    " uptime_s=" + std::to_string((now_ms() - overlap_t0) / 1000) + " menu=" + (session.menu().is_open() ? "open" : "closed") +
-                   " shot=renderer-target";
+                   " shot=" + (gf && std::string(rend) == "deko3d" ? "presented" : "renderer-target");
         };
         rh.menu = [&](bool open, std::string* why) {
             if (open) {
@@ -2560,9 +2561,18 @@ int main(int argc, char** argv) {
             session.request_exit();
             return "exiting (installed title: start it again from HOME)";
         };
-        rh.screenshot = [](std::vector<std::uint8_t>* png, std::string* why) {
-            // B1: the frame the renderer drew (the game surface, no overlay), read on the render thread at the next flip. The
-            // image the deko3d presenter actually queued comes with D-render's DisplayStack::read_presented (black-screen diag).
+        rh.screenshot = [&display](std::vector<std::uint8_t>* png, std::string* why) {
+            // 1. The image the deko3d presenter queued for display (#554: a copy of the swapchain image, any thread). Its
+            //    errors ("nothing presented yet", "queue in error state: ...") are the black-screen answer: returned as they are.
+            present::Image pi;
+            std::string perr;
+            if (display.read_presented(&pi, &perr)) {
+                *png = overlay::encode_png(pi);
+                return true;
+            }
+            if (!sw::screenshot_falls_back(perr)) return *why = "deko3d presented image: " + perr, false;
+            // 2. Vulkan or framebuffer presenter: the frame the renderer drew (the game surface, no overlay), read on the
+            //    render thread at the next flip.
             boot::GameFrames* gf = g_frames.load(std::memory_order_acquire);
             if (!gf) return *why = "no renderer yet", false;
             struct Shot {

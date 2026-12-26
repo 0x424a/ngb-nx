@@ -67,4 +67,11 @@ inline std::uint64_t remote_to_switch_buttons(std::uint32_t m) {
     return out;
 }
 
+// SCREENSHOT source order (RC16 B1): the image the deko3d presenter queued (DisplayStack::read_presented); when the deko3d
+// presenter is not the one in use (Vulkan or framebuffer presenter) the renderer's surface instead. Any other read_presented
+// failure is the answer itself (it is what the black-screen debug needs to know), so no fallback hides it.
+inline bool screenshot_falls_back(const std::string& presented_err) {
+    return presented_err.rfind("deko3d presenter not active", 0) == 0;
+}
+
 }  // namespace ngb::sw
