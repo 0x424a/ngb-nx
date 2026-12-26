@@ -1095,11 +1095,11 @@ int main(int argc, char** argv) {
                 }
             }
             profiler = std::make_unique<ngb::prof::Profiler>(pc);
-            sampler.reset(new ngb::prof::Sampler(*profiler, nx_pc_source(boot_thread.handle), [] {
+            sampler = std::make_unique<ngb::prof::Sampler>(*profiler, nx_pc_source(boot_thread.handle), [] {
                 const int core = platform::audio_core(g_cores);
                 if (core >= 0) svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
                 svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kProfilerThreadPriority);
-            }));
+            });
             sampler->set_render_source(nx_render_pc_source());
             // RC12 event trace and the 100 ms stall watchdog ride on the profiler toggle: the rings are allocated here
             // (8 MiB, once), the watchdog runs on the sampler thread, STALL_* lines go to the diag log with PROF.
