@@ -57,6 +57,7 @@
 #include "../../pgraph/gpu_backend.hpp"
 #include "../../pgraph/pgraph_tap.hpp"
 #if NGB_HAVE_DEKO3D
+#include "../gfx_dk/dk_present.hpp"
 #include "../gfx_dk/dk_renderer.hpp"
 #include "../dktest/dk_selftest.hpp"
 #endif
@@ -1177,6 +1178,9 @@ int main(int argc, char** argv) {
         }, &st_session);
     std::unique_ptr<pgraph::GpuBackend> native_gpu;
 #if NGB_HAVE_DEKO3D
+    sw::DkNvRenderer* dk_diag = nullptr;   // RC16 DK_STATUS: the deko3d renderer (owned by GameFrames once it starts)
+#endif
+#if NGB_HAVE_DEKO3D
     const bool dk_built = true;
 #else
     const bool dk_built = false;
@@ -1261,9 +1265,17 @@ int main(int argc, char** argv) {
     // snapshot path is chosen with the consumer active.
     if (native_gpu) {
         if (present::Presenter* dk = display.open_deko3d(static_cast<sw::DkNvRenderer&>(*native_gpu), nwindowGetDefault(), mode,
-                                                         [&](const char* n, const std::string& d) { milestone(n, d); }))
+                                                         [&](const char* n, const std::string& d) { milestone(n, d); })) {
             pres = dk;
-        else {
+            // RC16 black-screen diag (deko3d only): the state at boot, then one known pattern through the real present path,
+            // read back and compared (DK_PRESENT_CHECK PASS/FAIL; FAIL names the reason, e.g. the framebuffer presenter).
+            auto& dkr = static_cast<sw::DkNvRenderer&>(*native_gpu);
+            dk_diag = &dkr;
+            milestone("DK_STATUS", sw::dk_status_line(dkr).substr(10));
+            std::string pc;
+            sw::dk_present_check(dkr, *pres, &pc);
+            milestone("DK_PRESENT_CHECK", pc.substr(17));
+        } else {
             milestone(ms::kFail, "display-open after deko3d, console fallback");
             ml.close();
             return console_fallback(argc, argv, version, threaded ? &job : nullptr);
@@ -2247,6 +2259,11 @@ int main(int argc, char** argv) {
                           "device_wait_timeouts=%lld hold_releases=%lld",
                           gc[0], gcpu >= 0 ? (long long)(gcpu / 1000000) : -1LL, gc[1], gc[2], gc[3], gc[4], gc[5]);
             diag_note(b);
+#if NGB_HAVE_DEKO3D
+            // RC16 black-screen diag, deko3d only: the renderer and presenter state at the same cadence.
+            // GameFrames owns it; after an R-06 fallback to the CPU renderer it may be gone, so only while it still draws.
+            if (dk_diag && frames.kind() != boot::GameFrames::Kind::Cpu) diag_note(sw::dk_status_line(*dk_diag));
+#endif
             {   // RC13 C2: device_wait_ms above split by what the pusher was doing (same cadence, cumulative, log only)
                 long long dw[NGB_BOOT_DEV_WAIT] = {};
                 ngb_boot_dev_wait(dw);
