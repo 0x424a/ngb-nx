@@ -319,6 +319,26 @@ TEST(device_waits_are_split_by_kind) {
         const Scheduler::LiveClock lc = s.live_clock();   // the console DEV_WAIT line reads these relaxed copies
         for (int k = 0; k < Config::kDeviceWaitKinds; ++k) CHECK(lc.device_wait_kind_ns[k] == st.device_wait_kind_ns[k]);
     }
+    FOR_EACH_BACKEND(b) {   // RC16 E6: the census names where the guest was when it was held
+        FakeDevice d;
+        Scheduler s(device_cfg(b, d));
+        ngb_handle t, h;
+        s.create_timer(false, &t);
+        s.set_timer_ns(t, 16'666'667, 0, nullptr, nullptr);
+        std::thread dev([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+            d.busy.store(false, std::memory_order_release);
+        });
+        s.create_thread([&] { s.wait_ns(t, ms(100)); }, 8, &h);   // a timed wait on a timer object
+        CHECK(s.run() == RunResult::AllExited);
+        dev.join();
+        const Stats& st = s.stats();
+        uint64_t steps = 0;
+        for (uint64_t v : st.hold_census_steps) steps += v;
+        CHECK(st.device_waits > 0 && steps == st.device_waits);          // every counted wait lands in one mask
+        CHECK(st.hold_census_steps[(1u << 4) | (1u << 7)] == st.device_waits);   // idle dispatcher, timer object, timed
+        CHECK(st.hold_census_ns[(1u << 4) | (1u << 7)] > 0);
+    }
     FOR_EACH_BACKEND(b) {   // no hook: the split stays empty
         FakeDevice d;
         Scheduler s(device_cfg(b, d));
