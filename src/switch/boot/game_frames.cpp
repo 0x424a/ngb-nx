@@ -236,6 +236,7 @@ struct GameFrames::Impl final : pgraph::PgraphTap::Consumer {
             }
         } at_end{this, counters};
         if (counters.cap_ref) write_capture_ref(s, counters);
+        if (shot_pending.load(std::memory_order_acquire)) take_shot(s);
         if (gpu_on.load(std::memory_order_acquire) && snap && kind_now.load(std::memory_order_relaxed) == Kind::Vulkan) {
             std::uint64_t avoid;
             {
@@ -276,6 +277,21 @@ struct GameFrames::Impl final : pgraph::PgraphTap::Consumer {
 
     // R5: the captured frame's surface (<path>.ref.png) and a settings/clock record (<path>.settings.txt), next to the
     // capture. Render thread, once per armed capture (the capture's own write already hitches this frame).
+    std::atomic<bool> shot_pending{false};   // ngb-remote SCREENSHOT (request_shot)
+    std::mutex shot_mu;   // shot_done
+    GameFrames::ShotDone shot_done;
+    void take_shot(const gfx::NvSurface& s) {
+        GameFrames::ShotDone done;
+        {
+            std::lock_guard<std::mutex> g(shot_mu);
+            done.swap(shot_done);
+        }
+        shot_pending.store(false, std::memory_order_release);
+        if (!done) return;
+        gfx::Image img;
+        const bool ok = renderer && renderer->read(s, &img) && img.w > 0 && img.h > 0;
+        done(ok, std::move(img), ok ? std::string() : std::string("the renderer could not read the frame back"));
+    }
     std::mutex cap_mu;   // cap_path, cap_meta, cap_context
     std::string cap_path, cap_meta;
     std::function<std::string()> cap_context;
@@ -944,6 +960,14 @@ bool GameFrames::arm_capture(const std::string& path, const std::string& meta) {
     std::lock_guard<std::mutex> g(impl_->cap_mu);
     impl_->cap_path = path;
     impl_->cap_meta = meta;
+    return true;
+}
+bool GameFrames::request_shot(ShotDone done) {
+    if (!impl_ || !impl_->kelvin || !done) return false;
+    std::lock_guard<std::mutex> g(impl_->shot_mu);
+    if (impl_->shot_pending.load(std::memory_order_acquire)) return false;
+    impl_->shot_done = std::move(done);
+    impl_->shot_pending.store(true, std::memory_order_release);
     return true;
 }
 void GameFrames::set_capture_context(std::function<std::string()> f) {
