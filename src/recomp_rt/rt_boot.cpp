@@ -523,7 +523,7 @@ int run(const BootOptions& opt, BootReport& rep) {
         if (const char* e = std::getenv("NGB_GAME_SPEED_LIGHT")) gc.light_down = e[0] != '0';
         g_gs_backoff_on.store(gc.down_backoff, std::memory_order_relaxed);
         if (gc.addresses_known()) {
-            rt->game_speed.reset(new rt::GameSpeed(gc));
+            rt->game_speed = std::make_unique<rt::GameSpeed>(gc);
             rt->log(gc.down_backoff ? "[boot] game speed (ADR 0040): controller on, step-down backoff on"
                                     : "[boot] game speed (ADR 0040): controller on, step-down backoff off (NGB_GAME_SPEED_BACKOFF=0)");
         } else {
@@ -586,7 +586,7 @@ int run(const BootOptions& opt, BootReport& rep) {
     rt->vfs.read_only_prefixes.push_back(game_dir);
     progress("files", "opening the game files");
     if (kshim::ngba::detect_layout(opt.root, rt->cfg.roots.game_dir) == kshim::ngba::Layout::Archive) {
-        rt->archive.reset(new kshim::ArchiveVfs(rt->vfs, game_dir));
+        rt->archive = std::make_unique<kshim::ArchiveVfs>(rt->vfs, game_dir);
         const std::string why = rt->archive->open_archive(opt.root);
         if (!why.empty()) {
             rt->log("[boot] game archive: " + why);
@@ -659,8 +659,8 @@ int run(const BootOptions& opt, BootReport& rep) {
             if (!why.empty()) rt->log("[boot] " + why);
         }
     }
-    rt->sched.reset(new sched::Scheduler(sc));
-    rt->adapter.reset(new glue::SchedAdapter(*rt->sched, rt->calls));
+    rt->sched = std::make_unique<sched::Scheduler>(sc);
+    rt->adapter = std::make_unique<glue::SchedAdapter>(*rt->sched, rt->calls);
     stage_mark("vfs_dirs");
     kshim::IVfs& game_vfs = rt->archive ? static_cast<kshim::IVfs&>(*rt->archive) : static_cast<kshim::IVfs&>(rt->vfs);
     kshim::IVfs* kernel_vfs = &game_vfs;
@@ -681,7 +681,7 @@ int run(const BootOptions& opt, BootReport& rep) {
         rt->vfs_deco = opt.vfs_wrap(game_vfs, h);
         if (rt->vfs_deco) kernel_vfs = rt->vfs_deco.get();
     }
-    rt->kernel.reset(new kshim::Kernel(rt->cfg, *kernel_vfs, *rt->adapter));
+    rt->kernel = std::make_unique<kshim::Kernel>(rt->cfg, *kernel_vfs, *rt->adapter);
     kshim::Kernel& k = *rt->kernel;
     // Crash lines name a fault inside the guest window as "guest va ..." (crash_context.hpp).
     platform::crash_context().guest_size.store(rep.guest_space ? (uint64_t(1) << 32) : uint64_t(rt->cfg.window));
@@ -790,7 +790,7 @@ int run(const BootOptions& opt, BootReport& rep) {
         return static_cast<sched::Scheduler*>(s)->now_ns();  // a plain read: safe inside the fault handler
     }});
     rt->devices.nv2a.set_method_sink(&rt->nv2a_methods);
-    rt->vblank.reset(new glue::VblankSource(*rt->sched, rt->devices.nv2a));
+    rt->vblank = std::make_unique<glue::VblankSource>(*rt->sched, rt->devices.nv2a);
     // RC12 event trace (docs/perf/EVENT_TRACE.md): this thread runs the guest; the stall watchdog reads the pusher through
     // these probes (atomic counters per tick, GET/PUT once per stall) until stop_pusher below clears them.
     ngb::etrace::set_thread_role(ngb::etrace::kRoleGuest);
@@ -828,8 +828,8 @@ int run(const BootOptions& opt, BootReport& rep) {
         platform::IXboxPadSource* src = opt.pads ? opt.pads : platform::pad_source();
         for (unsigned p = 0; p < 4; ++p) {
             if (p > 0 && !(src && src->read(static_cast<int>(p)).connected)) continue;
-            rt->pads[p].reset(new dev::XidGamepad(p, src));
-            rt->hubs[p].reset(new dev::UsbHub(3));
+            rt->pads[p] = std::make_unique<dev::XidGamepad>(p, src);
+            rt->hubs[p] = std::make_unique<dev::UsbHub>(3);
             rt->hubs[p]->attach(0, rt->pads[p].get());
             rt->usb0.attach(kPadRootPort[p], rt->hubs[p].get());
         }
@@ -911,7 +911,7 @@ int run(const BootOptions& opt, BootReport& rep) {
         g->usb1.tick(static_cast<unsigned>(frames));
     }, nullptr);
     if (opt.fault_handler && rep.guest_space && mem::posix::supported()) {
-        rt->pool.reset(new mem::ExceptionSlotPool(8, 16 * 1024));
+        rt->pool = std::make_unique<mem::ExceptionSlotPool>(8, 16 * 1024);
         mem::GuestWindow w;
         w.host_base = reinterpret_cast<uint64_t>(rt->space.base());
         if (!mem::posix::install(&rt->bus, w, rt->pool.get(), &rt->fault_log))
@@ -1001,11 +1001,11 @@ int run(const BootOptions& opt, BootReport& rep) {
         // clock reach the audio thread in small steps rather than one burst per (late) vblank. With the VP on its own
         // thread (ADR 0046) the tick is the guest's sign of life for the guest-fed voices (and the GP mailbox).
         if (start_apu_vp_thread(*rt->sched, rt->devices.apu)) rt->log("[boot] APU voice processor on its own thread (ADR 0046)");
-        rt->apu_tick.reset(new glue::ServiceTick(*rt->sched, 4'000'000, [](void*) { g->devices.apu.frame(); }, nullptr));
+        rt->apu_tick = std::make_unique<glue::ServiceTick>(*rt->sched, 4'000'000, [](void*) { g->devices.apu.frame(); }, nullptr);
         if (!rt->apu_tick->start()) rt->log("[boot] APU service tick not started");
     }
     if (opt.service_point) {
-        rt->service.reset(new glue::ServiceTick(*rt->sched, opt.service_period_ns, opt.service_point, opt.service_user));
+        rt->service = std::make_unique<glue::ServiceTick>(*rt->sched, opt.service_period_ns, opt.service_point, opt.service_user);
         if (!rt->service->start()) rt->log("[boot] service tick not started");
     }
 #if defined(NGB_PERF) && NGB_PERF > 0
@@ -1358,7 +1358,7 @@ void apu_pace_wall_now(bool feed_hold, int resume_frames) {
     g->devices.apu.set_guest_stall_ms(ab.stall_ms);
     g->devices.apu.set_pace_clock(dev::Apu::Clock{nullptr, [](void*) { return g_apu_wall(); }});
     if (start_apu_vp_thread(*g->sched, g->devices.apu)) g->log("[boot] APU voice processor on its own thread (ADR 0046)");
-    g->apu_tick.reset(new glue::ServiceTick(*g->sched, 4'000'000, [](void*) { g->devices.apu.frame(); }, nullptr));
+    g->apu_tick = std::make_unique<glue::ServiceTick>(*g->sched, 4'000'000, [](void*) { g->devices.apu.frame(); }, nullptr);
     if (!g->apu_tick->start()) g->log("[boot] APU service tick not started");
 }
 
