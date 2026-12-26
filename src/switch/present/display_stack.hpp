@@ -74,6 +74,9 @@ public:
     present::Presenter* open_deko3d(DkNvRenderer& r, void* nwindow, present::OutputMode mode, const Sink& sink);
     // The compositor made with that presenter, handed over once (null: none, the present loop reads frames back instead).
     std::unique_ptr<pgraph::Compositor> take_deko3d_compositor() { return std::move(dk_comp_); }
+    // RC16 black-screen diag (ngb-remote SCREENSHOT, the present check): a copy of the last image the deko3d presenter
+    // queued for display, RGBA8 tightly packed. Any thread. False with `err` when the deko3d presenter is not the one in use.
+    bool read_presented(present::Image* out, std::string* err);
     // Stops the deko3d consumer (before the renderer stops: no presented image may still be read). The presenter stays until the
     // stack goes (the exit path closes it). Idempotent; does nothing when open_deko3d was not used.
     void release_deko3d();

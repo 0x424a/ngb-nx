@@ -14,11 +14,15 @@
 #include <deko3d.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <cstdlib>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <string>
+
+#include <switch.h>
 
 #include "../../pgraph/picture_scale.hpp"
 #include "dk_overlay.hpp"
@@ -87,7 +91,7 @@ std::map<DkNvRenderer*, DkCompositor*> g_compositors;
 class DkBackend final : public present::Backend {
 public:
     DkBackend(DkNvRenderer& r, void* nwindow) : r_(r), win_(nwindow) {}
-    ~DkBackend() override { close(); }
+    ~DkBackend() override;
     const char* name() const override { return "deko3d"; }
     bool open(present::Extent e) override;
     bool resize(present::Extent e) override;
@@ -104,6 +108,10 @@ public:
 
     DkQueue queue() const { return queue_; }
     DkDevice device() const { return r_.device(); }
+    // RC16 diag (DK_STATUS, the present check, ngb-remote's screenshot): counters, and a copy of the last presented image.
+    DkPresentStatus status() const;
+    bool read_presented(overlay::Image* out, std::string* err);
+    void note_gpu_frame() { ++gpu_frames_; if (!first_frame_ns_) first_frame_ns_ = armTicksToNs(armGetSystemTick()); }
     // The frame slot whose commands are being recorded, and a callback when a slot's previous frame completed.
     void set_frame_done(std::function<void(int)> f) { frame_done_ = std::move(f); }
 
@@ -128,6 +136,10 @@ private:
     std::uint64_t frame_ = 0, generation_ = 0;
     int interval_ = 1;
     std::function<void(int)> frame_done_;
+    // RC16 diag. mu_ serialises a submit and a readback (the readback may come from another thread).
+    mutable std::mutex mu_;
+    int last_slot_ = -1;
+    std::uint64_t acquire_fail_ = 0, gpu_frames_ = 0, first_frame_ns_ = 0, open_ns_ = 0;
 };
 
 class DkCompositor final : public pgraph::Compositor {
@@ -184,6 +196,17 @@ private:
 
 // ---- DkBackend ---------------------------------------------------------------------------------------------------
 
+DkBackend::~DkBackend() {
+    close();
+    // A backend that goes before set_dk_consumer_active(false) (a failed open) leaves no dangling registry entry.
+    std::lock_guard<std::mutex> g(g_mu);
+    for (auto it = g_backends.begin(); it != g_backends.end(); ++it)
+        if (it->second == this) {
+            g_backends.erase(it);
+            break;
+        }
+}
+
 bool DkBackend::open(present::Extent e) {
     close();
     DkDevice dev = r_.device();
@@ -200,6 +223,7 @@ bool DkBackend::open(present::Extent e) {
         close();
         return false;
     }
+    open_ns_ = armTicksToNs(armGetSystemTick());
     return true;
 }
 
@@ -272,10 +296,15 @@ bool DkBackend::end_and_present(int k, int image_slot) {
 
 bool DkBackend::submit_gpu(const present::GpuRecorder& rec) {
     if (!swap_ || !rec) return false;
+    std::lock_guard<std::mutex> g(mu_);
     const int k = static_cast<int>(frame_ % kFrames);
     if (!begin(k)) return false;
     const int slot = dkQueueAcquireImage(queue_, swap_);
-    if (slot < 0 || slot > 1) return false;
+    if (slot < 0 || slot > 1) {
+        ++acquire_fail_;
+        return false;
+    }
+    last_slot_ = slot;
     present::GpuTarget t;
     t.cmd = reinterpret_cast<std::uint64_t>(cmd_);
     t.image = reinterpret_cast<std::uint64_t>(&img_[slot].image);
@@ -322,6 +351,66 @@ bool DkBackend::submit(const present::Image& f) {
         dkCmdBufCopyBufferToImage(reinterpret_cast<DkCmdBuf>(t.cmd), &src, &v, &r, 0);
         return true;
     });
+}
+
+DkPresentStatus DkBackend::status() const {
+    std::lock_guard<std::mutex> g(mu_);
+    DkPresentStatus st;
+    st.backend_open = swap_ != nullptr;
+    st.w = extent_.w;
+    st.h = extent_.h;
+    st.presents = frame_;
+    st.gpu_frames = gpu_frames_;
+    st.acquire_fail = acquire_fail_;
+    st.queue_error = queue_ && dkQueueIsInErrorState(queue_);
+    st.first_frame_ms = first_frame_ns_ && open_ns_ ? static_cast<double>(first_frame_ns_ - open_ns_) / 1e6 : -1.0;
+    return st;
+}
+
+// The last presented swapchain image, copied on the present queue into a CPU block (its own small command buffer, so a
+// frame being recorded is never touched), tightly packed RGBA8.
+bool DkBackend::read_presented(overlay::Image* out, std::string* err) {
+    std::lock_guard<std::mutex> g(mu_);
+    auto fail = [&](const char* why) {
+        if (err) *err = why;
+        return false;
+    };
+    if (!swap_ || !queue_) return fail("deko3d presenter not open");
+    if (last_slot_ < 0 || frame_ == 0) return fail("nothing presented yet");
+    if (dkQueueIsInErrorState(queue_)) return fail("present queue in error state");
+    const std::uint32_t w = static_cast<std::uint32_t>(extent_.w), h = static_cast<std::uint32_t>(extent_.h);
+    const std::uint32_t bytes = w * h * 4;
+    DkDevice dev = r_.device();
+    DkMemBlock buf = make_block(dev, bytes, DkMemBlockFlags_CpuCached | DkMemBlockFlags_GpuCached);
+    DkMemBlock cm = make_block(dev, 64u << 10, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached);
+    DkCmdBufMaker mk;
+    dkCmdBufMakerDefaults(&mk, dev);
+    DkCmdBuf cb = buf && cm ? dkCmdBufCreate(&mk) : nullptr;
+    if (!cb) {
+        if (buf) dkMemBlockDestroy(buf);
+        if (cm) dkMemBlockDestroy(cm);
+        return fail("readback alloc failed");
+    }
+    dkCmdBufAddMemory(cb, cm, 0, 64u << 10);
+    DkImageView v;
+    dkImageViewDefaults(&v, &img_[last_slot_].image);
+    const DkImageRect r{0, 0, 0, w, h, 1};
+    const DkCopyBuf dst{dkMemBlockGetGpuAddr(buf), 0, 0};
+    dkCmdBufCopyImageToBuffer(cb, &v, &r, &dst, 0);
+    dkQueueSubmitCommands(queue_, dkCmdBufFinishList(cb));
+    dkQueueWaitIdle(queue_);
+    const bool ok = !dkQueueIsInErrorState(queue_);
+    if (ok) {
+        dkMemBlockFlushCpuCache(buf, 0, bytes);
+        out->w = extent_.w;
+        out->h = extent_.h;
+        const auto* p = static_cast<const std::uint8_t*>(dkMemBlockGetCpuAddr(buf));
+        out->rgba.assign(p, p + bytes);
+    }
+    dkCmdBufDestroy(cb);
+    dkMemBlockDestroy(cm);
+    dkMemBlockDestroy(buf);
+    return ok ? true : fail("present queue in error state after the readback copy");
 }
 
 // ---- DkCompositor ------------------------------------------------------------------------------------------------
@@ -417,6 +506,7 @@ bool DkCompositor::record(const present::GpuTarget& t, const pgraph::GpuFrameHan
         }
     }
     if (f) {
+        b_.note_gpu_frame();
         const int slot = static_cast<int>(f->aux[1]);
         hold_ref(slot);
         drop_ref(frame_slot_[k]);   // (normally -1: begin() already completed this frame slot)
@@ -577,6 +667,30 @@ std::unique_ptr<pgraph::Compositor> make_dk_compositor(DkNvRenderer& r) {
     return c;
 }
 
+DkPresentStatus dk_present_status(DkNvRenderer& r) {
+    std::lock_guard<std::mutex> g(g_mu);
+    auto b = g_backends.find(&r);
+    auto c = g_compositors.find(&r);
+    DkPresentStatus st = b != g_backends.end() ? b->second->status() : DkPresentStatus{};
+    st.compositor_open = c != g_compositors.end() && c->second->is_open();
+    st.consumer = r.snapshots();
+    return st;
+}
+
+bool dk_read_presented(DkNvRenderer& r, overlay::Image* out, std::string* err) {
+    DkBackend* b = nullptr;
+    {
+        std::lock_guard<std::mutex> g(g_mu);
+        auto it = g_backends.find(&r);
+        if (it != g_backends.end()) b = it->second;
+    }
+    if (!b) {
+        if (err) *err = "deko3d presenter not active (framebuffer presenter in use)";
+        return false;
+    }
+    return b->read_presented(out, err);
+}
+
 bool set_dk_consumer_active(DkNvRenderer& r, bool on) {
     std::lock_guard<std::mutex> g(g_mu);
     auto b = g_backends.find(&r);
@@ -591,6 +705,68 @@ bool set_dk_consumer_active(DkNvRenderer& r, bool on) {
     if (c != g_compositors.end()) g_compositors.erase(c);
     if (b != g_backends.end()) g_backends.erase(b);
     return true;
+}
+
+
+std::string dk_status_line(DkNvRenderer& r) {
+    const DkPresentStatus ps = dk_present_status(r);
+    const pgraph::GpuWorkCounters& w = r.work();
+    char b[640];
+    std::snprintf(b, sizeof b,
+                  "DK_STATUS path=%s presents=%llu gpu_frames=%llu acquire_fail=%llu first_frame_ms=%.0f swapchain=%dx%d:RGBA8 "
+                  "consumer=%d draws=%llu submits=%llu completed=%llu fatal=%d present_queue_error=%d combiner_programs=%zu "
+                  "scratch_per_warp=%u queue_kb=%llu device_kb=%llu cmd_kb=%u",
+                  ps.compositor_open ? "zero-copy" : ps.backend_open ? "presenter-only" : "readback",
+                  (unsigned long long)ps.presents, (unsigned long long)ps.gpu_frames, (unsigned long long)ps.acquire_fail,
+                  ps.first_frame_ms, ps.w, ps.h, ps.consumer ? 1 : 0, (unsigned long long)w.draws,
+                  (unsigned long long)(r.gpu_next() - 1), (unsigned long long)r.gpu_done(), r.fatal() ? 1 : 0,
+                  ps.queue_error ? 1 : 0, r.combiner_programs(), r.scratch_per_warp(), (unsigned long long)(r.queue_bytes() >> 10),
+                  (unsigned long long)(r.device_bytes() >> 10), static_cast<unsigned>(DkNvRenderer::kCmdBytes >> 10));
+    std::string e = r.error();
+    for (char& c : e)
+        if (c == '"' || c == '\n') c = '\'';
+    return std::string(b) + " error=\"" + e + "\"";
+}
+
+bool dk_present_check(DkNvRenderer& r, present::Presenter& p, std::string* line) {
+    const present::Extent e = p.extent();
+    auto done = [&](bool ok, const std::string& why) {
+        if (line) *line = std::string("DK_PRESENT_CHECK result=") + (ok ? "PASS" : "FAIL") + " size=" + std::to_string(e.w) + "x" +
+                          std::to_string(e.h) + (why.empty() ? "" : " reason=\"" + why + "\"");
+        return ok;
+    };
+    if (e.w < 64 || e.h < 64) return done(false, "presenter extent too small");
+    // Four quadrants of known colours over a blue clear: red top-left, green top-right, white bottom-left, clear elsewhere.
+    overlay::DrawList dl;
+    const int hw = e.w / 2, hh = e.h / 2;
+    dl.rect(0, 0, hw, hh, overlay::Color{255, 0, 0, 255});
+    dl.rect(hw, 0, e.w - hw, hh, overlay::Color{0, 255, 0, 255});
+    dl.rect(0, hh, hw, e.h - hh, overlay::Color{255, 255, 255, 255});
+    if (!p.present(dl, overlay::Color{0, 0, 255, 255})) return done(false, "present() refused");
+    overlay::Image img;
+    std::string err;
+    if (!dk_read_presented(r, &img, &err)) return done(false, err);
+    if (img.w != e.w || img.h != e.h) return done(false, "readback size " + std::to_string(img.w) + "x" + std::to_string(img.h));
+    struct Want { int x, y; overlay::Color c; const char* name; };
+    const Want want[4] = {{hw / 2, hh / 2, {255, 0, 0, 255}, "red"}, {hw + hw / 2, hh / 2, {0, 255, 0, 255}, "green"},
+                          {hw / 2, hh + hh / 2, {255, 255, 255, 255}, "white"}, {hw + hw / 2, hh + hh / 2, {0, 0, 255, 255}, "blue"}};
+    std::string got;
+    bool ok = true;
+    bool all_black = true;
+    for (const Want& wt : want) {
+        const overlay::Color c = img.at(wt.x, wt.y);
+        const bool m = std::abs(int(c.r) - wt.c.r) <= 8 && std::abs(int(c.g) - wt.c.g) <= 8 && std::abs(int(c.b) - wt.c.b) <= 8;
+        ok = ok && m;
+        all_black = all_black && c.r == 0 && c.g == 0 && c.b == 0;
+        char t[64];
+        std::snprintf(t, sizeof t, " %s=%d,%d,%d%s", wt.name, c.r, c.g, c.b, m ? "" : "!");
+        got += t;
+    }
+    if (line) {
+        done(ok, ok ? "" : all_black ? "the presented image reads all black" : "colours differ");
+        *line += got;
+    }
+    return ok;
 }
 
 }  // namespace ngb::sw
