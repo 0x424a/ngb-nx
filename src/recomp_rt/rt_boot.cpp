@@ -822,6 +822,7 @@ int run(const BootOptions& opt, BootReport& rep) {
             rt->devices.apu.set_feed_hold(!ab.feed_hold_off);
             rt->devices.apu.set_trap_run(ab.trap_run);  // default on (rc11b); NGB_APU_TRAP=0 = old behaviour
             rt->devices.apu.set_guest_stall_ms(ab.stall_ms);  // NGB_APU_STALL_MS, default 200 (rc11b)
+            rt->devices.apu.set_max_hold_ms(ab.hold_ms);      // NGB_APU_HOLD_MS, default the 2 s cap
         }
     }
     // Gamepads: controller port p on USB0 root port kPadRootPort[p], behind the controller's own 3-port hub (xemu's default xbox machine wiring: players 1-4
@@ -1368,6 +1369,7 @@ void apu_pace_wall_now(bool feed_hold, int resume_frames) {
     const dev::ApuAbFlags ab = dev::ApuAbFlags::from_env();
     g->devices.apu.set_trap_run(ab.trap_run);
     g->devices.apu.set_guest_stall_ms(ab.stall_ms);
+    g->devices.apu.set_max_hold_ms(ab.hold_ms);
     g->devices.apu.set_pace_clock(dev::Apu::Clock{nullptr, [](void*) { return g_apu_wall(); }});
     if (start_apu_vp_thread(*g->sched, g->devices.apu)) g->log("[boot] APU voice processor on its own thread (ADR 0046)");
     g->apu_tick = std::make_unique<glue::ServiceTick>(*g->sched, 4'000'000, [](void*) { g->devices.apu.frame(); }, nullptr);

@@ -81,10 +81,12 @@ struct ApuAbFlags {
     bool drift_off = false;    // NGB_APU_DRIFT=off
     bool declick = true;       // NGB_APU_DECLICK=0 turns it off
     bool iso_nohrtf = false, iso_flat = false;  // NGB_APU_ISO
+    unsigned hold_ms = 0;    // RC16 NGB_APU_HOLD_MS (1..2000): the guest-fed voice hold cap in ms; 0 = the build's own (2 s)
+    bool audio_capture = false;  // RC16 NGB_AUDIO_CAPTURE=1: keep the last seconds of the final mix and level counters (log/file only)
     std::string warn;        // unrecognised values (for the boot log)
 
     bool any() const {
-        return pace_guest || feed_hold_off || bins_front || scalar || vp_guest || reverb || reverb_off || reverb_scene_off || !trap_run || stall_ms != kDefaultStallMs || list_mute || src != kDefaultSrc || !conceal_fade || !drift_v2 || drift_off || !declick || iso_nohrtf || iso_flat;
+        return pace_guest || feed_hold_off || bins_front || scalar || vp_guest || reverb || reverb_off || reverb_scene_off || !trap_run || stall_ms != kDefaultStallMs || list_mute || src != kDefaultSrc || !conceal_fade || !drift_v2 || drift_off || !declick || iso_nohrtf || iso_flat || hold_ms != 0 || audio_capture;
     }
     std::string describe() const {
         std::string s;
@@ -106,6 +108,8 @@ struct ApuAbFlags {
         else if (!drift_v2) s += " NGB_APU_DRIFT=v1";
         if (!declick) s += " NGB_APU_DECLICK=0";
         if (iso_nohrtf || iso_flat) s += std::string(" NGB_APU_ISO=") + (iso_nohrtf ? "nohrtf" : "") + (iso_nohrtf && iso_flat ? "," : "") + (iso_flat ? "flat" : "");
+        if (hold_ms) s += " NGB_APU_HOLD_MS=" + std::to_string(hold_ms);
+        if (audio_capture) s += " NGB_AUDIO_CAPTURE=1";
         return s.empty() ? s : s.substr(1);
     }
 
@@ -155,6 +159,16 @@ struct ApuAbFlags {
             const long ms = std::strtol(v, &end, 10);
             if (end != v && *end == 0 && ms >= 1 && ms <= 2000) f.stall_ms = static_cast<unsigned>(ms);
             else if (*v) f.warn += " NGB_APU_STALL_MS=" + std::string(v);
+        }
+        if (const char* v = get("NGB_APU_HOLD_MS")) {
+            char* end = nullptr;
+            const long ms = std::strtol(v, &end, 10);
+            if (end != v && *end == 0 && ms >= 1 && ms <= 2000) f.hold_ms = static_cast<unsigned>(ms);
+            else if (*v) f.warn += " NGB_APU_HOLD_MS=" + std::string(v);
+        }
+        if (const char* v = get("NGB_AUDIO_CAPTURE")) {
+            if (is(v, "1")) f.audio_capture = true;
+            else if (*v && !is(v, "0")) f.warn += " NGB_AUDIO_CAPTURE=" + std::string(v);
         }
         if (const char* v = get("NGB_APU_SRC")) {
             if (is(v, "cubic")) f.src = platform::Interp::Cubic;

@@ -305,6 +305,26 @@ struct GameAudio {
         c.clipped_blocks = st.clipped_blocks;
         return platform::format_audio_counters(c);
     }
+    // RC16 AUDIO_LEVEL line: the final mix's level counters (NGB_AUDIO_CAPTURE=1 only: peak, samples over 0.9 FS, RMS in 16-bit units and
+    // dBFS) and the mixer's discontinuity counters (always: gain steps over 1 dB, hard starts/stops, de-click ramps). Log only.
+    std::string level_line() const {
+        if (!engine) return "AUDIO_LEVEL off";
+        const auto st = engine->stats();
+        const auto lv = engine->levels();
+        char b[360];
+        auto dbfs = [](double rms) { return rms > 0.5 ? 20.0 * std::log10(rms / 32768.0) : -99.0; };
+        if (lv.on)
+            std::snprintf(b, sizeof b, "AUDIO_LEVEL capture=on held_s=%.1f peak=%u over09=%llu rms=%.0f(%.1f dBFS) rms_block_max=%.0f(%.1f dBFS) "
+                          "gain_steps=%llu hard_starts=%llu hard_stops=%llu declicks=%llu", lv.captured_frames / 48000.0, lv.peak,
+                          (unsigned long long)lv.over09, lv.rms_mean, dbfs(lv.rms_mean), lv.rms_block_max, dbfs(lv.rms_block_max),
+                          (unsigned long long)st.gain_steps, (unsigned long long)st.hard_starts, (unsigned long long)st.hard_stops,
+                          (unsigned long long)st.declicks);
+        else
+            std::snprintf(b, sizeof b, "AUDIO_LEVEL capture=off gain_steps=%llu hard_starts=%llu hard_stops=%llu declicks=%llu",
+                          (unsigned long long)st.gain_steps, (unsigned long long)st.hard_starts, (unsigned long long)st.hard_stops,
+                          (unsigned long long)st.declicks);
+        return b;
+    }
     // The AUDIO_DEV diagnostics line (RC12 4.1 stage 6): the audout queue itself.
     std::string device_line() const {
         if (!engine) return "AUDIO_DEV off (no audio output)";
@@ -1656,6 +1676,13 @@ int main(int argc, char** argv) {
             if (capture_state) { frames.set_capture_context([s = capture_state()] { return s; }); }   // snapshot on this thread
             const bool ok = frames.arm_capture(path, std::string("ngb-switch ") + version + " " + stamp + " renderer=" +
                                                          boot::GameFrames::kind_name(frames.kind()));
+            // RC16 "Audio capture (test)": the last 20 s of the final mix beside the frame capture (private, never auto-sent).
+            if (audio.engine && audio.engine->levels().on) {
+                std::string werr;
+                const std::string wpath = dir + "/audio-" + stamp + ".wav";
+                diag_note(audio.engine->save_capture(wpath, &werr) ? "AUDIO_CAPTURE path=" + wpath + " " + audio.level_line().substr(12)
+                                                                    : "AUDIO_CAPTURE_FAIL reason=" + werr);
+            }
             *r = ok ? path : "a capture is pending or the renderer is not running";
             diag_note(ok ? "CAPTURE_ARMED path=" + path : "CAPTURE_FAIL reason=" + *r);
             return ok;
@@ -2275,6 +2302,7 @@ int main(int argc, char** argv) {
         hitch.spike_block_logged = 0;
         diag_note(audio.diag_line());
         diag_note(audio.device_line());
+        diag_note(audio.level_line());
         diag_note(audio.voices_line());
         diag_note(audio.rt_line());
         {  // ADR 0047: one APU_I3DL2 line per change of the title's reverb environment since the last report
