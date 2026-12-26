@@ -228,3 +228,12 @@ TEST(black_screen_fallback_exit_nro_chain_loads_nsp_closes_with_a_notice) {
     CHECK(std::string(black_fallback_notice(BlackFallbackExit::CloseToHome)).find("start the game again") != std::string::npos);
     CHECK(ngb::platform::kBlackNoticeMs >= 3000);   // long enough to read
 }
+
+TEST(black_screen_guard_trips_when_no_game_frame_ever_shows) {
+    // The RC15 console run: the boot screen presented, the GPU never completed a flip (no game frame in 60 s).
+    using V = ngb::platform::BlackScreenGuard::Verdict;
+    ngb::platform::BlackScreenGuard g;
+    CHECK(g.feed(12000, 700, 0, false, false) == V::Watching);   // a normal FirstDraw takes 11-13 s
+    CHECK(g.feed(44000, 2600, 0, false, false) == V::Watching);
+    CHECK(g.feed(45000, 2700, 0, false, false) == V::Tripped && g.reason() == "no game frame shown");
+}

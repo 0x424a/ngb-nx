@@ -912,7 +912,16 @@ void DkNvRenderer::collect_passes(int i, const std::uint8_t* ts) {
 bool DkNvRenderer::wait_ctx(int i) {
     Ctx& c = ctx_[i];
     if (!c.pending) return ok_;
-    if (dkFenceWait(&c.fence, -1) != DkResult_Success || dkQueueIsInErrorState(queue_)) {
+    // RC16: bounded (the RC15 console run: no flip ever completed and the pusher held its lock for 6 s, consistent with a
+    // GPU that never signalled). A hang becomes a device error: GameFrames falls back to the CPU renderer (R-06), the
+    // DK_STATUS line shows it, and the next start goes to Vulkan through the renderer guards.
+    const DkResult wr = dkFenceWait(&c.fence, kFenceTimeoutNs);
+    if (wr == DkResult_Timeout) {
+        fatal_ = true;
+        ok_ = false;
+        return fail("GPU fence wait timed out (3000 ms): the GPU stopped (queue hang)");
+    }
+    if (wr != DkResult_Success || dkQueueIsInErrorState(queue_)) {
         fatal_ = true;
         return fail("fence wait / queue in error state");
     }

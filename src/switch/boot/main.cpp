@@ -1905,7 +1905,10 @@ int main(int argc, char** argv) {
                   " dock=" + present::mode_name(pres->mode()) + " preset=" + preset_label + " overclock=" + oc_name() +
                   " relaunch=" + std::to_string(relaunches));
         diag_note("MEM_BUDGET " + budget_how);
-        diag_note(std::string("RENDERER ") + boot::GameFrames::kind_name(frames.kind()) + " backend=" + pres->backend_name());
+        // kind_name says "vulkan" for any GPU renderer (GameFrames::Kind); gpu= names the backend really drawing (RC16: the RC15
+        // diag read "vulkan backend=nwindow-fb" on a deko3d run, i.e. deko3d drawing, presented by the framebuffer).
+        diag_note(std::string("RENDERER ") + boot::GameFrames::kind_name(frames.kind()) + " backend=" + pres->backend_name() +
+                  " gpu=" + frames.gpu_backend_name() + " " + renderer_info);
         diag_log.flush();
     }
     session.on_apply = [&](const settings::Settings& st, const settings::ResolvedGraphics& g) {

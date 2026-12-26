@@ -98,7 +98,9 @@ inline RendererSource renderer_source(bool deko3d_open, bool forced_file, bool f
 // One sample that is not black clears it for good (the picture works; the crash guard's marker can go).
 class BlackScreenGuard {
 public:
-    static constexpr double kNoPresentMs = 20000, kBlackMs = 30000;
+    // kNoGameFrameMs: presents happen (the boot screen) but no game frame was shown at all (the RC15 console run: the GPU
+    // never completed a flip). The Vulkan FirstDraw takes 11-13 s on the console (RC12/RC15 logs), so 45 s is a failure.
+    static constexpr double kNoPresentMs = 20000, kBlackMs = 30000, kNoGameFrameMs = 45000;
     enum class Verdict { Watching, Clear, Tripped };
     // The boot present check: false trips (`why` is its reason).
     Verdict present_check(bool pass, const std::string& why) {
@@ -114,7 +116,11 @@ public:
             if (now_ms >= kNoPresentMs) trip("no image presented");
             return v_;
         }
-        if (game_frames == 0 || !sampled) return v_;
+        if (game_frames == 0) {
+            if (now_ms >= kNoGameFrameMs) trip("no game frame shown");
+            return v_;
+        }
+        if (!sampled) return v_;
         if (!black) {
             v_ = Verdict::Clear;
             return v_;
