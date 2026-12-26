@@ -1680,6 +1680,11 @@ bool Scheduler::device_wait_step() {
         dev_tracking_ = dev_gave_up_ = false;
         return false;
     }
+    if (cfg_.pipeline >= 1 && cfg_.device_hold_needed && !cfg_.device_hold_needed(cfg_.device_user, dev_site_ & 1)) {
+        ++stats_.pipeline_skips[dev_site_ & 1];   // RC16 L1: nothing owed to the guest here: no hold
+        dev_tracking_ = dev_gave_up_ = false;
+        return false;
+    }
     const int64_t now = host_now_ns();
     const uint64_t prog = cfg_.device_progress ? cfg_.device_progress(cfg_.device_user)
                                                : stats_.isrs + stats_.dpcs + stats_.timers_fired;

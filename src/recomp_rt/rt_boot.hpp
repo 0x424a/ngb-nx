@@ -162,6 +162,9 @@ constexpr int64_t kDeviceHoldDefaultMs = 5;
 // 0..1000 = that many ms (0 = never hold: the clock moves on at once, which is NOT the old behaviour). Anything else:
 // the default, and `why` says so. Returns sched::Config::device_hold_ns (-1 = no cap).
 int64_t device_hold_ns_from_env(const char* v, std::string* why);
+// RC16 L1: NGB_PIPELINE. "1" or "2" = that level (2 is reserved for the B3 decouple and behaves as 1 today); anything else (unset,
+// empty, 0, other text) = 0, the hold exactly as before. `why` (optional) is set for a non-empty value that is not 0/1/2.
+int pipeline_level_from_env(const char* v, std::string* why);
 // RC13 C2 (counters only): what a device wait (guest time held behind the async pusher) is waiting on, for
 // sched::Config::device_wait_kind. Decode = the pusher is parsing; the other three = the pusher waits for the renderer
 // to take a flip (after_flip), split by the renderer's phase at that moment (prof_hooks.hpp g_render/g_record: a draw

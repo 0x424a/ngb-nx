@@ -339,6 +339,47 @@ TEST(device_waits_are_split_by_kind) {
         CHECK(st.hold_census_steps[(1u << 4) | (1u << 7)] == st.device_waits);   // idle dispatcher, timer object, timed
         CHECK(st.hold_census_ns[(1u << 4) | (1u << 7)] > 0);
     }
+    // RC16 L1 NGB_PIPELINE: the targeted hold asks the device before holding; level 0 never consults it (bit for bit as before).
+    struct PipeDevice : FakeDevice {
+        std::atomic<int> asked{0}, last_site{-1};
+        std::atomic<bool> needed{true};
+        static bool need(void* u, int site) {
+            auto* p = static_cast<PipeDevice*>(u);
+            ++p->asked;
+            p->last_site = site;
+            return p->needed.load();
+        }
+    };
+    for (int level : {0, 1}) {
+        for (bool needed : {true, false}) {
+            FOR_EACH_BACKEND(b) {
+                PipeDevice d;
+                d.needed = needed;
+                Config c = device_cfg(b, d);
+                c.pipeline = level;
+                c.device_hold_needed = &PipeDevice::need;
+                Scheduler s(c);
+                ngb_handle t, h;
+                s.create_timer(false, &t);
+                s.set_timer_ns(t, 16'666'667, 0, nullptr, nullptr);
+                std::thread dev([&] {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(8));
+                    d.busy.store(false, std::memory_order_release);
+                });
+                s.create_thread([&] { s.wait_ns(t, ms(100)); }, 8, &h);
+                CHECK(s.run() == RunResult::AllExited);
+                dev.join();
+                const Stats& st = s.stats();
+                if (level == 0) {   // off: the hook is not consulted, the device is waited for as before
+                    CHECK(d.asked == 0 && st.device_waits > 0 && st.pipeline_skips[0] == 0 && st.pipeline_skips[1] == 0);
+                } else if (needed) {   // on, owed: held as before, the hook was asked for the idle site
+                    CHECK(d.asked > 0 && d.last_site == 0 && st.device_waits > 0 && st.pipeline_skips[0] == 0);
+                } else {   // on, nothing owed: no hold at all, the skip is counted, the clock moved on
+                    CHECK(d.asked > 0 && st.device_waits == 0 && st.pipeline_skips[0] > 0 && st.pipeline_skips[1] == 0);
+                }
+            }
+        }
+    }
     FOR_EACH_BACKEND(b) {   // no hook: the split stays empty
         FakeDevice d;
         Scheduler s(device_cfg(b, d));
