@@ -644,10 +644,21 @@ const std::vector<Section>& sections() {
                        "# spanish, italian, korean, chinese_trad, portuguese. Applies after a restart. If the disc lacks the language the\n"
                        "# game uses its own default.\n",
                        &G::game_language, kGameLanguages),
-             f_enum<G>("renderer",
-                       "# renderer: vulkan (default) or deko3d (native Switch backend, EXPERIMENTAL). Applies after a restart; falls back to\n"
-                       "# vulkan by itself if deko3d fails to start or crashes before the first game frame. NGB_GFX_BACKEND overrides it.\n",
-                       &G::renderer, kRenderers),
+             // v20: written only when chosen (General::renderer_explicit); left out, the default (deko3d) applies.
+             make_field<G>(
+                 [](Reader& r, const char* t, G& g) {
+                     if (r.find(t, "renderer")) {
+                         r.enumeration(t, "renderer", g.renderer, kRenderers);
+                         g.renderer_explicit = true;
+                     }
+                 },
+                 [](std::ostream& os, const G& g) {
+                     os << "# renderer: deko3d (default, the native Switch backend) or vulkan (the fallback). Applies after a restart;\n"
+                           "# falls back to vulkan by itself if deko3d fails to start or crashes before the first game frame.\n"
+                           "# Left out (commented), the default applies. NGB_GFX_BACKEND overrides it.\n";
+                     if (g.renderer_explicit) os << "renderer = " << toml_lite::quote(to_string(g.renderer)) << "\n";
+                     else os << "# renderer = \"deko3d\"\n";
+                 }),
              f_enum<G>("profile_select", "# profile_select: auto (follow docked/handheld), handheld or docked (force one profile)\n", &G::profile_select, kSelects),
              f_bool<G>("performance_overlay", "# performance_overlay: show fps / frame time on screen\n", &G::performance_overlay),
              f_bool<G>("overlay_large_text", "# overlay_large_text / overlay_high_contrast: readability of the in-game menu\n", &G::overlay_large_text),
@@ -905,6 +916,19 @@ void migrate_17_to_18(Document&, Diagnostics&) {}
 // v19 adds [cheats] block_saves (default true) and rows (default empty); the master switch is never stored. Nothing to rewrite.
 void migrate_18_to_19(Document&, Diagnostics&) {}
 
+// v20 (RC16): deko3d becomes the default. Files up to v19 always wrote renderer, chosen or not, and "vulkan" was the
+// default, so a "vulkan" there cannot be told from a never-touched default: it is dropped (the new default applies).
+// "deko3d" was always a choice and stays. load_from_file keeps "vulkan" when the .bak beside the file shows a fallback.
+void migrate_19_to_20(Document& doc, Diagnostics& d) {
+    auto t = doc.tables.find("general");
+    if (t == doc.tables.end()) return;
+    auto k = t->second.find("renderer");
+    if (k == t->second.end() || k->second.type != Value::Type::String || k->second.s != "vulkan") return;
+    t->second.erase(k);
+    d.renderer_migration = "v19->v20 renderer vulkan->default (implicit)";
+    d.warnings.push_back("migration 19->20: renderer \"vulkan\" was the old default, now the default (deko3d) applies");
+}
+
 // The anisotropic value each preset had before v15 [preset][docked], where it differs from kBundles (0: unchanged).
 constexpr int kAnisoBeforeV15[kQualityPresetCount - 1][2] = {{0, 0}, {2, 0}, {0, 0}, {0, 0}};
 void presets_v15_aniso(GraphicsProfile& p, bool docked) {
@@ -926,7 +950,7 @@ void presets_v15_aniso(GraphicsProfile& p, bool docked) {
 }
 
 using Migration = std::function<void(Document&, Diagnostics&)>;
-const Migration kMigrations[] = {nullptr /*0*/, migrate_1_to_2 /*1->2*/, migrate_2_to_3 /*2->3*/, migrate_3_to_4 /*3->4*/, migrate_4_to_5 /*4->5*/, migrate_5_to_6 /*5->6*/, migrate_6_to_7 /*6->7*/, migrate_7_to_8 /*7->8*/, migrate_8_to_9 /*8->9*/, migrate_9_to_10 /*9->10*/, migrate_10_to_11 /*10->11*/, migrate_11_to_12 /*11->12*/, migrate_12_to_13 /*12->13*/, migrate_13_to_14 /*13->14*/, migrate_14_to_15 /*14->15*/, migrate_15_to_16 /*15->16*/, migrate_16_to_17 /*16->17*/, migrate_17_to_18 /*17->18*/, migrate_18_to_19 /*18->19*/};
+const Migration kMigrations[] = {nullptr /*0*/, migrate_1_to_2 /*1->2*/, migrate_2_to_3 /*2->3*/, migrate_3_to_4 /*3->4*/, migrate_4_to_5 /*4->5*/, migrate_5_to_6 /*5->6*/, migrate_6_to_7 /*6->7*/, migrate_7_to_8 /*7->8*/, migrate_8_to_9 /*8->9*/, migrate_9_to_10 /*9->10*/, migrate_10_to_11 /*10->11*/, migrate_11_to_12 /*11->12*/, migrate_12_to_13 /*12->13*/, migrate_13_to_14 /*13->14*/, migrate_14_to_15 /*14->15*/, migrate_15_to_16 /*15->16*/, migrate_16_to_17 /*16->17*/, migrate_17_to_18 /*17->18*/, migrate_18_to_19 /*18->19*/, migrate_19_to_20 /*19->20*/};
 static_assert(sizeof(kMigrations) / sizeof(kMigrations[0]) == kConfigVersion, "one migration per version step");
 
 const char* kKnownTables[] = {"", "general", "input", "controls", "audio", "overclock", "cheats", "docked", "handheld"};
@@ -1059,6 +1083,19 @@ LoadResult load_from_file(const std::string& path) {
     }
     LoadResult res = load_from_string(text);
     if (!note.empty()) res.diag.warnings.insert(res.diag.warnings.begin(), note);
+    // v20 migration, fallback evidence: the previous save (<path>.bak) still chose deko3d and this file says vulkan, so
+    // deko3d was left on purpose or by a fallback (fall_back_to_vulkan keeps the deko3d file as the .bak). Keep vulkan.
+    if (!res.diag.renderer_migration.empty()) {
+        std::string bak;
+        if (read_all(path + ".bak", &bak)) {
+            const LoadResult b = load_from_string(bak);
+            if (b.diag.ok() && b.settings.general.renderer_explicit && b.settings.general.renderer == RendererBackend::Deko3d) {
+                res.settings.general.renderer = RendererBackend::Vulkan;
+                res.settings.general.renderer_explicit = true;
+                res.diag.renderer_migration = "v19->v20 renderer vulkan kept (fallback evidence)";
+            }
+        }
+    }
     return res;
 }
 
@@ -1104,8 +1141,9 @@ bool fall_back_to_vulkan(const std::string& path, std::string* err) {
         if (err) *err = "settings file is not readable";
         return false;
     }
-    if (lr.settings.general.renderer == RendererBackend::Vulkan) return true;
+    if (lr.settings.general.renderer == RendererBackend::Vulkan && lr.settings.general.renderer_explicit) return true;
     lr.settings.general.renderer = RendererBackend::Vulkan;
+    lr.settings.general.renderer_explicit = true;   // a fallback is a choice: it stays Vulkan until the user picks again
     return save_to_file(path, lr.settings, err);
 }
 
