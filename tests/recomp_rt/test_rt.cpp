@@ -139,6 +139,15 @@ TEST(runtime_on_synthetic_lift) {
     CHECK(count_lines("untranslated instruction") == 1);
     CHECK(st.icall_fail == 2 && count_lines("no translated function") == 1);
     CHECK(st.icall_not_code == 2 && count_lines("outside the title's code range") == 1);
+    {
+        // The diagnostics ICALL line names the missed targets with their counts (one target per kind here, twice).
+        char sum[512] = {};
+        CHECK(ngb_rt_icall_miss_summary(sum, sizeof sum) == 1);
+        const std::string s = sum;
+        CHECK(s.find("miss_targets=0x") != std::string::npos && s.find("*2@esp=0x") != std::string::npos);
+        CHECK(s.find("not_code_targets=0x") != std::string::npos);
+        CHECK(count_lines("-repeat:") == 0);  // repeats are logged at 10, 100, ... only
+    }
     CHECK(count_lines("port-in") == 1 && count_lines("port-out") == 1);
     ngb_rt_set_icall_strict(-1);  // back to the environment's setting
     CHECK(st.kernel_unattached == 2 && st.kernel_calls == 4);

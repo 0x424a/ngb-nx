@@ -2164,7 +2164,7 @@ int main(int argc, char** argv) {
                     diag_note(l);
         }
         {
-            char ic[96] = {};
+            char ic[768] = {};
             if (ngb_boot_icall_summary(ic, sizeof ic)) diag_note(std::string("ICALL ") + ic);
         }
         {

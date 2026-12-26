@@ -105,6 +105,12 @@ int ngb_rt_log_once(const char *kind, uint32_t key, const char *msg);
  * miss cannot pass silently. ngb_rt_icall_strict() reads the variable once; ngb_rt_set_icall_strict() overrides it
  * (0 off, 1 on, -1 re-read the environment), for tests that exercise the miss path on purpose. */
 int ngb_rt_icall_strict(void);
+/* The missed targets behind icall_fail / icall_not_code, for the diagnostics ICALL line: writes
+ * "miss_targets=0xT*N@esp=0xE,top=0xW[,...] not_code_targets=..." (the first 8 distinct targets per kind with their
+ * counts, the guest esp of the first miss and the dword on top of the guest stack then; ",other*N" for misses of
+ * further targets) into `out` and returns 1, or 0 when nothing was missed. A target's first miss is logged once
+ * ("[ngb-rt] icall-miss: ..."); repeats are logged again when its count reaches 10, 100, 1000, ... */
+int ngb_rt_icall_miss_summary(char *out, size_t size);
 void ngb_rt_set_icall_strict(int mode);
 /* Indirect-call target sets (ADR 0030 item d). Lifted code that went through the devirtualise stage
  * (tools/ngbtool/devirt.py) reports every indirect call and indirect tail jump through NGB_ICALL_SITE
