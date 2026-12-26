@@ -136,6 +136,20 @@ private:
     std::string why_;
 };
 
+// What a tripped black-screen guard does next. Always: the setting goes to Vulkan first. Then the notice is drawn through
+// the framebuffer presenter (deko3d's picture is the thing that is broken) for kBlackNoticeMs, and the run exits; a homebrew
+// launch (the loader can start this NRO again) chain-loads into Vulkan, an installed title (NSP: no chain-load) closes
+// and the notice says to start it again.
+enum class BlackFallbackExit { ChainLoad, CloseToHome };
+inline BlackFallbackExit black_fallback_exit(bool can_chain_load) {
+    return can_chain_load ? BlackFallbackExit::ChainLoad : BlackFallbackExit::CloseToHome;
+}
+constexpr double kBlackNoticeMs = 6000;
+inline const char* black_fallback_notice(BlackFallbackExit e) {
+    return e == BlackFallbackExit::ChainLoad ? "deko3d showed no picture. Restarting with Vulkan..."
+                                             : "deko3d showed no picture. Vulkan is set: start the game again.";
+}
+
 // A presented image is black when no sampled pixel (a sparse grid) has a channel above `level`. rgba: tightly packed.
 inline bool image_is_black(const std::uint8_t* rgba, int w, int h, int level = 8) {
     if (!rgba || w <= 0 || h <= 0) return true;

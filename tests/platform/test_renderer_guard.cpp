@@ -215,3 +215,16 @@ TEST(image_is_black_samples_a_grid) {
     CHECK(!image_is_black(img.data(), 64, 48));
     CHECK(image_is_black(nullptr, 0, 0));
 }
+
+TEST(black_screen_fallback_exit_nro_chain_loads_nsp_closes_with_a_notice) {
+    using ngb::platform::BlackFallbackExit;
+    using ngb::platform::black_fallback_exit;
+    using ngb::platform::black_fallback_notice;
+    // Homebrew loader (next load available): restart straight into Vulkan.
+    CHECK(black_fallback_exit(true) == BlackFallbackExit::ChainLoad);
+    CHECK(std::string(black_fallback_notice(BlackFallbackExit::ChainLoad)).find("Restarting with Vulkan") != std::string::npos);
+    // Installed title (NSP: no chain-load): the setting is already Vulkan, the run closes, the notice says to start again.
+    CHECK(black_fallback_exit(false) == BlackFallbackExit::CloseToHome);
+    CHECK(std::string(black_fallback_notice(BlackFallbackExit::CloseToHome)).find("start the game again") != std::string::npos);
+    CHECK(ngb::platform::kBlackNoticeMs >= 3000);   // long enough to read
+}

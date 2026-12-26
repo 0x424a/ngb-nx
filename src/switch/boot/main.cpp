@@ -3026,8 +3026,27 @@ int main(int argc, char** argv) {
                 std::fprintf(nf, "deko3d shows no picture: %s\n", black_guard.reason().c_str());
                 std::fclose(nf);
             }
-            milestone("RENDERER", "black-screen guard tripped (" + black_guard.reason() + "): restarting with Vulkan");
-            restart_wanted = true;
+            // Homebrew launch: chain-load into Vulkan after the exit; installed title (NSP, no next load): close, and the
+            // notice says to start it again. The notice goes through the framebuffer presenter (deko3d's picture is broken).
+            const platform::BlackFallbackExit bx = platform::black_fallback_exit(envHasNextLoad());
+            milestone("RENDERER", "black-screen guard tripped (" + black_guard.reason() + "): " +
+                                      (bx == platform::BlackFallbackExit::ChainLoad ? "restarting with Vulkan" : "closing, Vulkan next start"));
+            restart_wanted = bx == platform::BlackFallbackExit::ChainLoad;
+            if (present::Presenter* np = display.notice_on_framebuffer(pres->mode())) {
+                pres = np;
+                present::BootInfo notice;
+                notice.banner = platform::black_fallback_notice(bx);
+                overlay::DrawList ndl;
+                const u64 shown0 = now_ms();
+                while (appletMainLoop() && now_ms() - shown0 < static_cast<u64>(platform::kBlackNoticeMs)) {
+                    ndl.clear();
+                    present::build_boot_view(ndl, pres->extent(), notice, present::BootView::Notice);
+                    if (!pres->present(ndl, present::kBootClear)) break;
+                    svcSleepThread(16'000'000);
+                }
+            } else {
+                milestone("RENDERER", "black-screen guard: no framebuffer for the notice");
+            }
         }
 #endif
         if (exit_sm.update(session.quit_reason() != platform::QuitReason::None || black_restart, now_ms())) {
