@@ -241,7 +241,7 @@ struct GameAudio {
             if (core >= 0) svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
             svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kAudioThreadPriority);
         };
-        engine.reset(new dev::ApuAudio(&gain, o));
+        engine = std::make_unique<dev::ApuAudio>(&gain, o);
         dev::set_apu_voice_tap(engine.get());
         engine->start();
         *how = "audout 48000 Hz stereo, core " + std::to_string(platform::audio_core(g_cores)) + " priority 0x2b";
@@ -1094,7 +1094,7 @@ int main(int argc, char** argv) {
                     if (const char* h = std::strstr(txt, "hz=")) pc.hz = static_cast<unsigned>(std::atoi(h + 3) > 0 ? std::atoi(h + 3) : 500);
                 }
             }
-            profiler.reset(new ngb::prof::Profiler(pc));
+            profiler = std::make_unique<ngb::prof::Profiler>(pc);
             sampler.reset(new ngb::prof::Sampler(*profiler, nx_pc_source(boot_thread.handle), [] {
                 const int core = platform::audio_core(g_cores);
                 if (core >= 0) svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
@@ -1108,7 +1108,7 @@ int main(int argc, char** argv) {
             if (!(et && et[0] == '0') && ngb::etrace::enable()) {
                 g_trace_guest_thread = boot_thread.handle;
                 ngb::etrace::g_guest_cpu_ns.store(&trace_guest_cpu_ns, std::memory_order_release);
-                stall_watch.reset(new ngb::etrace::Watchdog());
+                stall_watch = std::make_unique<ngb::etrace::Watchdog>();
                 ngb::etrace::Watchdog* w = stall_watch.get();
                 sampler->set_tick_hook([w](std::int64_t t, std::uint32_t pc) { w->feed(ngb::etrace::sample_now(t, pc)); });
             }
@@ -2694,7 +2694,7 @@ int main(int argc, char** argv) {
             if (ngb_boot_game_image_hash(h, sizeof h) > 0) {
                 const std::string disc_hash = h;
                 const std::vector<cheats::Row>& rows = cheats::rows_for(cheat_table, disc_hash);
-                cheat_engine.reset(new cheats::Engine(cheat_patcher, rows));
+                cheat_engine = std::make_unique<cheats::Engine>(cheat_patcher, rows);
                 std::vector<overlay::CheatText> texts;
                 const std::string wanted = "," + session.applied().cheats.rows + ",";
                 for (std::size_t i = 0; i < rows.size(); ++i) {
