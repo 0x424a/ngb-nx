@@ -106,6 +106,13 @@ struct Stats {
     uint64_t device_wait_timeouts = 0;  // times the device was given up for lack of progress
     uint64_t device_hold_releases = 0;  // times the hold cap (device_hold_ns) let the clock move on past a busy device
     int64_t device_wait_kind_ns[Config::kDeviceWaitKinds] = {};  // wall time of device waits by Config::device_wait_kind
+    // RC16 E6 census (counters only): each device-wait step by WHERE the guest was when it was held: bit 0 = the guest spins at a
+    // raised IRQL (spin_raised: a GET / PGRAPH poll), else the idle dispatcher (nothing runnable); bits 1..7 = which object types
+    // the waiting threads wait on: 1 event, 2 semaphore, 3 mutant, 4 timer object, 5 thread, 6 sleep (delay), 7 any timed wait.
+    // Index = that mask (a bit per kind); steps and wall ns per mask. See Scheduler::hold_census_key.
+    static constexpr int kHoldCensus = 256;
+    uint64_t hold_census_steps[kHoldCensus] = {};
+    int64_t hold_census_ns[kHoldCensus] = {};
     int64_t idle_ns = 0;
     int64_t max_ready_latency_ns = 0;     // readied -> running, any reason
     int64_t max_async_latency_ns = 0;     // readied by timer/DPC/ISR above the running thread -> running
@@ -310,7 +317,9 @@ private:
     void unlink_wait(Thread* t);
     ngb_status do_wait(Object** objs, uint32_t n, bool wait_all, bool alertable, int64_t deadline, bool is_delay);
     ngb_status spin_raised(int64_t max_ns);
-    bool device_wait_step();  // ADR 0033: true if it waited for the busy device instead of letting the clock move
+    bool device_wait_step();
+    uint8_t dev_site_ = 0;                // who called device_wait_step: 0 idle dispatcher, 1 spin_raised (census only)
+    uint8_t hold_census_key() const;      // the mask described at Stats::hold_census_steps  // ADR 0033: true if it waited for the busy device instead of letting the clock move
     void deliver_user_apcs(Thread* t);
     void deliver_kernel_apcs(Thread* t);
     int64_t deadline_from_100ns(const int64_t* timeout_100ns) const;  // -1 = infinite
