@@ -72,6 +72,20 @@ For the shortcut's icon, copy one of the images in this folder to the SD card if
 Forwarders need Atmosphere with signature patches; installed unsigned titles can be flagged online, so stay offline
 or use emuMMC. Your console, your risk. This package does not include a forwarder.
 
+What is new in RC16 build 1 (0.9.0-rc16.b1, build @BUILD_ID@) - internal test build, not a release
+--------------------------------------------------------------------
+RC16-B1 REPLACES rc15 (same title ID): install it over rc15 the same way (saves, settings and the shader cache stay).
+RC16-B1 = RC15 + deko3d as the default renderer (Vulkan is the fallback) with safety nets, deko3d black-screen fix and
+diagnostics, the chapter 2 freeze fix, and opt-in remote control for testing over the LAN.
+  - [on] Renderer: deko3d is the default, Vulkan the fallback, with automatic fallback and L+R / force-vulkan recovery
+    (details in "Renderer in this build (RC16)" below).
+  - [on] deko3d diagnostics: DK_STATUS and DK_PRESENT_CHECK lines in the logs (no effect on the picture).
+  - [on] Chapter 2 freeze fix: game functions that were missing from the translation are now included.
+  - [opt-in] NGB_PGRAPH_ZCULL=1 (ngb-env.txt or remote SETTING): honours the near/far cull the game asks for. It does NOT
+    remove the chapter 2 'planks' (stretched dark polygons); those are still under investigation [Mac].
+  - [opt-in] Remote control (testing only, LAN): off unless sdmc:/switch/ngb-switch/remote.txt exists; see docs/tools/REMOTE.md.
+  Not yet measured on a console.
+
 Renderer in this build (RC16): deko3d is the default
 --------------------------------------------------------------------
   - Settings > Graphics > Renderer: "deko3d" (the Switch's native graphics API, the default) or "Vulkan (fallback)". A

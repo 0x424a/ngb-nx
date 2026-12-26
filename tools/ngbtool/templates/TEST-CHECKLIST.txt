@@ -53,6 +53,14 @@ Tests
                         check the change took (ENV_FILE line in boot-ui.log names the key); set it back to Default.
                         Then Export logs: the row shows the path of the ngb-logs file and the file is on the card.
 
+What is new in RC16 build 1 (0.9.0-rc16.b1, build @BUILD_ID@)
+--------------------------------------------------------------------
+Check these in addition to the lists below:
+[ ] M. deko3d default   First start: the picture appears (no black screen). The boot log shows renderer=deko3d(default) and
+                        DK_PRESENT_CHECK PASS. If it stays black, the game switches to Vulkan by itself; send the logs.
+[ ] N. Vulkan recovery  Hold L+R while the game starts: it starts on Vulkan once (boot log renderer=vulkan(L+R)).
+[ ] O. Chapter 2        Load the chapter 2 save, play the forest/lake area: no freeze; the diag ICALL line shows no misses.
+
 Renderer (RC16: deko3d is the default)
 --------------------------------------------------------------------
 [ ] R1. Default         Fresh start: boot-ui.log has "RENDERER renderer=deko3d(default)" (or deko3d(settings) after you picked
