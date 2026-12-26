@@ -209,6 +209,7 @@ void Kelvin::reset() {
     prog_load_ = const_load_ = prog_start_ = exec_mode_ = 0;
     clip_min_ = 0;
     clip_max_ = 16777215.0f;
+    zminmax_ctl_ = 0;
     prim_ = 0;
     inline_array_.clear();
     elements_.clear();
@@ -577,8 +578,10 @@ void Kelvin::method(std::uint32_t grclass, std::uint32_t m, std::uint32_t p) {
     // target); smoothing hints are anti-aliasing requests the NV2A honours only with AA surfaces (U).
     case M_DITHER_ENABLE: case M_POINT_PARAMS_ENABLE: case M_POINT_SMOOTH_ENABLE: case M_LINE_SMOOTH_ENABLE:
     case M_POLY_SMOOTH_ENABLE: case M_LINE_WIDTH: case M_POINT_SIZE: case M_POLY_OFFSET_POINT_ENABLE:
-    case M_POLY_OFFSET_LINE_ENABLE: case M_PROVOKING_VERTEX: case M_ZMIN_MAX_CONTROL:
+    case M_POLY_OFFSET_LINE_ENABLE: case M_PROVOKING_VERTEX:
         return;
+    // Near/far z cull (transform_ab.hpp): the epilogue's depth (CPU transform and both GPU vertex shaders).
+    case M_ZMIN_MAX_CONTROL: zminmax_ctl_ = p; ff_dirty_ |= kFfMisc; return;
     case M_POLY_OFFSET_SCALE: poly_scale_ = as_f(p); return;
     case M_POLY_OFFSET_BIAS: poly_bias_ = as_f(p); return;
     // SET_SHADOW_DEPTH_FUNC: NEVER..ALWAYS in the low 3 bits (GL-style 0x200 codes or 0-7). The z-slope threshold
@@ -1582,7 +1585,7 @@ void Kelvin::transform(const std::array<Vec4f, kVpInputs>& in, NvVertex* out) {
     const float zr = clip_max_ > 0 ? clip_max_ : 1.0f;
     out->pos[0] = (2.0f * p.x - s.w) / s.w * p.w;
     out->pos[1] = (2.0f * p.y - s.h) / s.h * p.w;
-    out->pos[2] = std::min(std::max(p.z / zr, 0.0f), 1.0f) * p.w;
+    out->pos[2] = epilogue_z(p.z / zr, z_cull()) * p.w;   // near/far cull or clamp (transform_ab.hpp)
     out->pos[3] = p.w;
     auto c01 = [](float f) { return std::isnan(f) ? 1.0f : std::min(std::max(f, 0.0f), 1.0f); };
     const Vec4f d0 = o.o[kOutD0];
@@ -1975,7 +1978,7 @@ void Kelvin::ff_gpu_state(NvFfDraw* d, unsigned groups) const {
     w[9] = texgen ? 1u : 0u;
     w[10] = w[11] = 0;
     const NvSurface s = surface();
-    f4(12, static_cast<float>(s.w), static_cast<float>(s.h), clip_max_ > 0 ? clip_max_ : 1.0f, 0.0f);
+    f4(12, static_cast<float>(s.w), static_cast<float>(s.h), clip_max_ > 0 ? clip_max_ : 1.0f, z_cull() ? 1.0f : 0.0f);
     d->variant.lit = lighting_ ? 1 : 0;
     d->variant.skin = static_cast<std::uint8_t>(w[7]);
     d->variant.texgen = (texgen || texmat) ? 1 : 0;
@@ -2130,7 +2133,7 @@ void Kelvin::vp_gpu_state(NvVpDraw* d) {
     w[2] = fog_mode_;
     w[3] = 0;
     const NvSurface s = surface();
-    f4(4, static_cast<float>(s.w), static_cast<float>(s.h), clip_max_ > 0 ? clip_max_ : 1.0f, 0.0f);
+    f4(4, static_cast<float>(s.w), static_cast<float>(s.h), clip_max_ > 0 ? clip_max_ : 1.0f, z_cull() ? 1.0f : 0.0f);
     f4(8, fog_params_[0], fog_params_[1], fog_params_[2], 0.0f);
     for (int i = 0; i < 16; ++i) {
         const Vec4f& v = attr_[static_cast<std::size_t>(i)].inline_value;

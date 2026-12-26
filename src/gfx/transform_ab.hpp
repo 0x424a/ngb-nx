@@ -8,11 +8,41 @@
 //    1e-20, the xemu epilogue). Applies to CPU-transformed vertices only, so pair it with NGB_PGRAPH_CPU_SKIN=1,
 //    NGB_PGRAPH_CPU_FF=1 or NGB_PGRAPH_GPU_VP=0. Changes the image of tiny-w vertices when set.
 // Backend-independent: Kelvin reads them, for every renderer.
+//
+// Near/far z cull (the "PLANK" fix, ~/ngb-local/notes/rc13 PLANK section): SET_ZMIN_MAX_CONTROL (0x1D78) tells the NV2A
+// what to do with a vertex whose depth falls outside [clip min, clip max]. The title sets 1 (CULL_NEAR_FAR_EN = TRUE,
+// ZCLAMP_EN = CULL): geometry in front of the near plane or past the far plane is culled. The epilogue used to clamp
+// z / clip max to [0, 1] for every draw, so a triangle with a vertex just in front of the eye (w ~ 0.006, z far below
+// 0) was kept, drawn at depth 0 over the scene and stretched across the screen by its tiny w. With the cull honoured,
+// z / clip max is left unclamped and the renderer's own clip volume (0 <= z <= w: the CPU reference, Vulkan and
+// deko3d alike) removes what the NV2A culls. Any other ZMIN_MAX_CONTROL value (clamp, or no cull) keeps the clamp.
+//  - NGB_PGRAPH_ZCULL=0: kill switch (always clamp, the old epilogue); unset or anything else: kZCullDefault.
 #pragma once
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 
 namespace ngb::gfx {
+
+// NGB_PGRAPH_ZCULL default (see above).
+inline constexpr bool kZCullDefault = true;
+
+// NGB_PGRAPH_ZCULL: '0' turns the near/far cull off, '1' on; unset, empty or anything else: kZCullDefault.
+inline bool zcull_from_env() {
+    const char* e = std::getenv("NGB_PGRAPH_ZCULL");
+    if (!e || !*e) return kZCullDefault;
+    return *e == '0' ? false : *e == '1' ? true : kZCullDefault;
+}
+
+// SET_ZMIN_MAX_CONTROL asks for the near/far cull: CULL_NEAR_FAR_EN (bits 0-3) TRUE and ZCLAMP_EN (bits 4-7) CULL.
+// CULL_IGNORE_W (bits 8-11) is not modelled.
+inline bool zminmax_culls(std::uint32_t ctl) { return (ctl & 0xFu) == 1u && ((ctl >> 4) & 0xFu) == 0u; }
+
+// The epilogue's depth: z / clip max, clamped to [0, 1] unless the near/far cull is on (then the clip volume culls it).
+inline float epilogue_z(float z_over_zr, bool cull) {
+    return cull ? z_over_zr : std::min(std::max(z_over_zr, 0.0f), 1.0f);
+}
 
 // The xemu epilogue's floor on |w| (Kelvin::transform, pgraph_ff.vert, pgraph_vp.vert).
 inline constexpr float kWMinDefault = 1e-20f;
