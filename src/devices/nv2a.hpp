@@ -385,6 +385,14 @@ public:
     // device lock; Run = inside run_pusher_l holding the lock. Flip waits are in_flip_wait() (phase Other then).
     enum PusherPhase : uint8_t { kPhaseOther = 0, kPhaseReserve = 1, kPhaseLockWait = 2, kPhaseRun = 3 };
     uint8_t pusher_phase() const { return phase_.load(std::memory_order_relaxed); }
+    // RC16 L1 NGB_PIPELINE rule R1 (design: notes/rc13/L1-pipeline-design.md): does a busy pusher owe the guest anything at a wait
+    // site (0 = idle dispatcher, 1 = raised-IRQL spin)? A pusher that only waits for the render thread (after a flip, or for
+    // tap ring room) produces nothing the guest can see: the idle dispatcher need not hold for it. Everything else: true.
+    static bool hold_needed_for(bool in_flip_wait, uint8_t phase, int site) {
+        if (site != 0) return true;                  // a spinning guest polls what the pusher writes: that dependency is the hold
+        return !(in_flip_wait || phase == kPhaseReserve);
+    }
+    bool hold_needed(int site) const { return hold_needed_for(in_flip_wait(), pusher_phase(), site); }
     // Thread CPU time vs wall time of the chunks run under the device lock (off by default: two clock reads per chunk).
     // run_cpu_ns < run_wall_ns means the pusher was descheduled or spinning inside a chunk. Counters only.
     void set_cpu_time(bool on) { cpu_time_ = on; }

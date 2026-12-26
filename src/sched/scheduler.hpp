@@ -78,6 +78,12 @@ struct Config {
     // Past the cap the clock moves on to the next deadline as with an idle device; the hold starts over at the new
     // guest time. -1 = no cap (the scheduler as before, bit for bit).
     int64_t device_hold_ns = -1;
+    // RC16 L1 NGB_PIPELINE (0 = off: the hold exactly as before, bit for bit; the hook below is not consulted). With >= 1 and
+    // `device_hold_needed` set, a device wait that would hold the guest first asks the device whether the guest is owed anything
+    // by it at this site (0 = the idle dispatcher, 1 = a raised-IRQL spin); false = do not hold, the clock moves on as if the
+    // device were idle. Counted in Stats::pipeline_skips. Same threading rule as the hooks above; it must not block.
+    int pipeline = 0;
+    bool (*device_hold_needed)(void* device_user, int site) = nullptr;
 };
 
 #define NGB_SCHED_HAS_DEVICE_WAIT 1
@@ -111,6 +117,7 @@ struct Stats {
     // the waiting threads wait on: 1 event, 2 semaphore, 3 mutant, 4 timer object, 5 thread, 6 sleep (delay), 7 any timed wait.
     // Index = that mask (a bit per kind); steps and wall ns per mask. See Scheduler::hold_census_key.
     static constexpr int kHoldCensus = 256;
+    uint64_t pipeline_skips[2] = {};   // RC16 L1: holds not taken because device_hold_needed said no (idle, spin)
     uint64_t hold_census_steps[kHoldCensus] = {};
     int64_t hold_census_ns[kHoldCensus] = {};
     int64_t idle_ns = 0;
