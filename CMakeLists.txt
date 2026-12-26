@@ -165,3 +165,14 @@ add_test(NAME host_boot_io_model_vfs COMMAND host_boot_io_model_vfs_test)
 if(NGB_PYTHON3)
   add_test(NAME host_boot_io_trace_cut COMMAND ${NGB_PYTHON3} -I ${CMAKE_SOURCE_DIR}/tests/host_boot/test_io_trace_cut.py)
 endif()
+
+# --- ngb-remote (RC16 B1): the LAN remote-control protocol and its POSIX TCP server (src/remote; the libnx glue is
+#     src/switch/remote). `make -C src/remote test` runs the same test under ASan/UBSan and TSan. ---
+add_library(ngb_remote STATIC src/remote/remote_proto.cpp src/remote/remote_server.cpp src/remote/remote_toml.cpp)
+target_include_directories(ngb_remote PUBLIC src/remote)
+target_compile_options(ngb_remote PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(ngb_remote PUBLIC Threads::Threads)
+add_executable(remote_test tests/remote/test_remote.cpp)
+target_compile_definitions(remote_test PRIVATE NGB_TEST_NAME="remote")
+target_link_libraries(remote_test PRIVATE ngb_remote ngb_platform)
+add_test(NAME remote COMMAND remote_test)
