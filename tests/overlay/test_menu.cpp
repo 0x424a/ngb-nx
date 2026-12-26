@@ -1372,7 +1372,7 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
             return s == "NGB_GFX_BACKEND" ? "deko3d" : s == "NGB_GFX_DEKO3D_FAIL" ? "1" : nullptr;
         };
         CHECK(experiment_launch_value(experiments()[15], dk) == "One launch");
-        CHECK(experiments().size() == 20 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
+        CHECK(experiments().size() == 21 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
     }
     {   // Replay / Probe checks: hidden without a hook, run and report PASS / FAIL on the row and in the status
         Menu c = make();
@@ -1449,6 +1449,19 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
         };
         CHECK(experiment_launch_value(experiments()[19], env(true, true, true)) == "Off" && experiment_launch_value(experiments()[19], env(false, false, false)).empty() &&
               experiment_launch_value(experiments()[19], env(true, false, true)).empty());   // a partial hand edit is not this row's value
+    }
+    {   // Open hint (test): Default / On, one key
+        const auto oh_items = m.items();
+        const ItemView* oh = find_item(oh_items, Field::Exp20);
+        CHECK(oh && oh->label == "Open hint (test) (NGB_IO_OPEN_HINT)" && oh->value == "Default" && oh->policy == ApplyPolicy::Later);
+        calls.clear();
+        m.set_value(Field::Exp20, 1);
+        CHECK(calls.size() == 1 && calls[0].key == "NGB_IO_OPEN_HINT" && calls[0].value == "1" && m.experiment_value(20) == "On" && m.experiments_restart_count() == 1);
+        m.set_value(Field::Exp20, 0);   // Default: the line leaves the file
+        CHECK(calls.size() == 2 && calls[1].value.empty() && m.experiments_restart_count() == 0);
+        auto env = [](const char* v) { return std::function<const char*(const char*)>([v](const char* k) -> const char* { return std::string(k) == "NGB_IO_OPEN_HINT" ? v : nullptr; }); };
+        CHECK(experiment_launch_value(experiments()[20], env("1")) == "On" && experiment_launch_value(experiments()[20], env(nullptr)).empty() &&
+              experiment_launch_value(experiments()[20], env("0")).empty());
     }
     calls.clear();
     {   // launch values come from the three environment variables
