@@ -43,6 +43,7 @@ bool g_backoff = false;      // GameSpeedConfig::down_backoff for the next run
 uint64_t g_one_bursts = 0;   // runs of interval-one frames after an interval-two stretch, in the last run
 bool g_steady = false;       // GameSpeedConfig::steady for the next run (the tests above it pin the debt controller)
 bool g_light = true;         // GameSpeedConfig::light_down for the next run (rc10.1 default)
+int g_up_pct = 115, g_down_pct = 85;   // RC16 L2: the cadence band for the next run (ADR 0040 defaults)
 int g_last_two = -1;         // last frame that ran under interval two, in the last run
 uint64_t g_two_ticks_at_one = 0;  // frames presented at interval one that ran 2+ ticks with a light cost (fast forward)
 
@@ -53,6 +54,8 @@ Result run(GameSpeedMode mode, double secs, Cost cost_ms, uint32_t title_req = 0
     c.down_backoff = g_backoff;
     c.steady = g_steady;
     c.light_down = g_light;
+    c.up_pct = g_up_pct;
+    c.down_pct = g_down_pct;
     g_one_bursts = 0;
     g_last_two = -1;
     g_two_ticks_at_one = 0;
@@ -378,4 +381,42 @@ TEST(rc11_wake_from_sleep_gap_is_not_caught_up_as_fast_forward) {
         CHECK(worst_after <= 1);        // 60 fps scene: one tick per frame right after the wake
         CHECK(extra_ticks == 0);
     }
+}
+
+// RC16 L2: the ADR 0040 cadence band as an A/B (NGB_GAME_SPEED_UP_PCT / NGB_GAME_SPEED_DOWN_PCT, Lab "60 fps thresholds").
+TEST(cadence_band_parses_with_a_hysteresis_gap) {
+    int u = 0, d = 0;
+    game_speed_pcts_from(nullptr, nullptr, &u, &d);
+    CHECK(u == 115 && d == 85);                       // unset: the ADR 0040 values
+    game_speed_pcts_from("115", "95", &u, &d);
+    CHECK(u == 115 && d == 95);                       // Loose 60
+    game_speed_pcts_from("120", "100", &u, &d);
+    CHECK(u == 120 && d == 100);                      // Fit 60
+    game_speed_pcts_from("115", "110", &u, &d);
+    CHECK(u == 115 && d == 105);                      // narrowed from below: at least 10 points apart
+    game_speed_pcts_from("abc", "", &u, &d);
+    CHECK(u == 115 && d == 85);
+    game_speed_pcts_from("300", "10", &u, &d);
+    CHECK(u == 115 && d == 85);                       // out of range: defaults
+    for (const char* up : {"101", "115", "150"})
+        for (const char* dn : {"50", "85", "95", "100", "149"}) {
+            game_speed_pcts_from(up, dn, &u, &d);
+            CHECK(u - d >= kGameSpeedMinGap);
+        }
+}
+
+TEST(cadence_band_lets_a_frame_that_fits_sixty_return_there) {
+    // A heavy stretch (25 ms frames: interval two), then 15.5 ms frames (they fit a 16.7 ms period). With the ADR 0040
+    // band (down at 85 % = 14.2 ms) the cadence stays at 30; with down at 95 % (15.8 ms) it returns to 60 and holds.
+    g_backoff = false;
+    g_steady = true;
+    auto cost = [](int f) { return f < 300 ? 25.0 : 15.5; };
+    const Result dflt = run(GameSpeedMode::Auto, 40, cost);
+    CHECK(dflt.present_end == 5);                     // still interval two
+    g_down_pct = 95;
+    const Result loose = run(GameSpeedMode::Auto, 40, cost);
+    g_down_pct = 85;
+    CHECK(loose.present_end != 5);                    // back at 60
+    CHECK(loose.speed > 0.97 && loose.speed < 1.03);
+    g_steady = false;
 }

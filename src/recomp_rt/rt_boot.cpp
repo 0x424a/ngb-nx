@@ -521,11 +521,15 @@ int run(const BootOptions& opt, BootReport& rep) {
         if (const char* e = std::getenv("NGB_GAME_SPEED_STEADY")) gc.steady = e[0] == '1';
         // rc10.1 A/B: NGB_GAME_SPEED_LIGHT=0 turns off the quick return to 60 in light scenes (GameSpeedConfig::light_down).
         if (const char* e = std::getenv("NGB_GAME_SPEED_LIGHT")) gc.light_down = e[0] != '0';
+        // RC16 L2 A/B: the cadence band (ADR 0040 thresholds), unset = 115 / 85.
+        rt::game_speed_pcts_from(std::getenv("NGB_GAME_SPEED_UP_PCT"), std::getenv("NGB_GAME_SPEED_DOWN_PCT"), &gc.up_pct, &gc.down_pct);
         g_gs_backoff_on.store(gc.down_backoff, std::memory_order_relaxed);
         if (gc.addresses_known()) {
             rt->game_speed = std::make_unique<rt::GameSpeed>(gc);
-            rt->log(gc.down_backoff ? "[boot] game speed (ADR 0040): controller on, step-down backoff on"
-                                    : "[boot] game speed (ADR 0040): controller on, step-down backoff off (NGB_GAME_SPEED_BACKOFF=0)");
+            rt->log(std::string(gc.down_backoff ? "[boot] game speed (ADR 0040): controller on, step-down backoff on"
+                                                : "[boot] game speed (ADR 0040): controller on, step-down backoff off (NGB_GAME_SPEED_BACKOFF=0)") +
+                    ", band up " + std::to_string(gc.up_pct) + " % down " + std::to_string(gc.down_pct) + " % of a period" +
+                    (gc.up_pct != 115 || gc.down_pct != 85 ? " (NGB_GAME_SPEED_UP_PCT / NGB_GAME_SPEED_DOWN_PCT)" : ""));
         } else {
             rt->log("[boot] game speed (ADR 0040): off, the annotation set does not name the title's tick variables");
         }
