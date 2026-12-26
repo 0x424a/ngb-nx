@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""ngbctl: Mac/host client for the ngb-switch LAN remote (src/remote/remote_server.cpp).
+
+Line protocol over TCP (default port 7000): AUTH <token> first, then one command per line. Replies are one line
+("OK ...", "ERR <why>", "PONG", "STATUS k=v ...", "SETTING k=v"), except LOGS ("LOGS <n>\\n" + n bytes of text) and
+SCREENSHOT ("PNG <n>\\n" + n bytes). One client at a time: a second one gets "ERR busy".
+
+Exit codes: 0 OK, 1 the server said ERR (or a script step failed), 2 connection, protocol or usage error.
+The token is never printed.
+"""
+import argparse
+import datetime
+import json
+import os
+import socket
+import sys
+import time
+
+DEFAULT_PORT = 7000
+DEFAULT_TOKEN_FILE = "~/ngb-local/switch-remote/token.txt"
+OK_WORDS = ("OK", "PONG", "STATUS", "SETTING", "LOGS", "PNG")
+MAX_FRAME = 64 * 1024 * 1024
+REPORT_REPLY_MAX = 500
+
+
+class ProtoError(Exception):
+    """Connection or protocol failure (exit 2)."""
+
+
+class BusyError(ProtoError):
+    pass
+
+
+class AuthError(Exception):
+    """The server rejected the token (exit 1)."""
+
+
+class UsageError(Exception):
+    """Bad arguments (exit 2)."""
+
+
+def word(s, what):
+    """A single protocol word: non-empty, no whitespace (a space would split it into two arguments)."""
+    s = str(s)
+    if not s or any(c.isspace() for c in s):
+        raise UsageError("%s must be one word without spaces: %r" % (what, s))
+    return s
+
+
+def seq_ms(seq):
+    """Total hold/wait time of a PAD_SEQ string, for the reply timeout (bad steps count 0; the server rejects them)."""
+    total = 0
+    for step in seq.split(";"):
+        try:
+            total += int(step.rsplit(":", 1)[1])
+        except (IndexError, ValueError):
+            pass
+    return total
+
+
+def ms_value(s):
+    try:
+        return int(str(s), 0)
+    except ValueError:
+        return 0
+
+
+def parse_status(line):
+    """'STATUS a=1 b=x junk' -> {'a': '1', 'b': 'x', 'junk': ''}. Values never contain spaces."""
+    out = {}
+    words = line.split()
+    if words and words[0] == "STATUS":
+        words = words[1:]
+    for w in words:
+        k, _, v = w.partition("=")
+        out[k] = v
+    return out
+
+
+def reply_exit(line):
+    first = line.split(" ", 1)[0] if line else ""
+    if first == "ERR":
+        return 1
+    return 0 if first in OK_WORDS else 2
+
+
+class Conn:
+    """One authenticated connection. request() returns (reply line, payload bytes or None)."""
+
+    def __init__(self, host, port, token, timeout=30.0):
+        self.timeout = float(timeout)
+        self.buf = b""
+        try:
+            self.sock = socket.create_connection((host, int(port)), timeout=self.timeout)
+        except OSError as e:
+            raise ProtoError("cannot connect to %s:%s: %s" % (host, port, e))
+        try:
+            reply, _ = self.request("AUTH " + token, log_line="AUTH <token>")
+        except ProtoError:
+            self.close()
+            raise
+        if reply == "ERR busy":
+            self.close()
+            raise BusyError("server busy: another client is connected to %s:%s" % (host, port))
+        if reply.startswith("ERR"):
+            self.close()
+            raise AuthError("%s (token rejected)" % reply if reply == "ERR auth" else reply)
+        if reply != "OK auth":
+            self.close()
+            raise ProtoError("unexpected reply to AUTH: %r" % reply[:200])
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def _fill(self):
+        try:
+            chunk = self.sock.recv(65536)
+        except socket.timeout:
+            raise ProtoError("timed out waiting for a reply")
+        except OSError as e:
+            raise ProtoError("connection error: %s" % e)
+        if not chunk:
+            raise ProtoError("connection closed by the server")
+        self.buf += chunk
+
+    def readline(self):
+        while b"\n" not in self.buf:
+            if len(self.buf) > 65536:
+                raise ProtoError("reply line too long")
+            self._fill()
+        line, self.buf = self.buf.split(b"\n", 1)
+        return line.rstrip(b"\r").decode("utf-8", "replace")
+
+    def readexact(self, n):
+        while len(self.buf) < n:
+            self._fill()
+        data, self.buf = self.buf[:n], self.buf[n:]
+        return data
+
+    def request(self, line, extra_s=0.0, log_line=None):
+        if "\n" in line or "\r" in line:
+            raise UsageError("a command cannot contain a line break")
+        if not line.strip():
+            raise UsageError("empty command")
+        self.sock.settimeout(self.timeout + max(0.0, extra_s))
+        try:
+            self.sock.sendall(line.encode("utf-8") + b"\n")
+        except OSError as e:
+            # A busy/closing server may have replied before closing; try to read that reply.
+            if not self.buf and b"\n" not in self._drain():
+                raise ProtoError("send failed (%s): %s" % (log_line or line.split(" ", 1)[0], e))
+        reply = self.readline()
+        payload = None
+        head, _, rest = reply.partition(" ")
+        if head in ("LOGS", "PNG"):
+            try:
+                n = int(rest)
+            except ValueError:
+                raise ProtoError("bad %s frame header: %r" % (head, reply[:100]))
+            if n < 0 or n > MAX_FRAME:
+                raise ProtoError("%s frame length out of range: %d" % (head, n))
+            payload = self.readexact(n)
+        return reply, payload
+
+    def _drain(self):
+        try:
+            self.sock.settimeout(1.0)
+            chunk = self.sock.recv(65536)
+            self.buf += chunk
+        except OSError:
+            pass
+        return self.buf
+
+
+# --- options ----------------------------------------------------------------------------------------------------
+
+def resolve_token(args):
+    if args.token:
+        tok = args.token
+    elif args.token_file is None and os.environ.get("NGB_REMOTE_TOKEN"):
+        tok = os.environ["NGB_REMOTE_TOKEN"]
+    else:
+        path = os.path.expanduser(args.token_file or DEFAULT_TOKEN_FILE)
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                tok = f.readline()
+        except OSError as e:
+            raise UsageError("no token: pass --token, set NGB_REMOTE_TOKEN or create %s (%s)"
+                             % (path, e.strerror or e))
+    tok = tok.strip()
+    if not tok or any(c.isspace() for c in tok):
+        raise UsageError("the token is empty or contains whitespace")
+    return tok
+
+
+def connect(args):
+    if not args.host:
+        raise UsageError("no host: pass --host or set NGB_REMOTE_HOST")
+    return Conn(args.host, args.port, resolve_token(args), args.timeout)
+
+
+# --- single commands --------------------------------------------------------------------------------------------
+
+def command_line(args):
+    """(protocol line, extra reply timeout in seconds) for a single-command subcommand."""
+    c = args.cmd
+    if c == "ping":
+        return "PING", 0
+    if c == "status":
+        return "STATUS", 0
+    if c == "pad":
+        return "PAD %s %s" % (word(args.names, "NAMES"), word(args.ms, "MS")), ms_value(args.ms) / 1000.0
+    if c == "pad-seq":
+        seq = word(args.seq, "SEQ")
+        return "PAD_SEQ " + seq, seq_ms(seq) / 1000.0
+    if c == "stick":
+        return ("STICK %s %s %s %s" % (word(args.side, "side"), word(args.x, "X"), word(args.y, "Y"),
+                                        word(args.ms, "MS")), ms_value(args.ms) / 1000.0)
+    if c == "menu":
+        return "MENU " + args.action, 0
+    if c == "lab":
+        return "LAB %s %s" % (word(args.row, "ROW"), word(args.value, "VALUE")), 0
+    if c == "setting":
+        if args.op == "get":
+            if args.value is not None:
+                raise UsageError("setting get takes only KEY")
+            return "SETTING get " + word(args.key, "KEY"), 0
+        if args.value is None:
+            raise UsageError("setting set needs KEY VALUE")
+        return "SETTING set %s %s" % (word(args.key, "KEY"), word(args.value, "VALUE")), 0
+    if c == "logs":
+        return ("LOGS %d" % args.n) if args.n is not None else "LOGS", 0
+    if c == "export-logs":
+        return "EXPORT_LOGS", 0
+    if c == "screenshot":
+        return "SCREENSHOT", 0
+    if c == "quit":
+        return "QUIT", 0
+    if c == "restart":
+        return "RESTART", 0
+    if c == "raw":
+        if args.line.split(" ", 1)[0].upper() == "AUTH":
+            raise UsageError("raw AUTH is not allowed (ngbctl authenticates itself)")
+        return args.line, 0
+    raise UsageError("unknown command " + c)
+
+
+def save_png(path, data):
+    d = os.path.dirname(path)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def run_single(args):
+    line, extra = command_line(args)
+    with connect(args) as conn:
+        reply, payload = conn.request(line, extra)
+    code = reply_exit(reply)
+    if reply.startswith("PNG "):
+        if not payload:
+            print("ERR empty screenshot (0 bytes)", file=sys.stderr)
+            return 1
+        out = args.output or "screenshot-%s.png" % datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        save_png(out, payload)
+        print("%s (%d bytes)" % (out, len(payload)))
+        return 0
+    if reply.startswith("LOGS "):
+        text = payload.decode("utf-8", "replace")
+        sys.stdout.write(text)
+        if text and not text.endswith("\n"):
+            sys.stdout.write("\n")
+        return 0
+    print(reply, file=sys.stderr if code else sys.stdout)
+    return code
+
+
+# --- scripts ----------------------------------------------------------------------------------------------------
+
+STEP_TYPES = ("wait_status", "press_seq", "press", "stick", "sleep", "screenshot", "assert", "logs",
+              "menu", "lab", "setting", "raw")
+
+
+def step_type(step):
+    if isinstance(step, dict):
+        for t in STEP_TYPES:
+            if t in step:
+                return t
+    return None
+
+
+def check_cond(status_line, cond):
+    """(ok, why) for {"key":..,"equals"|"min"|"max"|"contains":..} or {"contains": text} against a STATUS line."""
+    if not isinstance(cond, dict):
+        return False, "condition must be an object"
+    if "key" not in cond:
+        if "contains" in cond:
+            ok = str(cond["contains"]) in status_line
+            return ok, "status %s %r" % ("contains" if ok else "lacks", cond["contains"])
+        return False, "condition needs key or contains"
+    st = parse_status(status_line)
+    key = str(cond["key"])
+    if key not in st:
+        return False, "%s missing from status" % key
+    val = st[key]
+    if "equals" in cond:
+        ok = val == str(cond["equals"])
+        return ok, "%s=%s %s %s" % (key, val, "==" if ok else "!=", cond["equals"])
+    if "contains" in cond:
+        ok = str(cond["contains"]) in val
+        return ok, "%s=%s %s %r" % (key, val, "contains" if ok else "lacks", cond["contains"])
+    if "min" in cond or "max" in cond:
+        try:
+            num = float(val)
+        except ValueError:
+            return False, "%s=%s is not a number" % (key, val)
+        if "min" in cond and num < float(cond["min"]):
+            return False, "%s=%s < min %s" % (key, val, cond["min"])
+        if "max" in cond and num > float(cond["max"]):
+            return False, "%s=%s > max %s" % (key, val, cond["max"])
+        return True, "%s=%s in range" % (key, val)
+    return False, "condition needs equals, contains, min or max"
+
+
+def out_path(out_dir, name):
+    name = str(name)
+    if os.path.isabs(name) or ".." in name.replace("\\", "/").split("/"):
+        raise UsageError("output names must stay under --out-dir: %r" % name)
+    return os.path.join(out_dir, name)
+
+
+def run_step(conn, step, t, out_dir):
+    """(ok, reply text) for one step."""
+    if t == "sleep":
+        time.sleep(float(step["sleep"]))
+        return True, "slept %ss" % step["sleep"]
+    if t == "wait_status":
+        cond = step["wait_status"]
+        deadline = time.monotonic() + float(step.get("timeout_s", 60))
+        poll = float(step.get("poll_s", 2))
+        while True:
+            reply, _ = conn.request("STATUS")
+            if not reply.startswith("STATUS"):
+                return False, reply
+            ok, why = check_cond(reply, cond)
+            if ok:
+                return True, why + " | " + reply
+            if time.monotonic() + poll > deadline:
+                return False, "timeout: " + why + " | " + reply
+            time.sleep(poll)
+    if t == "assert":
+        reply, _ = conn.request("STATUS")
+        if not reply.startswith("STATUS"):
+            return False, reply
+        ok, why = check_cond(reply, step["assert"])
+        return ok, why + " | " + reply
+    if t == "press":
+        ms = step.get("ms", 100)
+        line, extra = "PAD %s %s" % (word(step["press"], "press"), word(ms, "ms")), ms_value(ms) / 1000.0
+    elif t == "press_seq":
+        seq = word(step["press_seq"], "press_seq")
+        line, extra = "PAD_SEQ " + seq, seq_ms(seq) / 1000.0
+    elif t == "stick":
+        ms = step.get("ms", 100)
+        line = "STICK %s %s %s %s" % (word(step["stick"], "stick"), word(step.get("x", 0), "x"),
+                                      word(step.get("y", 0), "y"), word(ms, "ms"))
+        extra = ms_value(ms) / 1000.0
+    elif t == "screenshot":
+        line, extra = "SCREENSHOT", 0
+    elif t == "logs":
+        line, extra = "LOGS %d" % int(step["logs"]), 0
+    elif t == "menu":
+        line, extra = "MENU " + word(step["menu"], "menu"), 0
+    elif t == "lab":
+        row, value = step["lab"]
+        line, extra = "LAB %s %s" % (word(row, "row"), word(value, "value")), 0
+    elif t == "setting":
+        line, extra = "SETTING " + " ".join(word(x, "setting") for x in step["setting"]), 0
+    else:  # raw
+        line, extra = str(step["raw"]), 0
+        if line.split(" ", 1)[0].upper() == "AUTH":
+            raise UsageError("raw AUTH is not allowed")
+    reply, payload = conn.request(line, extra)
+    if reply_exit(reply) != 0:
+        return False, reply
+    if t == "screenshot":
+        if not payload:
+            return False, reply + " (empty screenshot)"
+        path = out_path(out_dir, step["screenshot"])
+        save_png(path, payload)
+        return True, "%s -> %s (%d bytes)" % (reply, path, len(payload))
+    if t == "logs":
+        text = payload.decode("utf-8", "replace")
+        if step.get("save"):
+            path = out_path(out_dir, step["save"])
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            return True, "%s -> %s" % (reply, path)
+        return True, text
+    return True, reply
+
+
+def run_script(args):
+    try:
+        with open(args.file, "r", encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError) as e:
+        raise UsageError("cannot read script %s: %s" % (args.file, e))
+    steps = doc.get("steps") if isinstance(doc, dict) else None
+    if not isinstance(steps, list):
+        raise UsageError('script must be {"steps": [...]}')
+    out_dir = args.out_dir or "."
+    os.makedirs(out_dir, exist_ok=True)
+    results = []
+    t0 = time.monotonic()
+    conn = connect(args)
+    try:
+        for i, step in enumerate(steps):
+            t = step_type(step)
+            s0 = time.monotonic()
+            try:
+                if t is None:
+                    ok, reply = False, "unknown step %s" % json.dumps(step)[:200]
+                else:
+                    ok, reply = run_step(conn, step, t, out_dir)
+            except (ProtoError, UsageError, KeyError, TypeError, ValueError) as e:
+                ok, reply = False, "%s: %s" % (type(e).__name__, e)
+            r = {"index": i, "type": t or "unknown", "ok": ok, "reply": reply[:REPORT_REPLY_MAX],
+                 "elapsed_s": round(time.monotonic() - s0, 3)}
+            results.append(r)
+            print("[%d] %-11s %s  %s" % (i, r["type"], "ok  " if ok else "FAIL", reply.splitlines()[0][:160]
+                                         if reply else ""))
+            if not ok and not args.keep_going:
+                break
+    finally:
+        conn.close()
+    passed = sum(1 for r in results if r["ok"])
+    report = {
+        "ok": passed == len(steps),
+        "total": len(steps),
+        "run": len(results),
+        "passed": passed,
+        "failed": len(results) - passed,
+        "skipped": len(steps) - len(results),
+        "elapsed_s": round(time.monotonic() - t0, 3),
+        "steps": results,
+    }
+    if args.report:
+        d = os.path.dirname(args.report)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        with open(args.report, "w", encoding="utf-8") as f:
+            json.dump(report, f, indent=2)
+    print("%s: %d/%d steps ok%s" % ("PASS" if report["ok"] else "FAIL", passed, len(steps),
+                                    ", %d skipped" % report["skipped"] if report["skipped"] else ""))
+    return 0 if report["ok"] else 1
+
+
+# --- CLI --------------------------------------------------------------------------------------------------------
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="ngbctl", description="Client for the ngb-switch LAN remote.")
+    p.add_argument("--host", default=os.environ.get("NGB_REMOTE_HOST"), help="console IP (env NGB_REMOTE_HOST)")
+    p.add_argument("--port", type=int, default=int(os.environ.get("NGB_REMOTE_PORT") or DEFAULT_PORT),
+                   help="TCP port (env NGB_REMOTE_PORT, default 7000)")
+    p.add_argument("--token", help="auth token (prefer --token-file or NGB_REMOTE_TOKEN; argv is visible in ps)")
+    p.add_argument("--token-file", help="first line is the token (default %s)" % DEFAULT_TOKEN_FILE)
+    p.add_argument("--timeout", type=float, default=30.0, help="seconds per reply, plus any hold time (default 30)")
+    sub = p.add_subparsers(dest="cmd", metavar="COMMAND")
+    sub.required = True
+    for name in ("ping", "status", "export-logs", "quit", "restart"):
+        sub.add_parser(name)
+    s = sub.add_parser("pad", help="hold buttons: A+B 100, or a mask 0x5 100")
+    s.add_argument("names")
+    s.add_argument("ms")
+    s = sub.add_parser("pad-seq", help='"A:100;wait:200;B:50" (at most 64 steps)')
+    s.add_argument("seq")
+    s = sub.add_parser("stick", help="L|R X Y MS, X and Y in -1..1")
+    s.add_argument("side", choices=["L", "R", "l", "r"])
+    s.add_argument("x")
+    s.add_argument("y")
+    s.add_argument("ms")
+    s = sub.add_parser("menu")
+    s.add_argument("action", choices=["open", "close"])
+    s = sub.add_parser("lab")
+    s.add_argument("row")
+    s.add_argument("value")
+    s = sub.add_parser("setting", help="get KEY | set KEY VALUE")
+    s.add_argument("op", choices=["get", "set"])
+    s.add_argument("key")
+    s.add_argument("value", nargs="?")
+    s = sub.add_parser("logs")
+    s.add_argument("n", nargs="?", type=int)
+    s = sub.add_parser("screenshot")
+    s.add_argument("-o", "--output", help="PNG path (default screenshot-<timestamp>.png)")
+    s = sub.add_parser("raw", help='send one line, print the reply')
+    s.add_argument("line")
+    s = sub.add_parser("script", help="run a JSON step script over one connection")
+    s.add_argument("file")
+    s.add_argument("--report", help="write a JSON report here")
+    s.add_argument("--out-dir", help="where screenshots and saved logs go (default .)")
+    s.add_argument("--keep-going", action="store_true", help="run every step even after a failure")
+    return p
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        return run_script(args) if args.cmd == "script" else run_single(args)
+    except ProtoError as e:   # BusyError included
+        print("ngbctl: %s" % e, file=sys.stderr)
+        return 2
+    except AuthError as e:
+        print("ngbctl: %s" % e, file=sys.stderr)
+        return 1
+    except UsageError as e:
+        print("ngbctl: %s" % e, file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

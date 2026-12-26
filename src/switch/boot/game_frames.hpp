@@ -19,6 +19,10 @@
 #include "../../overlay/raster.hpp"
 
 namespace ngb::gfx {
+struct Image;   // gfx/image.hpp (request_shot)
+}
+
+namespace ngb::gfx {
 class NvRenderer;
 struct NvQuality;
 struct NvSurface;
@@ -192,6 +196,12 @@ public:
     // steady clocks, the capture meta, and the owner's capture_context() text: clock rates, preset, dock state). Only for
     // an armed capture (Lab "Capture next frame"): nothing else changes. The files hold game data like the capture.
     bool arm_capture(const std::string& path, const std::string& meta);
+    // ngb-remote SCREENSHOT (RC16 B1): at the next flip, on the render thread, the surface as this renderer drew it
+    // (the game frame without the overlay) is read back and handed to `done` (ok, RGBA8 image, why not). One request at
+    // a time (false: one is pending). Nothing is read and nothing changes while no request is pending (an atomic load
+    // per flip).
+    using ShotDone = std::function<void(bool ok, gfx::Image&& img, const std::string& why)>;
+    bool request_shot(ShotDone done);
     std::string capture_result() const;
     std::uint64_t captures_finished() const;
     // Extra lines for <capture>.settings.txt, asked once per capture on the render thread (keep it cheap, read-only).
