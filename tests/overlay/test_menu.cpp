@@ -1373,7 +1373,7 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
             return s == "NGB_GFX_BACKEND" ? "deko3d" : s == "NGB_GFX_DEKO3D_FAIL" ? "1" : nullptr;
         };
         CHECK(experiment_launch_value(experiments()[15], dk) == "One launch");
-        CHECK(experiments().size() == 23 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
+        CHECK(experiments().size() == 24 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
     }
     {   // Replay / Probe checks: hidden without a hook, run and report PASS / FAIL on the row and in the status
         Menu c = make();
@@ -1487,6 +1487,25 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
               experiment_launch_value(experiments()[21], env("NGB_PUSHER_CORE", nullptr)).empty());
         CHECK(experiment_launch_value(experiments()[22], env("NGB_PUSHER_CPU_TIME", "1")) == "On" &&
               experiment_launch_value(experiments()[22], env("NGB_PUSHER_CPU_TIME", "0")).empty());
+    }
+    {   // RC16 L2: 60 fps thresholds (test): Default / Loose 60 / Fit 60, two keys behind one row
+        const auto items = m.items();
+        const ItemView* sb = find_item(items, Field::Exp23);
+        CHECK(sb && sb->label == "60 fps thresholds (test) (NGB_GAME_SPEED_UP_PCT / DOWN_PCT)" && sb->value == "Default" &&
+              sb->policy == ApplyPolicy::Later);
+        const auto loose = experiment_writes(experiments()[23], 1), fit = experiment_writes(experiments()[23], 2),
+                   dflt = experiment_writes(experiments()[23], 0);
+        CHECK(loose.size() == 2 && loose[0].second == "115" && loose[1].second == "95");
+        CHECK(fit.size() == 2 && fit[0].second == "120" && fit[1].second == "100");
+        CHECK(dflt.size() == 2 && dflt[0].second.empty() && dflt[1].second.empty());   // Default: both lines leave the file
+        auto env2 = [](const char* up, const char* down) {
+            return std::function<const char*(const char*)>([up, down](const char* k) -> const char* {
+                return std::string(k) == "NGB_GAME_SPEED_UP_PCT" ? up : std::string(k) == "NGB_GAME_SPEED_DOWN_PCT" ? down : nullptr;
+            });
+        };
+        CHECK(experiment_launch_value(experiments()[23], env2("115", "95")) == "Loose 60");
+        CHECK(experiment_launch_value(experiments()[23], env2("120", "100")) == "Fit 60");
+        CHECK(experiment_launch_value(experiments()[23], env2(nullptr, nullptr)).empty());
     }
     calls.clear();
     {   // launch values come from the three environment variables

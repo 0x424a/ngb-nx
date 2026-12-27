@@ -130,6 +130,7 @@ const FieldRow kFieldRows[] = {
     {Field::Exp20, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
     {Field::Exp21, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
     {Field::Exp22, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
+    {Field::Exp23, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
     {Field::ActCaptureFrame, ItemKind::Action, 0, 0, 1, Str::ActCaptureFrame, Str::HelpActCapture, ""},
     {Field::ActExportLogs, ItemKind::Action, 0, 0, 1, Str::ActExportLogs, Str::HelpActExport, ""},
     {Field::ActReplayCheck, ItemKind::Action, 0, 0, 1, Str::ActReplayCheck, Str::HelpActReplayCheck, ""},
@@ -172,7 +173,7 @@ const char* const kXboxLabel[kControlCount] = {"Xbox A", "Xbox B", "Xbox X", "Xb
 const char* const kSwitchLabel[kControlCount] = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "+", "-", "L stick", "R stick"};
 
 bool is_profile_field(Field f) { return f >= Field::ResPreset && f <= Field::LowerDetail; }
-int exp_index(Field f) { return f >= Field::Exp0 && f <= Field::Exp22 ? static_cast<int>(f) - static_cast<int>(Field::Exp0) : -1; }
+int exp_index(Field f) { return f >= Field::Exp0 && f <= Field::Exp23 ? static_cast<int>(f) - static_cast<int>(Field::Exp0) : -1; }
 int choice_index(const Experiment& e, const std::string& v) {
     for (std::size_t i = 0; i < e.choices.size(); ++i)
         if (v == e.choices[i]) return static_cast<int>(i);
@@ -250,6 +251,9 @@ const std::vector<Experiment>& experiments() {
         // The pusher's CPU time vs wall time per chunk in the report (NGB_PUSHER_CPU_TIME=1, read at launch): counters only, two clock
         // reads per chunk. It is its own row: "Profiler in logs" is a Settings switch for the sampler, not an env key.
         {"NGB_PUSHER_CPU_TIME", Str::ExpPusherTiming, Str::HelpExpPusherTiming, {"", "On"}, false},
+        // RC16 L2: the ADR 0040 cadence band (game speed, read at launch). Default removes both lines (115 / 85 % of a period);
+        // Loose 60 = 115 / 95 (back to 60 under 15.8 ms), Fit 60 = 120 / 100 (16.7 ms); always 10+ points apart (game_speed.hpp).
+        {"NGB_GAME_SPEED_UP_PCT / DOWN_PCT", Str::ExpSpeedBand, Str::HelpExpSpeedBand, {"", "Loose 60", "Fit 60"}, false},
     };
     return v;
 }
@@ -280,6 +284,11 @@ const std::vector<EnvSet>* grouped_sets(const Experiment& e) {
     if (k == "NGB_IO_OPEN_HINT") return &open_hint;
     if (k == "NGB_PUSHER_CORE") return &pusher_core;
     if (k == "NGB_PUSHER_CPU_TIME") return &pusher_timing;
+    static const std::vector<EnvSet> speed_band = {
+        {{"NGB_GAME_SPEED_UP_PCT", ""}, {"NGB_GAME_SPEED_DOWN_PCT", ""}},
+        {{"NGB_GAME_SPEED_UP_PCT", "115"}, {"NGB_GAME_SPEED_DOWN_PCT", "95"}},
+        {{"NGB_GAME_SPEED_UP_PCT", "120"}, {"NGB_GAME_SPEED_DOWN_PCT", "100"}}};
+    if (k == "NGB_GAME_SPEED_UP_PCT / DOWN_PCT") return &speed_band;
     if (k == "NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP") return &caches;
     if (k == "NGB_SCHED_DEVICE_HOLD_MS") return &hold;
     if (k == "NGB_PGRAPH_SHADOW_PCF_MIN_PX") return &pcf;
@@ -1004,11 +1013,11 @@ std::vector<ItemView> Menu::items(Page p) const {
                 v.kind = ItemKind::Info; v.policy = ApplyPolicy::ReadOnly; v.focusable = false;
                 break;
             case Field::Exp0: case Field::Exp1: case Field::Exp2: case Field::Exp3: case Field::Exp4: case Field::Exp5:
-            case Field::Exp6: case Field::Exp7: case Field::Exp8: case Field::Exp9: case Field::Exp10: case Field::Exp11: case Field::Exp12: case Field::Exp13: case Field::Exp14: case Field::Exp15: case Field::Exp16: case Field::Exp17: case Field::Exp18: case Field::Exp19: case Field::Exp20: case Field::Exp21: case Field::Exp22: {
+            case Field::Exp6: case Field::Exp7: case Field::Exp8: case Field::Exp9: case Field::Exp10: case Field::Exp11: case Field::Exp12: case Field::Exp13: case Field::Exp14: case Field::Exp15: case Field::Exp16: case Field::Exp17: case Field::Exp18: case Field::Exp19: case Field::Exp20: case Field::Exp21: case Field::Exp22: case Field::Exp23: {
                 const Experiment& e = experiments()[static_cast<std::size_t>(exp_index(f))];
                 const std::string& val = experiment_value(exp_index(f));
                 v.label = std::string(tr(L, e.label)) + " (" + e.key + ")";
-                v.value = val.empty() ? tr(L, grouped_sets(e) && std::string(e.key) != "NGB_SCHED_DEVICE_HOLD_MS" && std::string(e.key) != "NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP" && std::string(e.key) != "NGB_IO_OPEN_HINT" && std::string(e.key) != "NGB_PUSHER_CORE" && std::string(e.key) != "NGB_PUSHER_CPU_TIME" ? Str::Off : Str::ExpDefault) : val == "1" ? tr(L, Str::On) : val == "0" ? tr(L, Str::Off) : val;
+                v.value = val.empty() ? tr(L, grouped_sets(e) && std::string(e.key) != "NGB_SCHED_DEVICE_HOLD_MS" && std::string(e.key) != "NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP" && std::string(e.key) != "NGB_IO_OPEN_HINT" && std::string(e.key) != "NGB_PUSHER_CORE" && std::string(e.key) != "NGB_PUSHER_CPU_TIME" && std::string(e.key) != "NGB_GAME_SPEED_UP_PCT / DOWN_PCT" ? Str::Off : Str::ExpDefault) : val == "1" ? tr(L, Str::On) : val == "0" ? tr(L, Str::Off) : val;
                 v.policy = !hooks.experiment ? ApplyPolicy::ReadOnly : e.live ? ApplyPolicy::Immediate : ApplyPolicy::Later;
                 v.focusable = static_cast<bool>(hooks.experiment);
                 v.can_dec = v.can_inc = v.focusable;

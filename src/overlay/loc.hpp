@@ -215,6 +215,7 @@ namespace ngb::overlay {
     X(HelpExpDynResCadence, "Dynamic-resolution cadence test. Restart.", "Prueba del ritmo de resolución dinámica. Reinicia.") \
     X(HelpExpLoadCaches, "Off turns the faster-loading caches off. Restart.", "Off apaga las cachés de carga rápida. Reinicia.") \
     X(HelpExpPusherCore, "Pusher runs on core 2, not the renderer's. Restart.", "El pusher usa el núcleo 2, no el del render. Reinicia.") \
+    X(HelpExpSpeedBand, "Back to 60 fps below: Loose 15.8 ms, Fit 16.7 ms. Restart.", "Vuelve a 60 fps bajo: Loose 15,8 ms, Fit 16,7 ms. Reinicia.") \
     X(HelpExpPusherTiming, "Logs the pusher's CPU time per chunk. Restart.", "Registra el tiempo de CPU del pusher por bloque. Reinicia.") \
     X(HelpExpOpenHint, "Skips a repeat file check when opening. Restart.", "Evita una comprobación repetida al abrir archivos. Reinicia.") \
     X(HelpExpPusherPark, "Idle pusher spins, then parks. Restart.", "El pusher inactivo espera activo y luego duerme. Reinicia.") \
@@ -307,6 +308,7 @@ namespace ngb::overlay {
     X(ExpLoadCaches, "Load caches (test)", "Cachés de carga (prueba)") \
     X(ExpPusherCore, "Pusher core (test)", "Núcleo del pusher (prueba)") \
     X(ExpPusherTiming, "Pusher timing (test)", "Tiempos del pusher (prueba)") \
+    X(ExpSpeedBand, "60 fps thresholds (test)", "Umbrales de 60 fps (prueba)") \
     X(ExpOpenHint, "Open hint (test)", "Pista de apertura (prueba)") \
     X(ExpPusherPark, "Pusher spin-then-park", "Pusher: espera adaptativa") \
     X(ActCaptureFrame, "Capture next frame (developer, stays on SD)", "Capturar el siguiente fotograma (desarrollo, queda en la SD)") \
