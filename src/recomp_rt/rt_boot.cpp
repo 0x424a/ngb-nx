@@ -200,7 +200,11 @@ void on_spin(uint32_t loop_va) {
     // ready): one scheduler round trip per event instead of one per 100 us (FRAME_BUDGET.md, G1).
     // NGB_SPIN_TIMED=1 (local A/B only): the earlier fixed 100 us delay.
     static const bool timed = std::getenv("NGB_SPIN_TIMED") != nullptr;
-    if (g->sched && !timed) g->sched->spin_wait(kSpinMaxNs);
+    if (g->sched && !timed) {
+        g->sched->spin_wait(kSpinMaxNs);
+        if (g->sched->config().spin_diag)   // RC16 NGB_SPIN_DIAG=1: the long spin episodes, rate limited by the scheduler
+            for (const std::string& l : g->sched->spin_diag_drain()) g->log("[spin] " + l);
+    }
     else if (g->kernel) g->kernel->sched.delay(-1000, false);  // 100 us, relative
 }
 
@@ -282,6 +286,29 @@ std::string end_name(sched::RunResult r) {
     return "?";
 }
 
+
+// RC16 NGB_SPIN_DIAG: exactly "1" turns the spin-episode diag on.
+bool spin_diag_from_env(const char* v) { return v && v[0] == '1' && v[1] == '\0'; }
+
+// The report line: how many spin-wait episodes of at least spin_diag_min_ns (default 20 ms of guest time) there were, their guest time,
+// the longest, the split by what the rest of the guest waited for, and the five longest (tid:start_ms:dur_ms:kind:signal/timeout/device/release).
+std::string spin_diag_summary(const sched::Stats& ss, const std::vector<sched::Scheduler::SpinEpisode>& eps) {
+    char b[200];
+    std::snprintf(b, sizeof b, "spin_diag: episodes=%llu total_guest_ms=%.1f total_wall_ms=%.1f max_guest_ms=%.1f", (unsigned long long)ss.spin_ep_count,
+                  double(ss.spin_ep_ns) / 1e6, double(ss.spin_ep_wall_ns) / 1e6, double(ss.spin_ep_max_ns) / 1e6);
+    std::string out = b;
+    for (int k = 0; k < sched::Scheduler::kSpinKinds; ++k)
+        if (ss.spin_ep_kind[k]) out += std::string(" ") + sched::Scheduler::spin_kind_name(k) + "=" + std::to_string(ss.spin_ep_kind[k]);
+    std::vector<sched::Scheduler::SpinEpisode> top(eps);
+    std::sort(top.begin(), top.end(), [](const auto& a, const auto& b2) { return a.dur_guest_ns > b2.dur_guest_ns; });
+    for (std::size_t i = 0; i < top.size() && i < 5; ++i) {
+        const auto& e = top[i];
+        std::snprintf(b, sizeof b, " top%zu=%u:%.0f:%.1f:%s:%u/%u/%u/%u", i + 1, e.tid, double(e.start_guest_ns) / 1e6, double(e.dur_guest_ns) / 1e6,
+                      sched::Scheduler::spin_kind_name(e.kind), e.wake_signal, e.wake_timeout, e.wake_device, e.wake_hold_release);
+        out += b;
+    }
+    return out + "\n";
+}
 
 // sched::Config::device_wait_kind for the async NV2A pusher (RC13 C2, counters only).
 int device_wait_kind(const dev::Nv2a& n) {
@@ -622,6 +649,8 @@ int run(const BootOptions& opt, BootReport& rep) {
     sched::Config sc = glue::SchedAdapter::configure(sched::Config());
     sc.default_stack = 4u << 20;  // host stack per guest thread: lifted frames are large
     sc.time_limit_ns = opt.time_limit_ns;
+    // RC16 NGB_SPIN_DIAG=1 (off by default, identity-neutral): record the long spin-wait episodes (scheduler.hpp spin_diag).
+    sc.spin_diag = spin_diag_from_env(std::getenv("NGB_SPIN_DIAG"));
     // ADR 0033: where the NV2A push-buffer parse runs. async = the model's pusher thread + the scheduler's device hooks.
     dev::PusherOptions pusher = opt.pusher;
     if (!opt.pusher_set) {
@@ -1105,6 +1134,11 @@ int run(const BootOptions& opt, BootReport& rep) {
             rep.nv2a += std::string(" device_wait_") + device_wait_kind_name(k) + "_ms=" +
                         std::to_string(ss.device_wait_kind_ns[k] / 1000000);
         rep.nv2a += "\n";
+    }
+    if (rt->sched->config().spin_diag) {   // RC16: the spin-wait episode summary in the report
+        rt->sched->spin_diag_flush();
+        if (!rep.nv2a.empty() && rep.nv2a.back() != '\n') rep.nv2a += "\n";
+        rep.nv2a += spin_diag_summary(rt->sched->stats(), rt->sched->spin_episodes());
     }
     if (g_gaps.on) rt->log("[boot] " + entry_gaps_line());
     if (rt->game_speed) {

@@ -78,6 +78,12 @@ struct Config {
     // Past the cap the clock moves on to the next deadline as with an idle device; the hold starts over at the new
     // guest time. -1 = no cap (the scheduler as before, bit for bit).
     int64_t device_hold_ns = -1;
+    // RC16 NGB_SPIN_DIAG=1 (off by default; identity-neutral: it only reads state and counts): record each spin-wait episode
+    // (consecutive spin_wait calls of one thread) longer than spin_diag_min_ns of guest time: start, duration, what the rest of
+    // the guest waits on and why the spins ended. An episode counts when it is long in guest time or in wall time (a guest held
+    // behind the device spins in wall time only). See Scheduler::spin_diag_*.
+    bool spin_diag = false;
+    int64_t spin_diag_min_ns = 20'000'000;
 };
 
 #define NGB_SCHED_HAS_DEVICE_WAIT 1
@@ -106,6 +112,10 @@ struct Stats {
     uint64_t device_wait_timeouts = 0;  // times the device was given up for lack of progress
     uint64_t device_hold_releases = 0;  // times the hold cap (device_hold_ns) let the clock move on past a busy device
     int64_t device_wait_kind_ns[Config::kDeviceWaitKinds] = {};  // wall time of device waits by Config::device_wait_kind
+    // RC16 spin diag: closed episodes of at least Config::spin_diag_min_ns, their guest time, the longest, and per SpinKind.
+    uint64_t spin_ep_count = 0;
+    int64_t spin_ep_ns = 0, spin_ep_max_ns = 0, spin_ep_wall_ns = 0;
+    uint64_t spin_ep_kind[8] = {};
     int64_t idle_ns = 0;
     int64_t max_ready_latency_ns = 0;     // readied -> running, any reason
     int64_t max_async_latency_ns = 0;     // readied by timer/DPC/ISR above the running thread -> running
@@ -183,6 +193,24 @@ public:
     // other thread is ready, nothing in the guest can run before the next timer deadline or interrupt, so max_ns
     // extends to that deadline (one hop instead of a chain of max_ns delays). Not alertable.
     ngb_status spin_wait(int64_t max_ns);
+    // ---- RC16 spin diag (Config::spin_diag) ----
+    // What the guest was waiting for during a spin episode, from the other threads and the device when it began.
+    enum SpinKind : uint8_t { kSpinNone = 0, kSpinDevice, kSpinTimer, kSpinEvent, kSpinSemaphore, kSpinMutex, kSpinThread, kSpinKinds };
+    struct SpinEpisode {
+        uint32_t tid = 0;
+        int64_t start_guest_ns = 0, dur_guest_ns = 0, dur_wall_ns = 0;
+        uint32_t calls = 0;
+        uint32_t wake_signal = 0, wake_timeout = 0, wake_device = 0, wake_hold_release = 0;   // calls ended by each reason (a call may count in two)
+        uint8_t kind = kSpinNone;
+        bool raised = false;   // the spins were at DISPATCH_LEVEL or above
+    };
+    static const char* spin_kind_name(int kind);
+    static std::string spin_episode_line(const SpinEpisode& e);
+    // Closes the open episode (end of run, report time). Any thread that owns the scheduler.
+    void spin_diag_flush();
+    // Lines for episodes closed since the last call (rate limited to one a guest second plus a count of the rest).
+    std::vector<std::string> spin_diag_drain();
+    const std::vector<SpinEpisode>& spin_episodes() const { return spin_eps_; }   // the first kSpinEpisodeCap long ones
 
     // ---- critical sections ----
     void cs_init(ngb_sched_critical_section* cs);
@@ -310,7 +338,21 @@ private:
     void unlink_wait(Thread* t);
     ngb_status do_wait(Object** objs, uint32_t n, bool wait_all, bool alertable, int64_t deadline, bool is_delay);
     ngb_status spin_raised(int64_t max_ns);
-    bool device_wait_step();  // ADR 0033: true if it waited for the busy device instead of letting the clock move
+    bool device_wait_step();
+    ngb_status spin_wait_impl(int64_t max_ns);
+    struct SpinMark { int64_t guest_ns = 0, wall_ns = 0; uint64_t deliveries = 0, device_waits = 0, releases = 0; Thread* t = nullptr; bool raised = false; uint8_t kind = 0; bool has_kind = false; };
+    void spin_note(const SpinMark& m, ngb_status st);
+    void spin_close_episode();
+    uint8_t spin_classify(const Thread* self) const;
+    static constexpr std::size_t kSpinEpisodeCap = 256;
+    SpinEpisode sp_ep_;
+    bool sp_open_ = false;
+    Thread* sp_thread_ = nullptr;
+    int64_t sp_last_end_ = 0, sp_start_wall_ = 0;
+    std::vector<SpinEpisode> spin_eps_;
+    std::vector<std::string> spin_lines_;
+    int64_t spin_line_at_ = -1'000'000'000;
+    uint64_t spin_lines_dropped_ = 0;  // ADR 0033: true if it waited for the busy device instead of letting the clock move
     void deliver_user_apcs(Thread* t);
     void deliver_kernel_apcs(Thread* t);
     int64_t deadline_from_100ns(const int64_t* timeout_100ns) const;  // -1 = infinite
