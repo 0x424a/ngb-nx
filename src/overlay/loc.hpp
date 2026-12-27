@@ -218,6 +218,8 @@ namespace ngb::overlay {
     X(HelpExpEvenPacing, "Even frame pacing: no repeated frames, no 1+3 judder. Restart.", "Ritmo uniforme: sin cuadros repetidos ni saltos 1+3. Reinicia.") \
     X(HelpExpSpeedBand, "Back to 60 fps below: Loose 15.8 ms, Fit 16.7 ms. Restart.", "Vuelve a 60 fps bajo: Loose 15,8 ms, Fit 16,7 ms. Reinicia.") \
     X(HelpExpPusherTiming, "Logs the pusher's CPU time per chunk. Restart.", "Registra el tiempo de CPU del pusher por bloque. Reinicia.") \
+    X(HelpExpAudioCapture, "Keeps the last 20 s of sound for Capture. Restart.", "Guarda los últimos 20 s de sonido al capturar. Reinicia.") \
+    X(HelpExpApuHold, "Shorter wait for late game sound data. Restart.", "Espera más corta por datos de sonido tardíos. Reinicia.") \
     X(HelpExpOpenHint, "Skips a repeat file check when opening. Restart.", "Evita una comprobación repetida al abrir archivos. Reinicia.") \
     X(HelpExpPusherPark, "Idle pusher spins, then parks. Restart.", "El pusher inactivo espera activo y luego duerme. Reinicia.") \
     X(HelpActCapture, "Saves the next frame to the SD card. Developer use.", "Guarda el siguiente cuadro en la SD. Uso de desarrollo.") \
@@ -311,6 +313,8 @@ namespace ngb::overlay {
     X(ExpPusherTiming, "Pusher timing (test)", "Tiempos del pusher (prueba)") \
     X(ExpSpeedBand, "60 fps thresholds (test)", "Umbrales de 60 fps (prueba)") \
     X(ExpEvenPacing, "Even pacing (test)", "Ritmo uniforme (prueba)") \
+    X(ExpAudioCapture, "Audio capture (test)", "Captura de audio (prueba)") \
+    X(ExpApuHold, "Sound hold cap (test)", "Tope de espera de sonido (prueba)") \
     X(ExpOpenHint, "Open hint (test)", "Pista de apertura (prueba)") \
     X(ExpPusherPark, "Pusher spin-then-park", "Pusher: espera adaptativa") \
     X(ActCaptureFrame, "Capture next frame (developer, stays on SD)", "Capturar el siguiente fotograma (desarrollo, queda en la SD)") \

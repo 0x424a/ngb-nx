@@ -461,7 +461,7 @@ bool Apu::ring_check(uint32_t v, VoiceState& s, uint32_t fmt, uint32_t cbo, uint
         short_ahead = fresh < want;
     }
     if (feed_hold_ && s.rb_fed && (stale_enter || stale_ahead || short_ahead)) {
-        if (s.hold < kMaxHoldFrames) {
+        if (s.hold < max_hold_frames_) {
             if (s.hold++ == 0) ++feed_.holds;
             ++feed_.held_frames;
             return false;
@@ -553,7 +553,7 @@ void Apu::vp_voice(uint32_t v) {
         if (s.hold) {
             // Held at the start of a list the guest has not re-armed (feed hold): wait for its SSL method or a segment
             // write, at most kMaxHoldFrames, then play it as before.
-            if (!s.ssl_armed[i] && s.hold <= kMaxHoldFrames) {
+            if (!s.ssl_armed[i] && s.hold <= max_hold_frames_) {
                 ++s.hold;
                 ++feed_.held_frames;
                 if (s.hold == 2) ++feed_.holds;

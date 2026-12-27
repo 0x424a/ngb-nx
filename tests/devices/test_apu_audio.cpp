@@ -703,6 +703,92 @@ TEST(scalar_flag_selects_the_scalar_mixer_and_gives_the_same_bits) {
     CHECK(run_golden(r, cap) == 0x76d593116c01c9a4ull);
 }
 
+// RC16: NGB_AUDIO_CAPTURE keeps the final mix and its levels without changing a bit of it; NGB_APU_HOLD_MS sets the hold cap.
+TEST(rc16_audio_capture_leaves_the_golden_mix_unchanged_and_keeps_the_tail) {
+    const auto flags = [](const char* cap) {
+        static const char* c; c = cap;
+        return dev::ApuAbFlags::parse([](const char* k) -> const char* {
+            return !std::strcmp(k, "NGB_APU_SRC") ? "linear" : !std::strcmp(k, "NGB_APU_DECLICK") ? "0" : !std::strcmp(k, "NGB_AUDIO_CAPTURE") ? c : nullptr;
+        });
+    };
+    dev::ApuAudio::Options off, on;
+    off.apply(flags(nullptr));
+    on.apply(flags("1"));
+    CHECK(!off.capture && on.capture);
+    Capture cap_off, cap_on;
+    uint64_t sum_off = 0;
+    {   // one rig at a time: the voice tap is process-wide
+        Rig r_off(&cap_off, off);
+        CHECK(!r_off.audio.levels().on && r_off.audio.levels().samples == 0);
+        sum_off = run_golden(r_off, cap_off);
+        std::string e0;
+        CHECK(!r_off.audio.save_capture("/nonexistent/x.wav", &e0) && !e0.empty());   // off: nothing to save
+    }
+    Rig r_on(&cap_on, on);
+    const uint64_t sum_on = run_golden(r_on, cap_on);
+    CHECK(sum_off == 0x76d593116c01c9a4ull && sum_on == sum_off);   // the sink got the same bits
+    const dev::ApuAudio::Levels lv = r_on.audio.levels();
+    CHECK(lv.on && lv.samples == cap_on.s.size() && lv.captured_frames == cap_on.frames());
+    int peak = 0;
+    uint64_t over = 0;
+    for (int16_t v : cap_on.s) { peak = std::max(peak, std::abs(int(v))); over += std::abs(int(v)) > 29491; }
+    CHECK(lv.peak == uint32_t(peak) && lv.over09 == over && lv.peak > 0 && lv.rms_mean > 0 && lv.rms_block_max >= lv.rms_mean);
+    // The saved WAV is the tail of the sink's stream, header included.
+    const char* tmp = std::getenv("TMPDIR");
+    const std::string path = std::string(tmp && *tmp ? tmp : "/tmp") + "/ngb_apu_capture.wav";
+    std::string err;
+    CHECK(r_on.audio.save_capture(path, &err) && err.empty());
+    std::FILE* f = std::fopen(path.c_str(), "rb");
+    std::vector<uint8_t> file(44 + cap_on.s.size() * 2 + 1);
+    const size_t got = f ? std::fread(file.data(), 1, file.size(), f) : 0;
+    if (f) std::fclose(f);
+    CHECK(got == 44 + cap_on.s.size() * 2);
+    bool same = got == 44 + cap_on.s.size() * 2;
+    for (size_t i = 0; same && i < cap_on.s.size(); ++i)
+        same = file[44 + 2 * i] == uint8_t(cap_on.s[i]) && file[44 + 2 * i + 1] == uint8_t(uint16_t(cap_on.s[i]) >> 8);
+    CHECK(same);
+    std::remove(path.c_str());
+}
+
+TEST(rc16_audio_capture_keeps_only_the_last_seconds) {
+    dev::ApuAudio::Options o;
+    o.capture = true;
+    o.capture_seconds = 1;
+    {
+        Capture cap;
+        Rig r(&cap, o);
+        run_golden(r, cap);   // 1600 frames, far under a second: all of it is held
+        CHECK(r.audio.levels().captured_frames == cap.frames() && cap.frames() < 48000);
+    }
+    // More than a second through the same sink path: only the last second stays (the ring wraps; captured_frames caps at 48000).
+    Capture cap2;
+    Rig r2(&cap2, o);
+    for (int i = 0; i < 40; ++i) run_golden(r2, cap2);
+    const dev::ApuAudio::Levels lv = r2.audio.levels();
+    CHECK(cap2.frames() > 48000 && lv.captured_frames == 48000);
+}
+
+TEST(rc16_hold_cap_flag_parses_and_sets_the_apu_cap) {
+    auto one = [](const char* key, const char* val) {
+        static const char* k; static const char* v;
+        k = key; v = val;
+        return dev::ApuAbFlags::parse([](const char* q) { return std::strcmp(q, k) ? nullptr : v; });
+    };
+    CHECK(one("NGB_APU_HOLD_MS", "500").hold_ms == 500 && one("NGB_APU_HOLD_MS", "200").hold_ms == 200 && one("NGB_APU_HOLD_MS", "1").hold_ms == 1);
+    CHECK(one("NGB_APU_HOLD_MS", "0").hold_ms == 0 && !one("NGB_APU_HOLD_MS", "0").warn.empty());   // 0 is not a cap: warned, default
+    CHECK(one("NGB_APU_HOLD_MS", "2001").hold_ms == 0 && one("NGB_APU_HOLD_MS", "x").hold_ms == 0 && one("NGB_APU_HOLD_MS", "").warn.empty());
+    CHECK(one("NGB_APU_HOLD_MS", "500").describe() == "NGB_APU_HOLD_MS=500" && one("NGB_AUDIO_CAPTURE", "1").describe() == "NGB_AUDIO_CAPTURE=1");
+    CHECK(one("NGB_AUDIO_CAPTURE", "1").audio_capture && !one("NGB_AUDIO_CAPTURE", "0").audio_capture && !one("NGB_AUDIO_CAPTURE", "0").any());
+    Apu a;
+    CHECK(a.max_hold_frames() == Apu::kMaxHoldFrames);   // default: the 2 s cap
+    a.set_max_hold_ms(500);
+    CHECK(a.max_hold_frames() == 750);                   // 32 samples = 2/3 ms: 1.5 frames per ms
+    a.set_max_hold_ms(1);
+    CHECK(a.max_hold_frames() == 2);                     // rounded up
+    a.set_max_hold_ms(0);
+    CHECK(a.max_hold_frames() == Apu::kMaxHoldFrames);
+}
+
 TEST(front_bins_flag_weights_only_bins_0_to_2_scaled_to_unity) {
     dev::ApuAudio::Options off, front;
     front.front_bins_only = true;

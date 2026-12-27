@@ -237,6 +237,9 @@ public:
     // own thread a guest stall (up to 916 ms on the console) no longer stops it, and a 400 ms stall every 3 s gave 21
     // timeouts and 2.8 % replayed output blocks on the host harness.
     static constexpr uint32_t kMaxHoldFrames = 3000;
+    // NGB_APU_HOLD_MS (test flag, default unchanged): a shorter cap, in ms (a frame is 32 samples at 48 kHz = 2/3 ms); 0 = kMaxHoldFrames.
+    void set_max_hold_ms(unsigned ms) { max_hold_frames_ = ms ? ms * 3u / 2u + (ms * 3u % 2u ? 1u : 0u) : kMaxHoldFrames; }
+    uint32_t max_hold_frames() const { return max_hold_frames_; }
     uint64_t vp_notifies() const { return notifies_; }
     uint64_t vp_traps() const { return traps_; }
 
@@ -332,6 +335,7 @@ private:
     std::atomic<int64_t> guest_alive_ns_{-1};  // pace clock at the guest thread's last frame()
     bool guest_stalled_ = false;               // VP thread: the guest-fed voices pause (kGuestStallNs)
     int64_t guest_stall_ns_ = kGuestStallNs;   // set_guest_stall_ms
+    uint32_t max_hold_frames_ = kMaxHoldFrames;   // set_max_hold_ms
     bool stall_pause(uint32_t v, VoiceState& s, uint32_t fmt, uint32_t frac, double step, uint32_t la);
 };
 

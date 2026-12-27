@@ -40,6 +40,7 @@ ApuAudio::ApuAudio(platform::AudioSink* sink, Options o)
     reverb_want_ = opt_.reverb;
     lookahead_ = mixer_->lookahead();
     block_.assign(size_t(opt_.block_frames) * 2, 0);
+    if (opt_.capture) cap_ring_.assign(size_t(std::max(1u, opt_.capture_seconds)) * 48000u * 2u, 0);
     timeline_.reserve(opt_.timeline_seconds);
     // Last: the box replays the title's latest listener call into set_listener.
     if (opt_.reverb_scene)
@@ -178,9 +179,82 @@ void ApuAudio::emit(const float* acc, int64_t guest_ns) {
     block_fill_ += ApuMixer::kFrame;
 }
 
+void ApuAudio::capture_block(const int16_t* stereo, size_t frames) {
+    uint64_t sumsq = 0, over = 0;
+    uint32_t peak = 0;
+    constexpr uint32_t kOver09 = 29491;   // 0.9 x 32767
+    for (size_t i = 0; i < frames * 2; ++i) {
+        const int32_t v = stereo[i];
+        const uint32_t a = static_cast<uint32_t>(v < 0 ? -v : v);
+        peak = std::max(peak, a);
+        over += a > kOver09;
+        sumsq += static_cast<uint64_t>(a) * a;
+    }
+    lv_samples_.fetch_add(frames * 2, std::memory_order_relaxed);
+    lv_over09_.fetch_add(over, std::memory_order_relaxed);
+    lv_sumsq_.fetch_add(sumsq, std::memory_order_relaxed);
+    if (peak > lv_peak_.load(std::memory_order_relaxed)) lv_peak_.store(peak, std::memory_order_relaxed);
+    if (frames) {
+        const uint64_t rms_x1000 = static_cast<uint64_t>(std::sqrt(static_cast<double>(sumsq) / double(frames * 2)) * 1000.0);
+        if (rms_x1000 > lv_block_rms_max_x1000_.load(std::memory_order_relaxed)) lv_block_rms_max_x1000_.store(rms_x1000, std::memory_order_relaxed);
+    }
+    std::lock_guard<std::mutex> g(cap_m_);
+    const size_t cap = cap_ring_.size() / 2;
+    for (size_t i = 0; i < frames; ++i) {
+        const size_t at = static_cast<size_t>((cap_frames_ + i) % cap) * 2;
+        cap_ring_[at] = stereo[2 * i];
+        cap_ring_[at + 1] = stereo[2 * i + 1];
+    }
+    cap_frames_ += frames;
+}
+
+ApuAudio::Levels ApuAudio::levels() const {
+    Levels l;
+    l.on = opt_.capture;
+    if (!l.on) return l;
+    l.samples = lv_samples_.load(std::memory_order_relaxed);
+    l.over09 = lv_over09_.load(std::memory_order_relaxed);
+    l.peak = static_cast<uint32_t>(lv_peak_.load(std::memory_order_relaxed));
+    l.rms_mean = l.samples ? std::sqrt(static_cast<double>(lv_sumsq_.load(std::memory_order_relaxed)) / double(l.samples)) : 0.0;
+    l.rms_block_max = double(lv_block_rms_max_x1000_.load(std::memory_order_relaxed)) / 1000.0;
+    l.captured_frames = std::min<uint64_t>(const_cast<ApuAudio*>(this)->cap_frames_, cap_ring_.size() / 2);   // racy read, diagnostics
+    return l;
+}
+
+bool ApuAudio::save_capture(const std::string& path, std::string* err) {
+    if (!opt_.capture) {
+        if (err) *err = "audio capture is off";
+        return false;
+    }
+    std::vector<int16_t> tail;
+    {
+        std::lock_guard<std::mutex> g(cap_m_);
+        const size_t cap = cap_ring_.size() / 2;
+        const uint64_t n = std::min<uint64_t>(cap_frames_, cap);
+        tail.resize(static_cast<size_t>(n) * 2);
+        const uint64_t first = cap_frames_ - n;
+        for (uint64_t i = 0; i < n; ++i) {
+            const size_t at = static_cast<size_t>((first + i) % cap) * 2;
+            tail[2 * i] = cap_ring_[at];
+            tail[2 * i + 1] = cap_ring_[at + 1];
+        }
+    }
+    platform::WavSink wav;
+    if (!wav.open(path)) {
+        if (err) *err = "cannot open " + path;
+        return false;
+    }
+    wav.write(tail.data(), tail.size() / 2);
+    const bool ok = wav.ok();
+    wav.close();
+    if (!ok && err) *err = "write failed: " + path;
+    return ok;
+}
+
 void ApuAudio::flush() {
     if (!block_fill_) return;
     if (sink_) sink_->write(block_.data(), block_fill_);
+    if (opt_.capture) capture_block(block_.data(), block_fill_);
     blocks_.fetch_add(1, std::memory_order_relaxed);
     mix_ns_.fetch_add(block_ns_, std::memory_order_relaxed);
     if (block_ns_ > max_block_ns_.load(std::memory_order_relaxed)) max_block_ns_.store(block_ns_, std::memory_order_relaxed);

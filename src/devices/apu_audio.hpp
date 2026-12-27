@@ -50,7 +50,13 @@ public:
         bool reverb_scene = true;
         bool declick = false;  // NGB_APU_DECLICK: gain ramps and start/stop de-click ramps (ApuMixer::set_declick)
         bool iso_nohrtf = false, iso_flat = false;  // NGB_APU_ISO (ApuMixer::set_iso)
+        // RC16 NGB_AUDIO_CAPTURE=1 (Lab "Audio capture (test)", off by default): keep the last `capture_seconds` of the final mix
+        // (what the sink gets) in memory for save_capture(), and count peak / RMS / samples over 0.9 full scale per 5 ms
+        // block. Reads the finished blocks only: the mix and the sink's data are the same with it on or off.
+        bool capture = false;
+        unsigned capture_seconds = 20;
         void apply(const ApuAbFlags& f) {
+            capture = f.audio_capture;
             declick = f.declick;
             iso_nohrtf = f.iso_nohrtf;
             iso_flat = f.iso_flat;
@@ -113,6 +119,19 @@ public:
         uint64_t gain_steps = 0, hard_starts = 0, hard_stops = 0;
         uint64_t declicks = 0;  // NGB_APU_DECLICK: frames shaped by a gain ramp, a fade-in or a stop decay
     };
+    // Level counters of the final mix (only with Options::capture; otherwise all zero): the largest |sample|, samples with
+    // |s| > 0.9 full scale (L and R each), the mean square over all samples and the loudest 5 ms block's RMS, in 16-bit units.
+    struct Levels {
+        bool on = false;
+        uint64_t samples = 0, over09 = 0;
+        uint32_t peak = 0;
+        double rms_mean = 0, rms_block_max = 0;
+        uint64_t captured_frames = 0;   // stereo frames held for save_capture (at most capture_seconds x 48000)
+    };
+    Levels levels() const;
+    // Writes the held tail of the final mix as a 48 kHz stereo 16-bit WAV (oldest first). Any thread; false with *err on failure.
+    // The mixer thread only copies a block under a short lock per 5 ms; this copies the whole tail once under it.
+    bool save_capture(const std::string& path, std::string* err = nullptr);
     Stats stats() const;
     // Per guest second (from the VP frames' clock): output frames and non-silent frames. Read after stop().
     struct Second { uint32_t frames = 0, nonsilent = 0; };
@@ -161,6 +180,12 @@ private:
     std::vector<std::string> lis_lines_;
     uint64_t lis_lost_ = 0;
     std::atomic<int64_t> last_guest_ns_{-1};
+    // RC16 capture (Options::capture): a ring of the last capture_seconds of stereo s16 and the level counters.
+    void capture_block(const int16_t* stereo, size_t frames);
+    std::mutex cap_m_;
+    std::vector<int16_t> cap_ring_;
+    uint64_t cap_frames_ = 0;   // stereo frames written so far (cap_m_)
+    std::atomic<uint64_t> lv_samples_{0}, lv_over09_{0}, lv_sumsq_{0}, lv_peak_{0}, lv_block_rms_max_x1000_{0};
     std::atomic<uint64_t> frames_in_{0}, frames_dropped_{0}, frames_mixed_{0}, voice_records_{0}, out_frames_{0},
         nonsilent_{0}, blocks_{0}, mix_ns_{0}, max_block_ns_{0}, max_voices_{0}, effect_only_{0}, adpcm_rewrites_{0},
         unsupported_{0}, clipped_samples_{0}, clipped_blocks_{0}, gain_steps_{0}, hard_starts_{0}, hard_stops_{0}, declicks_{0};
