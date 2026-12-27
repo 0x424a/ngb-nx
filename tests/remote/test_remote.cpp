@@ -369,6 +369,8 @@ TEST(warp_arm_apply_one_shot) {
     CHECK(w.arm(5, -1, &why) && w.status() == "armed chapter=5 area=saved applied=0");
     CHECK(w.apply(m) && m.w.size() == 1 && m.w[0].first == 0x1000 && m.w[0].second == 4);  // 0-based in the save
     CHECK(!w.apply(m) && w.status() == "off applied=1");  // one-shot
+    CHECK(w.peek_chapter() == 0 && w.arm(7, -1, &why) && w.peek_chapter() == 7 && w.peek_chapter() == 7);
+    w.disarm();
     CHECK(w.arm(16, 2, &why) && w.apply(m) && m.w.size() == 3 && m.w[1].second == 15 && m.w[2] == std::make_pair(0x1001u, std::uint8_t(2)));
     WarpConfig no_area;
     no_area.chapter_va = 0x1000;

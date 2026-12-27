@@ -54,6 +54,11 @@ std::string WarpState::status() const {
     return s + " applied=" + std::to_string(applied_.load(std::memory_order_relaxed));
 }
 
+int WarpState::peek_chapter() const {
+    const std::uint32_t p = armed_.load(std::memory_order_acquire);
+    return (p & 0x80000000u) ? static_cast<int>((p >> 8) & 0xFF) : 0;
+}
+
 bool WarpState::apply(IGuestBytes& mem) {
     const std::uint32_t p = armed_.exchange(0, std::memory_order_acq_rel);
     if (!(p & 0x80000000u)) return false;

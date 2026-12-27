@@ -69,6 +69,30 @@ void init_from_env() {
 
 }  // namespace
 
+// Return-value variant: bound (local hooks.json, fallback: true) to the title's chapter lookup, a register-only
+// function with no stack arguments that returns the chapter in al. While a warp is armed it answers chapter-1 for
+// every call (optionally only for the caller returning to ret_va) and returns for the lifted body (al set, return
+// address popped); when nothing is armed the lifted body runs. The warp stays armed for the whole session.
+extern "C" int ngb_warp_ret_hook(void) {
+    std::call_once(g_once, init_from_env);
+    if (!g_warp) return 0;
+    const int chapter = g_warp->peek_chapter();
+    ngb::kshim::Kernel* k = ngb_rt_kernel();
+    if (chapter <= 0 || !k) return 0;
+    uint32_t gpr[8];
+    ngb_rt_gpr_get(gpr);
+    if (g_warp_ret && k->mem.rd32(gpr[3]) != g_warp_ret) return 0;
+    const std::uint32_t hit = ++g_warp_hits;
+    if (hit <= g_warp_skip) return 0;
+    gpr[0] = (gpr[0] & ~0xFFu) | static_cast<std::uint32_t>(chapter - 1);
+    gpr[3] += 4;  // ret
+    ngb_rt_gpr_set(gpr);
+    g_warp->note_applied();
+    if (g_warp_trace || hit == g_warp_skip + 1)
+        std::fprintf(stderr, "[ngb-rt] WARP lookup answered chapter %d (call %u)\n", chapter, hit);
+    return 1;
+}
+
 extern "C" int ngb_warp_hook(void) {
     std::call_once(g_once, init_from_env);
     if (!g_warp) return 0;

@@ -50,6 +50,10 @@ class WarpState {
     std::string status() const;
     // At the save-load commit point. True when a warp was applied (and is now disarmed).
     bool apply(IGuestBytes& mem);
+    // For a return-value hook (rt_warp.cpp ngb_warp_ret_hook): the armed 1-based chapter without disarming (every call
+    // of the hooked lookup must answer the same while the warp is armed), 0 when off; note_applied() counts a use.
+    int peek_chapter() const;
+    void note_applied() { applied_.fetch_add(1, std::memory_order_relaxed); }
 
   private:
     // packed: bit 31 armed, bits 8..15 chapter (1-based), bits 0..7 area, bit 16 area set
