@@ -1373,7 +1373,7 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
             return s == "NGB_GFX_BACKEND" ? "deko3d" : s == "NGB_GFX_DEKO3D_FAIL" ? "1" : nullptr;
         };
         CHECK(experiment_launch_value(experiments()[15], dk) == "One launch");
-        CHECK(experiments().size() == 24 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
+        CHECK(experiments().size() == 25 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
     }
     {   // Replay / Probe checks: hidden without a hook, run and report PASS / FAIL on the row and in the status
         Menu c = make();
@@ -1506,6 +1506,15 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
         CHECK(experiment_launch_value(experiments()[23], env2("115", "95")) == "Loose 60");
         CHECK(experiment_launch_value(experiments()[23], env2("120", "100")) == "Fit 60");
         CHECK(experiment_launch_value(experiments()[23], env2(nullptr, nullptr)).empty());
+    }
+    {   // RC16 L2: Even pacing (test): Default / On, two keys behind one row
+        const auto items = m.items();
+        const ItemView* ep = find_item(items, Field::Exp24);
+        CHECK(ep && ep->label == "Even pacing (test) (NGB_PRESENT_SCHED / NEW_ONLY)" && ep->value == "Default" && ep->policy == ApplyPolicy::Later);
+        const auto on = experiment_writes(experiments()[24], 1), off = experiment_writes(experiments()[24], 0);
+        CHECK(on.size() == 2 && on[0].first == "NGB_PRESENT_SCHED" && on[0].second == "1" && on[1].first == "NGB_PRESENT_NEW_ONLY" &&
+              on[1].second == "1");
+        CHECK(off.size() == 2 && off[0].second.empty() && off[1].second.empty());
     }
     calls.clear();
     {   // launch values come from the three environment variables
