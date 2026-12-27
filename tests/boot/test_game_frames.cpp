@@ -477,6 +477,12 @@ TEST(render_phases_line_is_per_flip_deltas) {
     now.upload_ns = 3000000;       // rc11 P3: 0.3 ms per flip
     now.upload_bytes = 10 * 1024 * 64;
     now.staging_flushes = 5;
+    now.submit_ns = 4000000;       // 0.4 ms per flip
+    now.rec_busy_us = 60000;       // record thread: 6 ms per flip, of which draws 3, clears 0.5, calls 1, flips 1.2
+    now.rec_draw_us = 30000;
+    now.rec_clear_us = 5000;
+    now.rec_call_us = 10000;
+    now.rec_flip_us = 12000;
     const std::string l = GameFrames::format_render_phases(now, prev);
     CHECK(l.find("flips=10 ") != std::string::npos);
     CHECK(l.find("busy_ms=8.00 ") != std::string::npos);
@@ -487,6 +493,7 @@ TEST(render_phases_line_is_per_flip_deltas) {
     CHECK(l.find("vertex_kb=300 ") != std::string::npos);
     CHECK(l.find("vp_gpu_draws=25.0 vp_cpu_verts=701 gpu_ms=2.50") != std::string::npos);
     CHECK(l.find("upload_ms=0.300 upload_kb=64 staging_flushes=0.50 upload_deferred=0.0") != std::string::npos);
+    CHECK(l.find("submit_ms=0.40 rec_busy_ms=6.00 rec_draw_ms=3.00 rec_clear_ms=0.50 rec_call_ms=1.00 rec_flip_ms=1.20") != std::string::npos);
     CHECK(GameFrames::format_render_phases(prev, prev) == "RENDER_PHASES none");   // no flip in between
 }
 

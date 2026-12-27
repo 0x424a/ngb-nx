@@ -771,7 +771,7 @@ std::string HostFrames::summary() const {
     for (const auto& u : impl_->kelvin->unimplemented()) top.emplace_back(u.second, u.first);
     std::sort(top.rbegin(), top.rend());
     std::string out = s;
-    char t[640];
+    char t[1024];
     std::snprintf(t, sizeof t, "\npgraph: render_thread_ms transform=%.1f state=%.1f renderer=%.1f vertices=%llu",
                   k.transform_ns / 1e6, k.state_ns / 1e6, k.renderer_ns / 1e6, (unsigned long long)k.vertices);
     out += t;
@@ -817,7 +817,7 @@ std::string HostFrames::summary() const {
                       "parse_full_waits=%llu parse_full_ms=%.1f parse_flip_waits=%llu parse_flip_ms=%.1f drains=%llu "
                       "record_busy_ms=%.1f record_cpu_ms=%.1f record_idle_ms=%.1f lag_ms_avg=%.2f lag_ms_max=%.2f lag_queue_ms_max=%.2f "
                       "present_ms_avg=%.2f present_ms_max=%.2f lag_prev_flips=%llu lag_prev_ms_max=%.2f state_mb=%.1f "
-                      "ahead_max=%llu fallback=%llu reason=%s ring_mb=%.1f ring_misses=%llu restarts=%llu last_reason=%s inline_ms=%.1f",
+                      "ahead_max=%llu fallback=%llu reason=%s ring_mb=%.1f ring_misses=%llu restarts=%llu last_reason=%s inline_ms=%.1f rec_draw_ms=%.1f rec_clear_ms=%.1f rec_call_ms=%.1f rec_flip_ms=%.1f rec_draws=%llu rec_calls=%llu",
                       (unsigned long long)sc.flips, (unsigned long long)sc.cmds,
                       sc.depth_samples ? double(sc.depth_sum) / double(sc.depth_samples) : 0.0,
                       (unsigned long long)sc.depth_max, sc.bytes_max / 1048576.0, sc.copy_bytes / 1048576.0,
@@ -829,7 +829,7 @@ std::string HostFrames::summary() const {
                       sc.state_bytes / 1048576.0, (unsigned long long)sc.ahead_max, (unsigned long long)sc.fallbacks,
                       RenderSplit::fallback_name(sc.fallback), sc.ring_bytes / 1048576.0,
                       (unsigned long long)sc.ring_misses, (unsigned long long)sc.restarts,
-                      RenderSplit::fallback_name(sc.last_fallback), sc.inline_us / 1e3);
+                      RenderSplit::fallback_name(sc.last_fallback), sc.inline_us / 1e3, sc.rec_draw_us / 1e3, sc.rec_clear_us / 1e3, sc.rec_call_us / 1e3, sc.rec_flip_us / 1e3, (unsigned long long)sc.rec_draws, (unsigned long long)sc.rec_calls);
         out += t;
     }
     std::snprintf(t, sizeof t, "\npgraph: tap batch_max_ms=%.1f slow_batches=%llu first_drop_batch=%llu",
@@ -889,9 +889,9 @@ std::string HostFrames::summary() const {
         // Render-thread phases inside the renderer (ADR 0041, the console's RENDER_PHASES fields): cumulative ms.
         std::snprintf(t, sizeof t,
                       "\npgraph: phases phase_draw_ms=%.1f phase_tex_ms=%.1f phase_pipe_ms=%.1f phase_desc_ms=%.1f "
-                      "phase_fence_ms=%.1f phase_snap_ms=%.1f phase_submits=%llu dset_reuses=%llu",
+                      "phase_fence_ms=%.1f phase_snap_ms=%.1f phase_submits=%llu dset_reuses=%llu phase_submit_ms=%.1f",
                       w.ns_draw / 1e6, w.ns_tex / 1e6, w.ns_pipe / 1e6, w.ns_desc / 1e6, w.ns_fence / 1e6, w.ns_snap / 1e6,
-                      (unsigned long long)w.submits, (unsigned long long)impl_->vk.descriptor_set_reuses());
+                      (unsigned long long)w.submits, (unsigned long long)impl_->vk.descriptor_set_reuses(), w.ns_submit / 1e6);
         out += t;
         // rc12: frames drawn with the shadow PCF shed (gfx/shadow_pcf_budget.hpp), for the budget's threshold checks.
         std::snprintf(t, sizeof t, "\npgraph: shadow_pcf shed_frames=%llu", (unsigned long long)w.shadow_pcf_shed_frames);

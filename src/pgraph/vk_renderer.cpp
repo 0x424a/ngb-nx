@@ -1479,7 +1479,10 @@ bool VkNvRenderer::flush() {
         vk_.ResetFences(dev_, 1, &fence_);
         {
             ngb::prof::RenderScope phase(ngb::prof::kSubmit);
+            const auto s0 = std::chrono::steady_clock::now();
             r = queue_submit(si, fence_);
+            work_.ns_submit += static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - s0).count());
         }
         if (r != VK_SUCCESS) return fail("vkQueueSubmit", r);
         pending_ = true;
