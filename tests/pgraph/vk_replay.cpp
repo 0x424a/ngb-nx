@@ -5,6 +5,7 @@
 // capture taken by the harness (NGB_PGRAPH_CAPTURE_FLIP) replays under the same settings and can be compared with the
 // <capture>.ref.pam it wrote (--ref; tools/tests/capture_roundtrip.sh). Captures hold game data: keep them and the PNGs local.
 //   ngb-vk-replay --capture F.ngbcap --out DIR [--passes N] [--shadows legacy|lit|map] [--ref F.pam [--tolerance N]]
+//   [--no-present]: flips are not read back (timing / profiling of the record path; prints ms per flip).
 //   --ref: the first flip must match the reference image within the tolerance (per channel, default 1).
 //   Per-draw probe (RC13 plan-gfx section 7, R2; tests/gfx/draw_probe.hpp):
 //   [--report] [--dump-draw N|A-B] [--guardband G]: <out>/draws.txt, one line per draw (clip-space w / NDC extents,
@@ -21,6 +22,7 @@
 #include "../gfx/draw_probe.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -80,7 +82,11 @@ int main(int argc, char** argv) {
     bool ok = true;
     Image first;
     KelvinStats st;
+    // --no-present: flips are counted but not read back or written (timing and profiling runs of the record path).
+    bool no_present = false;
+    for (int i = 1; i < argc; ++i) no_present = no_present || std::strcmp(argv[i], "--no-present") == 0;
     auto present = [&](const NvSurface& s) {
+        if (no_present) { ++n; return; }
         Image img;
         char name[32];
         std::snprintf(name, sizeof name, "/flip_%02d.png", n++);
@@ -170,8 +176,12 @@ int main(int argc, char** argv) {
                     static_cast<unsigned long long>(pr.flips), pr.ok && ok ? "" : " (write FAIL)");
         return pr.ok && ok && pr.flips ? 0 : 1;
     }
+    const auto t0 = std::chrono::steady_clock::now();
     const std::uint64_t flips = nv_capture_replay(c, vk, passes, policy, present, &st);
     vk.wait_pipelines();
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    if (flips) std::printf("vk-replay: %.3f ms per flip (wall, %llu flips%s)\n", ms / double(flips), static_cast<unsigned long long>(flips),
+                           no_present ? ", no present" : "");
     std::printf("vk-replay: %s preamble=%zu methods=%zu flips=%llu draws=%llu meta=\"%s\"\n", ok ? "ok" : "FAIL",
                 c.preamble.size(), c.methods.size(), static_cast<unsigned long long>(flips),
                 static_cast<unsigned long long>(st.draws), c.meta.c_str());
