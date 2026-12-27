@@ -152,6 +152,11 @@ class AuditTest(unittest.TestCase):
         self.m.audit_wva(self.lib, rep, "syn.wva", bank)
         self.assertEqual(rep.classes["wva entries"]["ok"], 2, rep.failures)
         self.assertEqual(rep.c("wva entries")["adpcm_blocks"], 6)
+        ent2 = struct.pack("<I", len(data)) + wfx + bytes(8) + data    # unflagged offset: 8 parameter bytes
+        bank2 = struct.pack("<II", 1, 8) + ent2
+        rep = self.m.Report()
+        self.m.audit_wva(self.lib, rep, "syn2.wva", bank2)
+        self.assertEqual(rep.classes["wva entries"]["ok"], 1, rep.failures)
         bad = bank.replace(struct.pack("<H", 36) + struct.pack("<H", 4), struct.pack("<H", 40) + struct.pack("<H", 4), 1)
         rep = self.m.Report()
         self.m.audit_wva(self.lib, rep, "syn.wva", bad)

@@ -214,20 +214,24 @@ def afs_names(fh, n, fsize):
 
 
 def audit_wva(lib, rep: Report, name: str, b: bytes):
-    """Stage wave bank (.wva): u32 count, count offsets (bit 31 flags), per entry {u32 data length, 20-byte
-    WAVEFORMATEX+extra, 24 bytes of parameters, data}. Xbox ADPCM (tag 0x69) streams go through xadpcm_decode."""
+    """Stage wave bank (.wva): u32 count, count offsets (bit 31 flags), per entry {u32 data length (low 24 bits), 20-byte
+    WAVEFORMATEX+extra, 8 or 24 bytes of parameters (bit 31 of the offset), data}. Xbox ADPCM (tag 0x69) streams go through xadpcm_decode."""
     try:
         n = struct.unpack_from("<I", b, 0)[0]
-        offs = [struct.unpack_from("<I", b, 4 + 4 * i)[0] & 0x7FFFFFFF for i in range(n)]
-        if not 0 < n <= 64:
+        raw = [struct.unpack_from("<I", b, 4 + 4 * i)[0] for i in range(n)]
+        offs = [r & 0x7FFFFFFF for r in raw]
+        if not 0 < n <= 1024:
             raise ValueError("bad entry count %d" % n)
         for i, o in enumerate(offs):
-            ln = struct.unpack_from("<I", b, o)[0]
+            if raw[i] == 0:
+                rep.census["wva formats"]["empty slot (offset 0)"] += 1
+                continue
+            ln = struct.unpack_from("<I", b, o)[0] & 0xFFFFFF   # top byte: flags
             tag, ch, rate, _, align, bits = struct.unpack_from("<HHIIHH", b, o + 4)
             en = "%s[%d]" % (name, i)
             rep.census["wva formats"]["tag 0x%04X %dch" % (tag, ch)] += 1
             rep.census["wva sample rates"][rate] += 1
-            d = o + 0x30
+            d = o + (0x30 if raw[i] >> 31 else 0x20)   # offsets with bit 31 carry 16 more parameter bytes
             if d + ln > len(b) or ch not in (1, 2):
                 rep.fail("wva entries", en, "entry outside the bank or unsupported channel count")
             elif tag != 0x69:
