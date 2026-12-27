@@ -199,6 +199,70 @@ def afs_entries(fh, fsize):
     return ents
 
 
+def afs_names(fh, n, fsize):
+    """Entry names from the optional name table after the entry table (48-byte records: 32-byte name + metadata)."""
+    fh.seek(8 + 8 * n)
+    raw = fh.read(8)
+    if len(raw) < 8:
+        return []
+    no, nl = struct.unpack("<II", raw)
+    if not no or nl < 48 * n or no + nl > fsize:
+        return []
+    fh.seek(no)
+    t = fh.read(nl)
+    return [t[i * 48:i * 48 + 32].split(b"\0")[0].decode("latin1") for i in range(n)]
+
+
+def audit_wva(lib, rep: Report, name: str, b: bytes):
+    """Stage wave bank (.wva): u32 count, count offsets (bit 31 flags), per entry {u32 data length, 20-byte
+    WAVEFORMATEX+extra, 24 bytes of parameters, data}. Xbox ADPCM (tag 0x69) streams go through xadpcm_decode."""
+    try:
+        n = struct.unpack_from("<I", b, 0)[0]
+        offs = [struct.unpack_from("<I", b, 4 + 4 * i)[0] & 0x7FFFFFFF for i in range(n)]
+        if not 0 < n <= 64:
+            raise ValueError("bad entry count %d" % n)
+        for i, o in enumerate(offs):
+            ln = struct.unpack_from("<I", b, o)[0]
+            tag, ch, rate, _, align, bits = struct.unpack_from("<HHIIHH", b, o + 4)
+            en = "%s[%d]" % (name, i)
+            rep.census["wva formats"]["tag 0x%04X %dch" % (tag, ch)] += 1
+            rep.census["wva sample rates"][rate] += 1
+            d = o + 0x30
+            if d + ln > len(b) or ch not in (1, 2):
+                rep.fail("wva entries", en, "entry outside the bank or unsupported channel count")
+            elif tag != 0x69:
+                rep.fail("wva entries", en, "wave tag 0x%04X is not Xbox ADPCM" % tag, unsupported=True)
+            elif align != 36 * ch or ln % align:
+                rep.fail("wva entries", en, "block align %d / length %d inconsistent for Xbox ADPCM" % (align, ln))
+            else:
+                clipped = ctypes.c_int()
+                frames = lib.nvt_xadpcm(b[d:d + ln], ln, ch, ctypes.byref(clipped))
+                if frames != ln // align * 65:
+                    rep.fail("wva entries", en, "decoder returned %d frames, expected %d" % (frames, ln // align * 65))
+                else:
+                    rep.ok("wva entries")
+                    rep.c("wva entries")["adpcm_blocks"] += ln // align
+    except (struct.error, ValueError) as e:
+        rep.fail("wva banks", name, str(e))
+        return
+    rep.ok("wva banks")
+
+
+def audit_adx(rep: Report, name: str, hd: bytes, size: int):
+    """CRI ADX header sanity (the guest decodes it): magic 0x8000, copyright string at the offset, standard encoding."""
+    if len(hd) < 16 or hd[:2] != b"\x80\x00":
+        rep.fail("adx streams", name, "bad ADX magic")
+        return
+    co = struct.unpack(">H", hd[2:4])[0]
+    enc, fsz, bits, ch = hd[4], hd[5], hd[6], hd[7]
+    rate, samples = struct.unpack(">II", hd[8:16])
+    rep.census["adx formats"]["enc %d, %d-bit, %dch" % (enc, bits, ch)] += 1
+    if co + 4 > size or enc not in (2, 3, 4) or fsz != 18 or bits != 4 or not 1 <= ch <= 8:
+        rep.fail("adx streams", name, "unexpected ADX header fields")
+    else:
+        rep.ok("adx streams")
+
+
 def audit_afs(lib, rep: Report, path: str, name: str):
     fsize = os.path.getsize(path)
     with open(path, "rb") as fh:
@@ -220,12 +284,20 @@ def audit_afs(lib, rep: Report, path: str, name: str):
                 rep.ok("AFS entries")
             prev_end = max(prev_end, o + l)
         rep.ok("AFS archives") if not bad else rep.c("AFS archives")  # failures counted per entry
+        names = afs_names(fh, len(ents), fsize)
         for i, (o, l) in enumerate(ents):
             if l < 4 or o + l > fsize:
                 continue
             fh.seek(o)
             magic = fh.read(4)
-            if magic == b"XPR0":
+            ext = os.path.splitext(names[i])[1].lower() if i < len(names) else ""
+            if ext == ".wva":
+                fh.seek(o)
+                audit_wva(lib, rep, "%s#%d" % (name, i), fh.read(l))
+            elif ext == ".adx":
+                fh.seek(o)
+                audit_adx(rep, "%s#%d" % (name, i), fh.read(16), l)
+            elif magic == b"XPR0":
                 fh.seek(o)
                 audit_xpr(lib, rep, "%s#%d" % (name, i), fh.read(l))
             elif magic == b"KMD\0":

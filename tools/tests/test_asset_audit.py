@@ -143,6 +143,24 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(rep.classes["audio entries"]["ok"], 2, rep.failures)
         self.assertEqual(rep.classes["audio entries"]["unsupported"], 1)
 
+    def test_wva_adpcm_and_adx_header(self):
+        data = bytes(36 * 3)
+        wfx = struct.pack("<HHIIHHHH", 0x69, 1, 22050, 12403, 36, 4, 2, 64)
+        ent = struct.pack("<I", len(data)) + wfx + bytes(24) + data
+        bank = struct.pack("<III", 2, 0x8000000C, 0x8000000C + len(ent)) + ent + ent
+        rep = self.m.Report()
+        self.m.audit_wva(self.lib, rep, "syn.wva", bank)
+        self.assertEqual(rep.classes["wva entries"]["ok"], 2, rep.failures)
+        self.assertEqual(rep.c("wva entries")["adpcm_blocks"], 6)
+        bad = bank.replace(struct.pack("<H", 36) + struct.pack("<H", 4), struct.pack("<H", 40) + struct.pack("<H", 4), 1)
+        rep = self.m.Report()
+        self.m.audit_wva(self.lib, rep, "syn.wva", bad)
+        self.assertEqual(rep.classes["wva entries"]["failed"], 1)
+        rep = self.m.Report()
+        self.m.audit_adx(rep, "a.adx", b"\x80\x00\x00\x20\x03\x12\x04\x02" + struct.pack(">II", 44100, 1000), 4096)
+        self.m.audit_adx(rep, "b.adx", b"\x00" * 16, 4096)
+        self.assertEqual((rep.classes["adx streams"]["ok"], rep.classes["adx streams"]["failed"]), (1, 1))
+
     def test_sfd_sector_structure(self):
         sec = b"\0\0\1\xba" + bytes(2044)
         seq = b"\0\0\1\xba" + bytes(96) + b"\0\0\1\xb3" + bytes([0x2D, 0x01, 0xE0]) + bytes(1941)
