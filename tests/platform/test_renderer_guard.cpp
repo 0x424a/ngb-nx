@@ -5,6 +5,8 @@
 
 #include <cstdio>
 #include <string>
+#include <vector>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "../../src/platform/renderer_guard.hpp"
@@ -105,4 +107,133 @@ TEST(marker_present_does_not_consume_it) {
     CHECK(g.arm() && g.marker_present() && g.marker_present() && exists(path));
     RendererGuard next(path);
     CHECK(next.marker_present() && next.previous_launch_crashed() && !next.marker_present());
+}
+
+// RC16: deko3d is the default; the one-launch recovery and the boot line.
+TEST(force_vulkan_file_is_consumed_after_one_launch) {
+    using ngb::platform::consume_force_vulkan;
+    const std::string a = "rg_force_a", b = "rg_force_b";
+    for (const std::string& d : {a, b}) {
+        std::remove((d + "/force-vulkan").c_str());
+        mkdir(d.c_str(), 0777);
+    }
+    CHECK(!consume_force_vulkan({a, b}));           // nothing there: a normal launch
+    std::fclose(std::fopen((b + "/force-vulkan").c_str(), "wb"));
+    CHECK(consume_force_vulkan({a, b}));            // found next to the NRO or in the root
+    CHECK(!exists(b + "/force-vulkan"));            // consumed
+    CHECK(!consume_force_vulkan({a, b}));           // the next launch is normal again
+    std::fclose(std::fopen((a + "/force-vulkan").c_str(), "wb"));
+    std::fclose(std::fopen((b + "/force-vulkan").c_str(), "wb"));
+    CHECK(consume_force_vulkan({a, "", b}));        // every copy goes
+    CHECK(!exists(a + "/force-vulkan") && !exists(b + "/force-vulkan"));
+    for (const std::string& d : {a, b}) rmdir(d.c_str());
+}
+
+TEST(force_vulkan_chord_is_l_plus_r_without_minus) {
+    using ngb::platform::force_vulkan_chord;
+    CHECK(force_vulkan_chord(true, true, false));
+    CHECK(!force_vulkan_chord(true, true, true));    // L+R+Minus: the overclock skip
+    CHECK(!force_vulkan_chord(true, false, false));
+    CHECK(!force_vulkan_chord(false, true, false));
+}
+
+TEST(boot_line_names_the_renderer_and_its_source) {
+    using ngb::platform::RendererSource;
+    using ngb::platform::renderer_boot_line;
+    using ngb::platform::renderer_source;
+    // A fresh install: deko3d by default (the RC16 package guard looks for this literal).
+    CHECK(std::string(renderer_boot_line(true, renderer_source(true, false, false, false, false, false, true, true))) ==
+          "renderer=deko3d(default)");
+    CHECK(std::string(renderer_boot_line(true, renderer_source(true, false, false, false, false, true, true, true))) ==
+          "renderer=deko3d(settings)");
+    CHECK(std::string(renderer_boot_line(false, renderer_source(false, false, false, false, false, true, false, true))) ==
+          "renderer=vulkan(settings)");
+    CHECK(std::string(renderer_boot_line(false, renderer_source(false, false, false, true, false, false, true, true))) ==
+          "renderer=vulkan(fallback)");
+    CHECK(std::string(renderer_boot_line(false, renderer_source(false, true, false, false, false, false, true, true))) ==
+          "renderer=vulkan(force-file)");
+    CHECK(std::string(renderer_boot_line(false, renderer_source(false, false, true, false, false, false, true, true))) ==
+          "renderer=vulkan(L+R)");
+    CHECK(std::string(renderer_boot_line(false, renderer_source(false, false, false, false, true, false, false, true))) ==
+          "renderer=vulkan(env)");
+    CHECK(std::string(renderer_boot_line(false, renderer_source(false, false, false, false, false, false, true, false))) ==
+          "renderer=vulkan(not-built)");
+    // The recovery wins over everything else, a fallback over the env.
+    CHECK(renderer_source(false, true, true, true, true, true, true, true) == RendererSource::ForceChord);
+    CHECK(renderer_source(false, false, false, true, true, true, true, true) == RendererSource::Fallback);
+}
+
+TEST(default_deko3d_from_settings_is_guarded_and_crash_loop_falls_back) {
+    // RC16: no env, the settings default says deko3d: guarded.
+    RendererDecision d = decide_renderer(nullptr, true, false);
+    CHECK(d.deko3d && d.guarded && !d.fell_back);
+    // The last deko3d launch ended before the first frame (marker left): Vulkan, the marker consumed, settings rewritten
+    // by the caller; the launch after that one finds no marker and stays on Vulkan through the rewritten setting.
+    d = decide_renderer(nullptr, true, true);
+    CHECK(!d.deko3d && d.fell_back && d.consume_marker && !d.env_ignored);
+    d = decide_renderer(nullptr, false, false);
+    CHECK(!d.deko3d && !d.fell_back && !d.consume_marker);
+}
+
+// RC16: the black-screen guard.
+TEST(black_screen_guard_trips_on_a_failed_present_check) {
+    ngb::platform::BlackScreenGuard g;
+    CHECK(g.present_check(false, "the presented image reads all black") == ngb::platform::BlackScreenGuard::Verdict::Tripped);
+    CHECK(g.reason().find("all black") != std::string::npos);
+    ngb::platform::BlackScreenGuard ok;
+    CHECK(ok.present_check(true, "") == ngb::platform::BlackScreenGuard::Verdict::Watching);
+}
+
+TEST(black_screen_guard_no_present_and_black_frames) {
+    using V = ngb::platform::BlackScreenGuard::Verdict;
+    ngb::platform::BlackScreenGuard np;
+    CHECK(np.feed(5000, 0, 0, false, false) == V::Watching);
+    CHECK(np.feed(20000, 0, 0, false, false) == V::Tripped && np.reason() == "no image presented");
+    // Black game frames for 30 s after the first sample: tripped; boot-screen presents before game frames do not count.
+    ngb::platform::BlackScreenGuard bk;
+    CHECK(bk.feed(1000, 50, 0, true, true) == V::Watching);
+    for (int t = 2000; t < 31000; t += 1000) CHECK(bk.feed(t, 100, 10, true, true) == V::Watching);
+    CHECK(bk.feed(32000, 200, 900, true, true) == V::Tripped);
+    // One picture that is not black clears it for good.
+    ngb::platform::BlackScreenGuard cl;
+    CHECK(cl.feed(1000, 50, 10, true, true) == V::Watching);
+    CHECK(cl.feed(2000, 60, 20, true, false) == V::Clear);
+    CHECK(cl.feed(90000, 60, 20, true, true) == V::Clear);
+    // No readback (framebuffer presenter): nothing concluded from the picture.
+    ngb::platform::BlackScreenGuard nr;
+    CHECK(nr.feed(90000, 500, 500, false, true) == V::Watching);
+}
+
+TEST(image_is_black_samples_a_grid) {
+    using ngb::platform::image_is_black;
+    std::vector<std::uint8_t> img(64 * 48 * 4, 0);
+    CHECK(image_is_black(img.data(), 64, 48));
+    for (std::size_t i = 0; i < img.size(); i += 4) img[i + 1] = 6;   // near black (dark noise) still counts as black
+    CHECK(image_is_black(img.data(), 64, 48));
+    const std::size_t at = (static_cast<std::size_t>(48 / 2) * 64 + 64 / 2) * 4;   // a lit pixel on the grid
+    img[at] = 200;
+    CHECK(!image_is_black(img.data(), 64, 48));
+    CHECK(image_is_black(nullptr, 0, 0));
+}
+
+TEST(black_screen_fallback_exit_nro_chain_loads_nsp_closes_with_a_notice) {
+    using ngb::platform::BlackFallbackExit;
+    using ngb::platform::black_fallback_exit;
+    using ngb::platform::black_fallback_notice;
+    // Homebrew loader (next load available): restart straight into Vulkan.
+    CHECK(black_fallback_exit(true) == BlackFallbackExit::ChainLoad);
+    CHECK(std::string(black_fallback_notice(BlackFallbackExit::ChainLoad)).find("Restarting with Vulkan") != std::string::npos);
+    // Installed title (NSP: no chain-load): the setting is already Vulkan, the run closes, the notice says to start again.
+    CHECK(black_fallback_exit(false) == BlackFallbackExit::CloseToHome);
+    CHECK(std::string(black_fallback_notice(BlackFallbackExit::CloseToHome)).find("start the game again") != std::string::npos);
+    CHECK(ngb::platform::kBlackNoticeMs >= 3000);   // long enough to read
+}
+
+TEST(black_screen_guard_trips_when_no_game_frame_ever_shows) {
+    // The RC15 console run: the boot screen presented, the GPU never completed a flip (no game frame in 60 s).
+    using V = ngb::platform::BlackScreenGuard::Verdict;
+    ngb::platform::BlackScreenGuard g;
+    CHECK(g.feed(12000, 700, 0, false, false) == V::Watching);   // a normal FirstDraw takes 11-13 s
+    CHECK(g.feed(44000, 2600, 0, false, false) == V::Watching);
+    CHECK(g.feed(45000, 2700, 0, false, false) == V::Tripped && g.reason() == "no game frame shown");
 }

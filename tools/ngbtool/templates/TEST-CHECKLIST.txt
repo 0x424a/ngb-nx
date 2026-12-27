@@ -53,6 +53,23 @@ Tests
                         check the change took (ENV_FILE line in boot-ui.log names the key); set it back to Default.
                         Then Export logs: the row shows the path of the ngb-logs file and the file is on the card.
 
+Renderer (RC16: deko3d is the default)
+--------------------------------------------------------------------
+[ ] R1. Default         Fresh start: boot-ui.log has "RENDERER renderer=deko3d(default)" (or deko3d(settings) after you picked
+                        it). Settings > Graphics > Renderer reads "deko3d"; Info > Renderer reads deko3d(default).
+[ ] R2. Fallback row    Renderer > "Vulkan (fallback)", Save and restart now: boot-ui.log says renderer=vulkan(settings).
+                        Set it back to deko3d afterwards.
+[ ] R3. L+R recovery    Hold L + R while the game starts: renderer=vulkan(L+R) and "RENDERER_RECOVERY L+R held at boot".
+                        The next start without the buttons is deko3d again.
+[ ] R4. force-vulkan    Put an empty file named force-vulkan in sdmc:/switch/ngb-switch/, start: renderer=vulkan(force-file),
+                        the file is gone afterwards, and the next start is deko3d again.
+[ ] R5. Forced fallback Lab > deko3d forced fallback test, restart: the game starts on Vulkan by itself, a notice says why,
+                        Info > Renderer reads vulkan(fallback); settings.toml now says renderer = "vulkan" (pick deko3d again).
+[ ] R6. Start check      boot-ui.log has "DK_PRESENT_CHECK result=PASS" and DK_STATUS lines (path=zero-copy). FAIL or a black
+                        screen: send boot-ui.log; the game should restart on Vulkan by itself within about 30 s.
+[ ] R7. Photos          A photo of the title, a fight and a movie on deko3d; anything missing or wrong: the same spot with
+                        Vulkan (L+R) for comparison.
+
 What is new in RC15 (0.9.0-rc15, build @BUILD_ID@)
 --------------------------------------------------------------------
 Check these in addition to the lists below:

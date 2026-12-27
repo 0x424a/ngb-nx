@@ -538,26 +538,27 @@ TEST(per_field_data_matches_the_golden) {
     CHECK(now == want);
 }
 
-// RC13: the Renderer row on the Graphics page: Vulkan by default, deko3d marked experimental, a restart setting that
-// reaches the file only through Save, hidden in a build without a second renderer.
-TEST(renderer_row_is_an_experimental_restart_setting) {
+// RC16: the Renderer row on the Graphics page: deko3d first and by default, "Vulkan (fallback)" second, a restart setting
+// that reaches the file only through Save (and then as a choice), hidden in a build without a second renderer.
+TEST(renderer_row_is_a_restart_setting_with_deko3d_first) {
     Menu m = make();
     CHECK(m.page() == Page::Graphics);
     const std::vector<ItemView> gi = m.items(Page::Graphics);
     const ItemView* r = find_item(gi, Field::Renderer);
-    CHECK(r && r->value == "Vulkan" && r->chip == "EXP" && r->policy == ApplyPolicy::Later && !r->help.empty());
+    CHECK(r && r->value == "deko3d" && r->chip.empty() && r->policy == ApplyPolicy::Later && !r->help.empty());
     Recorder rec;
     rec.attach(m);
     CHECK(focus_field(m, Field::Renderer));
     m.handle(Nav::Right);
-    CHECK(m.working().general.renderer == ngb::settings::RendererBackend::Deko3d);
+    CHECK(m.working().general.renderer == ngb::settings::RendererBackend::Vulkan && m.working().general.renderer_explicit);
     const std::vector<ItemView> after = m.items(Page::Graphics);
-    CHECK(find_item(after, Field::Renderer)->value == "deko3d (experimental)");
+    CHECK(find_item(after, Field::Renderer)->value == "Vulkan (fallback)");
     CHECK(m.status() == "Renderer changes after saving and restarting the game");
     m.set_page(Page::Save);
     CHECK(focus_field(m, Field::ActSave));
     m.handle(Nav::Accept);
-    CHECK(rec.saves == 1 && rec.last_saved.general.renderer == ngb::settings::RendererBackend::Deko3d);
+    CHECK(rec.saves == 1 && rec.last_saved.general.renderer == ngb::settings::RendererBackend::Vulkan &&
+          rec.last_saved.general.renderer_explicit);
     Menu es = make();
     CHECK(es.caps.renderer_choice);
     es.caps.renderer_choice = false;
@@ -581,7 +582,7 @@ TEST(restart_row_saves_then_restarts_only_when_the_renderer_changed) {
     CHECK(find_item(gi, Field::ActRestart) != nullptr && !find_item(gi, Field::ActRestart)->help.empty());
     CHECK(focus_field(m, Field::ActRestart));
     m.handle(Nav::Accept);
-    CHECK(rec.saves == 1 && rec.last_saved.general.renderer == ngb::settings::RendererBackend::Deko3d && restarts == 1);
+    CHECK(rec.saves == 1 && rec.last_saved.general.renderer == ngb::settings::RendererBackend::Vulkan && restarts == 1);
     CHECK(m.status() == "Restarting...");
     // a failed save never restarts
     Menu f = make();
@@ -1314,9 +1315,9 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
     CHECK(park && park->label == "Pusher spin-then-park (NGB_PUSHER_PARK)" && park->value == "Default" &&
           park->policy == ApplyPolicy::Later);
     CHECK(experiments()[11].choices.size() == 2 && std::string(experiments()[11].choices[1]) == "1");
-    const ItemView* gfx = find_item(it, Field::Exp12);   // RC13: NGB_GFX_BACKEND, Default / vulkan / deko3d, restart needed
+    const ItemView* gfx = find_item(it, Field::Exp12);   // RC16: NGB_GFX_BACKEND, Default / deko3d / vulkan, restart needed
     CHECK(gfx && gfx->label == "Renderer (test override) (NGB_GFX_BACKEND)" && gfx->value == "Default" && gfx->policy == ApplyPolicy::Later);
-    CHECK(experiments()[12].choices.size() == 3 && std::string(experiments()[12].choices[2]) == "deko3d" && std::string(experiments()[12].choices[1]) == "vulkan");
+    CHECK(experiments()[12].choices.size() == 3 && std::string(experiments()[12].choices[1]) == "deko3d" && std::string(experiments()[12].choices[2]) == "vulkan");
     const ItemView* ryu = find_item(it, Field::Exp13);   // RC13 Ryu A/B: three lines of ngb-env.txt behind one row
     CHECK(ryu && ryu->label == "Ryu A/B (test) (GUARD_CLIP / CPU_FF+GPU_VP)" && ryu->value == "Off" && ryu->policy == ApplyPolicy::Later);
     CHECK(experiments()[13].choices.size() == 3 && grouped_sets(experiments()[13]) && grouped_sets(experiments()[13])->size() == 3 && !grouped_sets(experiments()[12]));
@@ -1479,7 +1480,7 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
         CHECK(experiment_launch_value(e, env({{"NGB_PGRAPH_CPU_FF", "1"}})).empty());   // half of the control is not the control
         CHECK(experiment_launch_value(e, env({{"NGB_PGRAPH_GUARD_CLIP", "4"}})).empty());   // another G: not this row's value
         CHECK(experiment_launch_value(experiments()[12], env({{"NGB_GFX_BACKEND", "deko3d"}})) == "deko3d");   // single keys as before
-        CHECK(experiment_writes(experiments()[12], 2).size() == 1 && experiment_writes(experiments()[12], 2)[0].second == "deko3d");
+        CHECK(experiment_writes(experiments()[12], 1).size() == 1 && experiment_writes(experiments()[12], 1)[0].second == "deko3d");
         CHECK(experiment_writes(e, 3).empty());
     }
     calls.clear();   // the rows below count their own calls

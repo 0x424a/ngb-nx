@@ -289,7 +289,7 @@ private:
     ngb::settings::OverclockProfile oc_active_ = ngb::settings::OverclockProfile::Off;
     void select_overclock(int v);
     bool confirm_active_ = false;
-    ngb::settings::RendererBackend launch_renderer_ = ngb::settings::RendererBackend::Vulkan;   // what this launch opened
+    ngb::settings::RendererBackend launch_renderer_ = ngb::settings::RendererBackend::Deko3d;   // what this launch opened (RC16 default)
     std::vector<CheatText> cheat_rows_;
     bool cheats_master_ = false;   // session only: off at every launch, never in Settings
     bool cheats_ack_ = false;      // the one-time notice was accepted this session

@@ -1,4 +1,4 @@
-# deko3d parity with the Vulkan renderer (RC13)
+# deko3d parity with the Vulkan renderer (RC13-RC16)
 
 Status of every gap the RC13 deko3d plan lists. The plan's inventory (section (a)) and its D-render handoff lists
 are summarised here. Background: [DEKO3D.md](DEKO3D.md) (the backend) and [DEKO3D-SHIM.md](DEKO3D-SHIM.md) (the
@@ -10,8 +10,20 @@ Evidence tags:
   build). This proves the logic, not the console behaviour.
 - **[untested]**: no evidence yet.
 
-**Nothing deko3d has run on a console yet.** Every row below is at most [Mac model]. Vulkan (NXVK) stays the shipped
-default. The default flip is draft PR #490 and merges only on the founder's go, after its checklist.
+**RC16 (founder decision): deko3d is the default renderer, Vulkan the fallback.** The first console run (RC15, deko3d
+picked in the menu) showed an all-black screen [console]. The deko3d presenter never opened on a console (the compositor
+was asked for before its backend: fixed in the black-screen diag PR, which also adds DK_STATUS and DK_PRESENT_CHECK).
+Every other row below is at most [Mac model].
+
+What the Mac gates cover and what only the console can show:
+| Gate | Covers | Does not cover |
+|---|---|---|
+| Vulkan identity (card/fight/movie frames + WAV, harness) | Vulkan unchanged by any deko3d change; the host harness is Vulkan | anything deko3d |
+| dk-shim parity (deko3d stand-in on MoltenVK vs Vulkan) | the deko3d renderer's logic: draws, state, textures, scale/MSAA, overlay | Maxwell behaviour, deko3d faults the stand-in interprets for us (work buffers, queue errors), the console present path |
+| devkitA64 NRO + DKSH gate | it builds and every shader compiles with uam | that the shaders run |
+| Console only [untested] | the present path (swapchain, zero-copy compositor), a black or wrong picture, perf, memory, the safety nets firing for real | - |
+Safety nets on the console: the crash guard, a deko3d that cannot open, the black-screen guard (present check, no
+present 20 s, black frames 30 s), and the one-launch recovery (L+R at boot, a `force-vulkan` file).
 
 Status words:
 - **done**: merged or queued, with its evidence.
@@ -57,7 +69,7 @@ Status words:
 | Per-pass GPU time (`GPU_PASSES`) (gap 3) | open PR | #480 | [Mac model] every draw in a segment. Report ordering on Maxwell [untested] |
 | Pipeline cache, prewarm, seed | N/A | - | deko3d has no pipeline objects, so no compile hitches |
 | Startup and forced fallback to NXVK | done | #405 | [Mac model] host tests. Console proof is the M0 self-test |
-| Default flip: deko3d by default, Vulkan fallback | draft | #490 | Founder's go only. Checklist in the PR |
+| Default flip: deko3d by default, Vulkan fallback | open PR | RC16 flip PR (supersedes #490) | Founder decision (RC16). Settings v20, recovery, black-screen guard; [Mac model] unit tests |
 
 ## Test infrastructure (plan phase 0)
 
