@@ -1061,6 +1061,117 @@ ngb_status Scheduler::delay(bool alertable, int64_t interval) {
 }
 
 ngb_status Scheduler::spin_wait(int64_t max_ns) {
+    if (!cfg_.spin_diag) return spin_wait_impl(max_ns);
+    SpinMark m;
+    m.guest_ns = now_;
+    m.wall_ns = host_now_ns();
+    m.deliveries = stats_.isrs + stats_.dpcs + stats_.timers_fired;
+    m.device_waits = stats_.device_waits;
+    m.releases = stats_.device_hold_releases;
+    m.t = current_;
+    m.raised = irql_ >= kDispatchLevel;
+    if (!(sp_open_ && sp_thread_ == current_ && now_ - sp_last_end_ <= 1'000'000)) {   // a new episode begins with this call: see what the guest waits for now
+        m.kind = spin_classify(current_);
+        m.has_kind = true;
+    }
+    const ngb_status st = spin_wait_impl(max_ns);
+    if (m.t) spin_note(m, st);
+    return st;
+}
+
+const char* Scheduler::spin_kind_name(int kind) {
+    static const char* const n[kSpinKinds] = {"none", "device", "timer", "event", "semaphore", "mutex", "thread"};
+    return kind >= 0 && kind < kSpinKinds ? n[kind] : "?";
+}
+
+std::string Scheduler::spin_episode_line(const SpinEpisode& e) {
+    char b[320];
+    std::snprintf(b, sizeof b,
+                  "SPIN_EPISODE tid=%u start_guest_ms=%.1f dur_guest_ms=%.1f dur_wall_ms=%.1f calls=%u kind=%s raised=%d wake_signal=%u "
+                  "wake_timeout=%u wake_device=%u wake_hold_release=%u", e.tid, double(e.start_guest_ns) / 1e6, double(e.dur_guest_ns) / 1e6,
+                  double(e.dur_wall_ns) / 1e6, e.calls, spin_kind_name(e.kind), e.raised ? 1 : 0, e.wake_signal, e.wake_timeout, e.wake_device,
+                  e.wake_hold_release);
+    return b;
+}
+
+// What the rest of the guest waits for while one thread spins: the device if it is busy, else the object kind the other threads are
+// blocked on (timers and sleeps first: a frame wait; then event, semaphore, mutex, thread).
+uint8_t Scheduler::spin_classify(const Thread* self) const {
+    if (cfg_.device_busy && cfg_.device_busy(cfg_.device_user)) return kSpinDevice;
+    bool timer = false, ev = false, sem = false, mut = false, thr = false;
+    for (const auto& up : threads_) {
+        const Thread* t = up.get();
+        if (t == self || t->state != ThreadState::Waiting || !t->in_wait) continue;
+        timer |= t->is_delay;
+        for (uint32_t i = 0; i < t->wait_n; ++i) {
+            const Object* o = t->wb[i].obj;
+            timer |= o->type == OT_Timer;
+            ev |= o->type == OT_Event;
+            sem |= o->type == OT_Semaphore;
+            mut |= o->type == OT_Mutant;
+            thr |= o->type == OT_Thread;
+        }
+    }
+    return timer ? kSpinTimer : ev ? kSpinEvent : sem ? kSpinSemaphore : mut ? kSpinMutex : thr ? kSpinThread : kSpinNone;
+}
+
+void Scheduler::spin_close_episode() {
+    if (!sp_open_) return;
+    sp_open_ = false;
+    SpinEpisode e = sp_ep_;
+    e.dur_guest_ns = sp_last_end_ - e.start_guest_ns;
+    e.dur_wall_ns = host_now_ns() - sp_start_wall_;
+    if (e.dur_guest_ns < cfg_.spin_diag_min_ns && e.dur_wall_ns < cfg_.spin_diag_min_ns) return;   // long in guest time or in wall time
+    ++stats_.spin_ep_count;
+    stats_.spin_ep_ns += e.dur_guest_ns;
+    stats_.spin_ep_wall_ns += e.dur_wall_ns;
+    stats_.spin_ep_max_ns = std::max(stats_.spin_ep_max_ns, e.dur_guest_ns);
+    ++stats_.spin_ep_kind[e.kind & 7];
+    if (spin_eps_.size() < kSpinEpisodeCap) spin_eps_.push_back(e);
+    if (e.start_guest_ns - spin_line_at_ >= 1'000'000'000) {   // one line a guest second; the rest are counted in the line after
+        std::string l = spin_episode_line(e);
+        if (spin_lines_dropped_) l += " suppressed=" + std::to_string(spin_lines_dropped_);
+        spin_lines_dropped_ = 0;
+        spin_line_at_ = e.start_guest_ns;
+        if (spin_lines_.size() < 16) spin_lines_.push_back(std::move(l));
+    } else {
+        ++spin_lines_dropped_;
+    }
+}
+
+void Scheduler::spin_note(const SpinMark& m, ngb_status st) {
+    const int64_t gap = m.guest_ns - sp_last_end_;
+    if (sp_open_ && (sp_thread_ != m.t || gap > 1'000'000)) spin_close_episode();   // another thread ran, or 1 ms of other work between spins
+    if (!sp_open_) {
+        sp_open_ = true;
+        sp_thread_ = m.t;
+        sp_ep_ = SpinEpisode();
+        sp_ep_.tid = m.t ? m.t->id : 0;
+        sp_ep_.start_guest_ns = m.guest_ns;
+        sp_ep_.raised = m.raised;
+        sp_start_wall_ = m.wall_ns;
+        sp_ep_.kind = m.has_kind ? m.kind : static_cast<uint8_t>(kSpinNone);
+    }
+    sp_last_end_ = now_;
+    ++sp_ep_.calls;
+    const bool sig = stats_.isrs + stats_.dpcs + stats_.timers_fired != m.deliveries;
+    const bool dev = stats_.device_waits != m.device_waits;
+    const bool rel = stats_.device_hold_releases != m.releases;
+    if (sig) ++sp_ep_.wake_signal;
+    if (dev) ++sp_ep_.wake_device;
+    if (rel) ++sp_ep_.wake_hold_release;
+    if (!sig && !dev && (st == NGB_STATUS_TIMEOUT || m.raised)) ++sp_ep_.wake_timeout;
+}
+
+void Scheduler::spin_diag_flush() { if (cfg_.spin_diag) spin_close_episode(); }
+
+std::vector<std::string> Scheduler::spin_diag_drain() {
+    std::vector<std::string> out;
+    out.swap(spin_lines_);
+    return out;
+}
+
+ngb_status Scheduler::spin_wait_impl(int64_t max_ns) {
     if (!current_ || in_service_) return NGB_STATUS_INVALID_STATE;
     if (irql_ >= kDispatchLevel) return spin_raised(max_ns);
     const uint64_t seen = stats_.isrs + stats_.dpcs + stats_.timers_fired;

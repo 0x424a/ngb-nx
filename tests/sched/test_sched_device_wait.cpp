@@ -336,3 +336,71 @@ TEST(device_waits_are_split_by_kind) {
         for (int64_t v : s.stats().device_wait_kind_ns) CHECK(v == 0);
     }
 }
+
+// RC16 NGB_SPIN_DIAG: long spin-wait episodes are recorded with what the rest of the guest waited for and why the spins ended; with it
+// off nothing is recorded, and the guest sees the same times either way.
+TEST(rc16_spin_diag_records_long_episodes_and_is_neutral_when_off) {
+    FOR_EACH_BACKEND(b) {
+        int64_t seen_at[2] = {-1, -1};
+        for (int on = 0; on < 2; ++on) {
+            Config c = cfg(b);
+            c.spin_diag = on != 0;
+            Scheduler s(c);
+            ngb_handle t, h1, h2;
+            s.create_timer(false, &t);
+            s.set_timer_ns(t, 30'000'000, 0, nullptr, nullptr);   // due at 30 ms of guest time
+            std::atomic<bool> flag{false};
+            s.create_thread([&] {   // the sleeper: waits on the timer object, then sets the flag
+                s.wait_ns(t, ms(100));
+                flag.store(true, std::memory_order_release);
+            }, 8, &h1);
+            s.create_thread([&] {   // the spinner
+                while (!flag.load(std::memory_order_acquire)) s.spin_wait(us(100));
+                seen_at[on] = s.now_ns();
+            }, 8, &h2);
+            CHECK(s.run() == RunResult::AllExited);
+            s.spin_diag_flush();
+            const Stats& st = s.stats();
+            if (!on) {
+                CHECK(st.spin_ep_count == 0 && s.spin_episodes().empty() && s.spin_diag_drain().empty());
+                continue;
+            }
+            CHECK(st.spin_ep_count >= 1 && st.spin_ep_ns >= 20'000'000 && st.spin_ep_max_ns >= 20'000'000);
+            CHECK(!s.spin_episodes().empty());
+            const Scheduler::SpinEpisode& e = s.spin_episodes()[0];
+            CHECK(e.dur_guest_ns >= 20'000'000 && e.calls > 0 && e.kind == Scheduler::kSpinTimer && !e.raised);
+            CHECK(e.wake_signal >= 1);   // the sleeper's timer fired while the spinner waited: a delivery woke it
+            CHECK(st.spin_ep_kind[Scheduler::kSpinTimer] == st.spin_ep_count);
+            const std::vector<std::string> lines = s.spin_diag_drain();
+            CHECK(!lines.empty() && lines[0].find("SPIN_EPISODE tid=") == 0 && lines[0].find("kind=timer") != std::string::npos);
+            CHECK(s.spin_diag_drain().empty());   // drained
+        }
+        CHECK(seen_at[0] >= 0 && seen_at[0] == seen_at[1]);   // the diag does not change guest time
+    }
+}
+
+TEST(rc16_spin_diag_ignores_short_episodes_and_names_the_device) {
+    FOR_EACH_BACKEND(b) {
+        FakeDevice d;
+        Config c = device_cfg(b, d);
+        c.spin_diag = true;
+        c.spin_diag_min_ns = 1'000'000;   // 1 ms: the 20 ms device wait below is one long episode of the spinner
+        Scheduler s(c);
+        ngb_handle t, h;
+        s.create_timer(false, &t);
+        s.set_timer_ns(t, 16'666'667, 16'666'667, nullptr, nullptr);
+        std::thread dev([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            d.done.store(true, std::memory_order_release);
+            d.busy.store(false, std::memory_order_release);
+        });
+        s.create_thread([&] { while (!d.done.load(std::memory_order_acquire)) s.spin_wait(us(100)); }, 8, &h);
+        CHECK(s.run() == RunResult::AllExited);
+        dev.join();
+        s.spin_diag_flush();
+        const Stats& st = s.stats();
+        CHECK(st.spin_ep_count >= 1);   // the guest clock stood still behind the device, the episode is counted in guest time
+        CHECK(!s.spin_episodes().empty() && s.spin_episodes()[0].kind == Scheduler::kSpinDevice);
+        CHECK(s.spin_episodes()[0].wake_device > 0);
+    }
+}
