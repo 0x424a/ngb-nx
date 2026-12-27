@@ -290,6 +290,25 @@ TEST(z_entry_gaps_is_a_diagnostic_off_by_default) {
     CHECK(off.result == on.result && off.result == odd.result);
 }
 
+TEST(rc16_pipeline_level_parse) {
+    std::string why;
+    CHECK(boot::pipeline_level_from_env(nullptr, &why) == 0 && why.empty());
+    CHECK(boot::pipeline_level_from_env("", &why) == 0 && why.empty());
+    CHECK(boot::pipeline_level_from_env("0", &why) == 0 && why.empty());
+    CHECK(boot::pipeline_level_from_env("1", &why) == 1 && why.empty());
+    CHECK(boot::pipeline_level_from_env("2", &why) == 2 && why.empty());
+    CHECK(boot::pipeline_level_from_env("3", &why) == 0 && !why.empty());
+    why.clear();
+    CHECK(boot::pipeline_level_from_env("on", &why) == 0 && !why.empty());
+    CHECK(boot::pipeline_level_from_env("11", nullptr) == 0);
+    // Rule R1 of the targeted hold: a pusher waiting only for the render thread owes the idle guest nothing; a spinning guest
+    // always depends on it.
+    using D = ngb::dev::Nv2a;
+    CHECK(!D::hold_needed_for(true, D::kPhaseOther, 0) && !D::hold_needed_for(false, D::kPhaseReserve, 0));
+    CHECK(D::hold_needed_for(false, D::kPhaseRun, 0) && D::hold_needed_for(false, D::kPhaseLockWait, 0) && D::hold_needed_for(false, D::kPhaseOther, 0));
+    CHECK(D::hold_needed_for(true, D::kPhaseOther, 1) && D::hold_needed_for(false, D::kPhaseReserve, 1));
+}
+
 TEST(device_wait_kind_split) {
     // RC13 C2 (counters only): a device wait is "decode" unless the pusher waits for the renderer to take a flip; that
     // flip wait is "uber" when a draw waits for its pipeline, "submit" while the renderer submits (either the render

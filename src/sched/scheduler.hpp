@@ -78,6 +78,15 @@ struct Config {
     // Past the cap the clock moves on to the next deadline as with an idle device; the hold starts over at the new
     // guest time. -1 = no cap (the scheduler as before, bit for bit).
     int64_t device_hold_ns = -1;
+    // RC16 L1 NGB_PIPELINE (0 = off: the hold exactly as before, bit for bit; the hook below is not consulted). With >= 1 and
+    // `device_hold_needed` set, a device wait that would hold the guest first asks the device whether the guest is owed anything
+    // by it at this site (0 = the idle dispatcher, 1 = a raised-IRQL spin); false = do not hold, the clock moves on as if the
+    // device were idle. Counted in Stats::pipeline_skips. Same threading rule as the hooks above; it must not block.
+    int pipeline = 0;
+    bool (*device_hold_needed)(void* device_user, int site) = nullptr;
+    // R3, only with pipeline >= 2: the hold cap of the idle dispatcher (site 0) alone, in wall ns; the lower of it and device_hold_ns
+    // applies there, a raised-IRQL spin (site 1) keeps device_hold_ns. < 0 = not set (one cap for both, as before).
+    int64_t device_hold_idle_ns = -1;
 };
 
 #define NGB_SCHED_HAS_DEVICE_WAIT 1
@@ -106,6 +115,14 @@ struct Stats {
     uint64_t device_wait_timeouts = 0;  // times the device was given up for lack of progress
     uint64_t device_hold_releases = 0;  // times the hold cap (device_hold_ns) let the clock move on past a busy device
     int64_t device_wait_kind_ns[Config::kDeviceWaitKinds] = {};  // wall time of device waits by Config::device_wait_kind
+    // RC16 E6 census (counters only): each device-wait step by WHERE the guest was when it was held: bit 0 = the guest spins at a
+    // raised IRQL (spin_raised: a GET / PGRAPH poll), else the idle dispatcher (nothing runnable); bits 1..7 = which object types
+    // the waiting threads wait on: 1 event, 2 semaphore, 3 mutant, 4 timer object, 5 thread, 6 sleep (delay), 7 any timed wait.
+    // Index = that mask (a bit per kind); steps and wall ns per mask. See Scheduler::hold_census_key.
+    static constexpr int kHoldCensus = 256;
+    uint64_t pipeline_skips[2] = {};   // RC16 L1: holds not taken because device_hold_needed said no (idle, spin)
+    uint64_t hold_census_steps[kHoldCensus] = {};
+    int64_t hold_census_ns[kHoldCensus] = {};
     int64_t idle_ns = 0;
     int64_t max_ready_latency_ns = 0;     // readied -> running, any reason
     int64_t max_async_latency_ns = 0;     // readied by timer/DPC/ISR above the running thread -> running
@@ -310,7 +327,9 @@ private:
     void unlink_wait(Thread* t);
     ngb_status do_wait(Object** objs, uint32_t n, bool wait_all, bool alertable, int64_t deadline, bool is_delay);
     ngb_status spin_raised(int64_t max_ns);
-    bool device_wait_step();  // ADR 0033: true if it waited for the busy device instead of letting the clock move
+    bool device_wait_step();
+    uint8_t dev_site_ = 0;                // who called device_wait_step: 0 idle dispatcher, 1 spin_raised (census only)
+    uint8_t hold_census_key() const;      // the mask described at Stats::hold_census_steps  // ADR 0033: true if it waited for the busy device instead of letting the clock move
     void deliver_user_apcs(Thread* t);
     void deliver_kernel_apcs(Thread* t);
     int64_t deadline_from_100ns(const int64_t* timeout_100ns) const;  // -1 = infinite

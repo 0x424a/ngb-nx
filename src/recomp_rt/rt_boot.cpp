@@ -288,6 +288,40 @@ int device_wait_kind(const dev::Nv2a& n) {
     return device_wait_kind_of(n.in_flip_wait(), prof::g_render.load(std::memory_order_relaxed),
                                prof::g_record.load(std::memory_order_relaxed), n.pusher_phase());
 }
+
+// RC16 E6 census line: the device-wait steps by where the guest was (Stats::hold_census_*): "idle" = nothing runnable, "spin" = a
+// raised-IRQL spin (a GET / PGRAPH poll); then the object types the waiting threads wait on (ev, sem, mut, timer, thr, sleep) and
+// "timed" when one has a timeout. Top eight by wall time; the rest in "other". Counters only; empty when there were no steps.
+std::string hold_census_line(const sched::Stats& ss) {
+    struct Row { int key; uint64_t steps; int64_t ns; };
+    std::vector<Row> rows;
+    uint64_t steps_all = 0;
+    int64_t ns_all = 0;
+    for (int k = 0; k < sched::Stats::kHoldCensus; ++k) {
+        if (!ss.hold_census_steps[k]) continue;
+        rows.push_back({k, ss.hold_census_steps[k], ss.hold_census_ns[k]});
+        steps_all += ss.hold_census_steps[k];
+        ns_all += ss.hold_census_ns[k];
+    }
+    if (rows.empty() && !ss.pipeline_skips[0] && !ss.pipeline_skips[1]) return std::string();
+    std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.ns > b.ns; });
+    static const char* const bit_name[] = {"", "ev", "sem", "mut", "timer", "thr", "sleep", "timed"};
+    std::string out = "hold_census:";
+    int64_t shown_ns = 0;
+    uint64_t shown_steps = 0;
+    for (std::size_t i = 0; i < rows.size() && i < 8; ++i) {
+        std::string name = (rows[i].key & 1) ? "spin" : "idle";
+        for (int b = 1; b < 8; ++b)
+            if (rows[i].key & (1 << b)) name += std::string("+") + bit_name[b];
+        out += " " + name + "=" + std::to_string(rows[i].steps) + "/" + std::to_string(rows[i].ns / 1000000) + "ms";
+        shown_ns += rows[i].ns;
+        shown_steps += rows[i].steps;
+    }
+    if (ss.pipeline_skips[0] || ss.pipeline_skips[1])
+        out += " pipeline_skips_idle=" + std::to_string(ss.pipeline_skips[0]) + " pipeline_skips_spin=" + std::to_string(ss.pipeline_skips[1]);
+    if (shown_steps < steps_all) out += " other=" + std::to_string(steps_all - shown_steps) + "/" + std::to_string((ns_all - shown_ns) / 1000000) + "ms";
+    return out + "\n";
+}
 }  // namespace
 
 // Any thread (racy reads, diagnostics): empty unless NGB_ENTRY_GAPS=1.
@@ -649,6 +683,17 @@ int run(const BootOptions& opt, BootReport& rep) {
         sc.device_wait = [](void* u, int64_t ns) { static_cast<dev::Nv2a*>(u)->wait_quiescent(ns); };
         sc.device_progress = [](void* u) { return static_cast<dev::Nv2a*>(u)->progress(); };
         sc.device_wait_kind = [](void* u) { return device_wait_kind(*static_cast<dev::Nv2a*>(u)); };
+        {   // RC16 L1 NGB_PIPELINE (default 0 = today; the hook is not installed): the targeted hold, rule R1.
+            std::string why;
+            const int level = pipeline_level_from_env(std::getenv("NGB_PIPELINE"), &why);
+            if (!why.empty()) rt->log("[boot] " + why);
+            if (level >= 1) {
+                sc.pipeline = level;
+                if (level >= 2) sc.device_hold_idle_ns = kPipelineIdleHoldMs * 1'000'000;   // R3
+                sc.device_hold_needed = [](void* u, int site) { return static_cast<dev::Nv2a*>(u)->hold_needed(site); };
+            }
+            rt->log(std::string("[boot] PIPELINE ") + (level >= 1 ? "on (NGB_PIPELINE=" + std::to_string(level) + (level >= 2 ? ", idle hold cap " + std::to_string(kPipelineIdleHoldMs) + " ms" : std::string()) + ")" : std::string("off (default)")));
+        }
         // rc11c (off by default): NGB_SCHED_DEVICE_HOLD_MS=N caps how long guest time may stand still behind a busy
         // pusher (sched::Config::device_hold_ns; ADR 0033 amendment).
         if (opt.deterministic_device) {
@@ -1106,6 +1151,7 @@ int run(const BootOptions& opt, BootReport& rep) {
             rep.nv2a += std::string(" device_wait_") + device_wait_kind_name(k) + "_ms=" +
                         std::to_string(ss.device_wait_kind_ns[k] / 1000000);
         rep.nv2a += "\n";
+        rep.nv2a += hold_census_line(ss);   // RC16 E6: where the guest was when it was held (own line: not a guest counter)
     }
     if (g_gaps.on) rt->log("[boot] " + entry_gaps_line());
     if (rt->game_speed) {
@@ -1248,6 +1294,13 @@ int device_wait_kind_of(bool pusher_in_flip_wait, std::uint8_t render_phase, std
 const char* device_wait_kind_name(int kind) {
     static const char* const n[kDevWaitKinds] = {"decode", "flip", "uber", "submit", "lock", "reserve", "idle"};
     return kind >= 0 && kind < kDevWaitKinds ? n[kind] : "?";
+}
+
+int pipeline_level_from_env(const char* v, std::string* why) {
+    if (!v || !*v) return 0;
+    if (v[1] == '\0' && (v[0] == '1' || v[0] == '2')) return v[0] - '0';
+    if (!(v[1] == '\0' && v[0] == '0') && why) *why = std::string("NGB_PIPELINE=") + v + " is not 0, 1 or 2; off";
+    return 0;
 }
 
 int64_t device_hold_ns_from_env(const char* v, std::string* why) {

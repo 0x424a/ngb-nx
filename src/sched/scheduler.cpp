@@ -212,6 +212,7 @@ RunResult Scheduler::run() {
         const bool pending = work_deliverable();
         if (pending) continue;
         if (cfg_.clock == ClockMode::Simulated) {
+            dev_site_ = 0;
             if (device_wait_step()) continue;  // a busy device on its own thread: wait in host time, guest time stays
             if (d == kInf) { res = RunResult::Deadlock; break; }
             if (cfg_.time_limit_ns >= 0) d = std::min(d, cfg_.time_limit_ns);
@@ -1093,6 +1094,7 @@ ngb_status Scheduler::spin_raised(int64_t max_ns) {
     enter();
     if (stats_.isrs + stats_.dpcs + stats_.timers_fired == seen) {
         const int64_t span = std::max<int64_t>(max_ns, 1);
+        dev_site_ = 1;
         if (cfg_.clock == ClockMode::Simulated && device_wait_step()) {
             // waited for the device in host time; the guest clock did not move
         } else if (cfg_.clock == ClockMode::Simulated) {
@@ -1653,9 +1655,33 @@ void Scheduler::wake_idle() {
 
 // ADR 0033. Called where the clock would jump. Returns true when it waited (<= 1 ms of wall time) for a busy device,
 // in which case the caller re-services instead of advancing guest time.
+uint8_t Scheduler::hold_census_key() const {
+    uint8_t k = dev_site_ & 1;
+    for (const auto& up : threads_) {
+        const Thread* t = up.get();
+        if (t->state != ThreadState::Waiting || !t->in_wait) continue;
+        if (t->is_delay) k |= 1u << 6;
+        if (t->timeout_armed) k |= 1u << 7;
+        for (uint32_t i = 0; i < t->wait_n; ++i) {
+            const Object* o = t->wb[i].obj;
+            if (o->type == OT_Event) k |= 1u << 1;
+            else if (o->type == OT_Semaphore) k |= 1u << 2;
+            else if (o->type == OT_Mutant) k |= 1u << 3;
+            else if (o->type == OT_Timer) k |= 1u << 4;
+            else if (o->type == OT_Thread) k |= 1u << 5;
+        }
+    }
+    return k;
+}
+
 bool Scheduler::device_wait_step() {
     if (!cfg_.device_busy || !cfg_.device_wait) return false;
     if (!cfg_.device_busy(cfg_.device_user)) {
+        dev_tracking_ = dev_gave_up_ = false;
+        return false;
+    }
+    if (cfg_.pipeline >= 1 && cfg_.device_hold_needed && !cfg_.device_hold_needed(cfg_.device_user, dev_site_ & 1)) {
+        ++stats_.pipeline_skips[dev_site_ & 1];   // RC16 L1: nothing owed to the guest here: no hold
         dev_tracking_ = dev_gave_up_ = false;
         return false;
     }
@@ -1669,14 +1695,17 @@ bool Scheduler::device_wait_step() {
         dev_stall_since_ = now;
     }
     if (dev_gave_up_) return false;
-    if (cfg_.device_hold_ns >= 0) {   // hold cap: guest time stands still for at most device_hold_ns of wall time
+    int64_t hold_cap = cfg_.device_hold_ns;
+    if (cfg_.pipeline >= 2 && dev_site_ == 0 && cfg_.device_hold_idle_ns >= 0)   // RC16 L1 R3: a shorter cap for the idle dispatcher
+        hold_cap = hold_cap >= 0 ? std::min(hold_cap, cfg_.device_hold_idle_ns) : cfg_.device_hold_idle_ns;
+    if (hold_cap >= 0) {   // hold cap: guest time stands still for at most hold_cap (device_hold_ns) of wall time
         if (dev_hold_at_ != now_) {
             dev_hold_at_ = now_;
             dev_hold_since_ = now;
         }
         // Only with somewhere to move on to: with no timer pending the guest waits for the device itself, so keep
         // waiting (moving on would read as a deadlock).
-        if (now - dev_hold_since_ >= cfg_.device_hold_ns && next_deadline() != kInf) {
+        if (now - dev_hold_since_ >= hold_cap && next_deadline() != kInf) {
             ++stats_.device_hold_releases;
             live_device_holds_.fetch_add(1, std::memory_order_relaxed);
             return false;
@@ -1690,6 +1719,7 @@ bool Scheduler::device_wait_step() {
     }
     ++stats_.device_waits;
     live_device_waits_.fetch_add(1, std::memory_order_relaxed);
+    const uint8_t census = hold_census_key();
     const int kind = cfg_.device_wait_kind ? cfg_.device_wait_kind(cfg_.device_user) : -1;
     {
         ngb::etrace::HoldScope hold;   // RC12 event trace: guest time held for the device (flag + span; nothing while off)
@@ -1697,6 +1727,8 @@ bool Scheduler::device_wait_step() {
     }
     const int64_t waited = host_now_ns() - now;
     live_device_wait_ns_.fetch_add(waited, std::memory_order_relaxed);
+    ++stats_.hold_census_steps[census];
+    stats_.hold_census_ns[census] += waited;
     if (kind >= 0) {
         const int k = kind < Config::kDeviceWaitKinds ? kind : 0;
         stats_.device_wait_kind_ns[k] += waited;

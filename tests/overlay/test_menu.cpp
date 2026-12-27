@@ -1373,7 +1373,7 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
             return s == "NGB_GFX_BACKEND" ? "deko3d" : s == "NGB_GFX_DEKO3D_FAIL" ? "1" : nullptr;
         };
         CHECK(experiment_launch_value(experiments()[15], dk) == "One launch");
-        CHECK(experiments().size() == 27 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
+        CHECK(experiments().size() == 28 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
     }
     {   // Replay / Probe checks: hidden without a hook, run and report PASS / FAIL on the row and in the status
         Menu c = make();
@@ -1540,6 +1540,22 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
         CHECK(experiment_launch_value(experiments()[26], env("NGB_APU_HOLD_MS", "500")) == "500 ms" &&
               experiment_launch_value(experiments()[26], env("NGB_APU_HOLD_MS", "200")) == "200 ms" &&
               experiment_launch_value(experiments()[26], env("NGB_APU_HOLD_MS", "3000")).empty());
+    }
+    {   // Pipeline (test): Default / Level 1 / Level 2, one key (NGB_PIPELINE), restart needed; default writes nothing = 0 = the hold as before
+        const auto pi_items = m.items();
+        const ItemView* pi = find_item(pi_items, Field::Exp27);
+        CHECK(pi && pi->label == "Pipeline (test) (NGB_PIPELINE)" && pi->value == "Default" && pi->policy == ApplyPolicy::Later);
+        calls.clear();
+        m.set_value(Field::Exp27, 1);
+        CHECK(calls.size() == 1 && calls[0].key == "NGB_PIPELINE" && calls[0].value == "1" && m.experiment_value(27) == "Level 1");
+        m.set_value(Field::Exp27, 2);
+        CHECK(calls.size() == 2 && calls[1].value == "2" && m.experiment_value(27) == "Level 2" && m.experiments_restart_count() == 1);
+        m.set_value(Field::Exp27, 0);   // Default: the line leaves the file
+        CHECK(calls.size() == 3 && calls[2].value.empty() && m.experiments_restart_count() == 0);
+        auto env = [](const char* v) { return std::function<const char*(const char*)>([v](const char* k) -> const char* { return std::string(k) == "NGB_PIPELINE" ? v : nullptr; }); };
+        CHECK(experiment_launch_value(experiments()[27], env("1")) == "Level 1" && experiment_launch_value(experiments()[27], env("2")) == "Level 2" &&
+              experiment_launch_value(experiments()[27], env(nullptr)).empty() && experiment_launch_value(experiments()[27], env("0")).empty() &&
+              experiment_launch_value(experiments()[27], env("3")).empty());
     }
     calls.clear();
     {   // launch values come from the three environment variables
