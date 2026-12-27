@@ -148,6 +148,25 @@ TEST(runtime_on_synthetic_lift) {
         CHECK(s.find("not_code_targets=0x") != std::string::npos);
         CHECK(count_lines("-repeat:") == 0);  // repeats are logged at 10, 100, ... only
     }
+    {
+        // Unresolved direct-call stubs (stubcount.py routes RECOMP_STUB_HIT here): counted, named, logged once per
+        // target, and a repeat line at the 10th hit. Nothing else changes (the stub itself still skips the call).
+        ngb_rt_stats before;
+        ngb_rt_get_stats(&before);
+        for (int i = 0; i < 10; ++i) ngb_rt_stub_hit(0x00011234u, g_esp);
+        ngb_rt_stub_hit(0x00011240u, g_esp);
+        ngb_rt_stats after;
+        ngb_rt_get_stats(&after);
+        CHECK(after.stub_hits - before.stub_hits == 11);
+        CHECK(after.icall_fail == before.icall_fail && after.icall_not_code == before.icall_not_code);
+        CHECK(count_lines("unresolved direct-call target") == 2);
+        CHECK(count_lines("stub-repeat:") == 1);
+        char sum[512] = {};
+        CHECK(ngb_rt_icall_miss_summary(sum, sizeof sum) == 1);
+        const std::string s = sum;
+        CHECK(s.find("stub_targets=0x00011234*10@esp=0x") != std::string::npos);
+        CHECK(s.find(",0x00011240*1@esp=0x") != std::string::npos);
+    }
     CHECK(count_lines("port-in") == 1 && count_lines("port-out") == 1);
     ngb_rt_set_icall_strict(-1);  // back to the environment's setting
     CHECK(st.kernel_unattached == 2 && st.kernel_calls == 4);

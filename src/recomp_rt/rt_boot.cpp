@@ -1139,6 +1139,7 @@ int run(const BootOptions& opt, BootReport& rep) {
     ngb_rt_stats st;
     ngb_rt_get_stats(&st);
     rep.icall_misses = st.icall_fail + st.icall_not_code;
+    rep.stub_hits = st.stub_hits;
     rep.untranslated = st.unimpl;
     rep.debug_prints = st.debug_prints;
     rep.guest_ns = rt->sched->now_ns();
@@ -1508,12 +1509,12 @@ bool read_game_file_head(const std::string& root, const std::string& rel, std::v
 }
 
 std::string format_report(const BootReport& r) {
-    char b[640];
+    char b[704];
     std::snprintf(b, sizeof b,
                   "stage=%s end=%s first_unimplemented=%s guest_space=%d bound_slots=%d kernel_calls=%llu "
                   "distinct_exports=%u threads=%llu/%llu exited files_opened=%llu nv2a_kicks=%llu mmio_faults=%llu "
                   "mmio_direct=%llu usb_accesses=%llu icall_misses=%llu untranslated=%llu debug_prints=%llu guest_ms=%lld "
-                  "console_alias=%llu console_stray=%llu",
+                  "console_alias=%llu console_stray=%llu stub_hits=%llu",
                   r.stage.c_str(), r.end.c_str(), r.first_unimplemented.empty() ? "-" : r.first_unimplemented.c_str(),
                   r.guest_space ? 1 : 0, r.bound_slots, (unsigned long long)r.kernel_calls, r.distinct_exports,
                   (unsigned long long)r.threads_created, (unsigned long long)r.threads_exited,
@@ -1522,7 +1523,7 @@ std::string format_report(const BootReport& r) {
                   (unsigned long long)r.icall_misses,
                   (unsigned long long)r.untranslated, (unsigned long long)r.debug_prints,
                   (long long)(r.guest_ns / 1000000), (unsigned long long)r.console_alias,
-                  (unsigned long long)r.console_stray);
+                  (unsigned long long)r.console_stray, (unsigned long long)r.stub_hits);
     std::string s = b;
     if (!r.nv2a.empty()) s += "\n" + r.nv2a.substr(0, r.nv2a.size() - 1);
     if (!r.usb.empty()) s += "\n" + r.usb;

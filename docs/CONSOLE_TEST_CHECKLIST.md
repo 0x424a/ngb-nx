@@ -462,12 +462,14 @@ default; the async run uses `<root>/ngb-env.txt` with `NGB_PUSHER=async` (boot l
       `NGB_PGRAPH_GPU_VP=0` in `ngb-env.txt` brings back the CPU interpreter for an A/B; models, skinning and shadows
       must look the same both ways.
 - [ ] **No fallback.** Every diag block has `PUSHER mode=async fallbacks=0`; no `PUSHER_FALLBACK` line in `boot.log`.
-- [ ] **No missed indirect calls.** Every diag block has `ICALL misses=0 not_code=0 stray=0`. A miss means the title
+- [ ] **No missed indirect calls.** Every diag block has `ICALL misses=0 not_code=0 stubs=0 stray=0`. A miss means the title
       called code the lift does not have: the call is skipped and the game usually goes wrong soon after (RC15 chapter 2).
       The line then names each target, `miss_targets=0xT*N@esp=0xE,top=0xW` (`not_code_targets=` for calls outside
       the code range), and `stray` counts guest accesses served from the scratch page. Seed the targets into the local
       annotations (`icall_targets.json`); they are game addresses and stay local. `boot.log` has the first miss per
-      target and a repeat line at 10, 100, 1000, ... misses.
+      target and a repeat line at 10, 100, 1000, ... misses. `stubs` counts direct calls to code the lift did not
+      detect (its unresolved stubs, skipped the same way; `stub_targets=` names them, `top` is the caller's return
+      address); the harness report has the same count as `stub_hits=`.
 - [ ] **Lock contention.** In `PUSHER`, `lock_max_us` stays below about 1000 and `lock_sleeps` grows slowly.
 - [ ] **Spin-then-park A/B (optional, off by default).** `NGB_PUSHER_PARK=1` in `ngb-env.txt` (`PUSHER park=1`): the
       device lock spins for about as long as a park costs before it parks, and the idle pusher parks on its doorbell

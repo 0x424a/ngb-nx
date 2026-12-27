@@ -169,6 +169,26 @@ class NgbctlTest(unittest.TestCase):
         self.assertEqual(out, self.srv.logs)
         self.assertEqual(self.srv.lines, ["LOGS 50"])
 
+    def test_triage_pulls_logs_saves_them_private_and_runs_ngb_triage(self):
+        self.srv.logs = "[kshim error] X: synthetic\nCRASH SIGSEGV at host pc 0x1 after 1.0s\n"
+        out_dir = os.path.join(self.tmp.name, "pulled")
+        rep = os.path.join(self.tmp.name, "reports")
+        code, out, err = self.run_cli("triage", "--out-dir", out_dir, "--report-dir", rep)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.srv.lines, ["LOGS"])
+        saved = [n for n in os.listdir(out_dir) if n.startswith("ngb-logs-")]
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(os.stat(os.path.join(out_dir, saved[0])).st_mode & 0o777, 0o600)
+        self.assertEqual(sorted(os.path.splitext(n)[1] for n in os.listdir(rep)), [".md", ".txt"])
+
+    def test_triage_of_local_files_does_not_connect(self):
+        path = os.path.join(self.tmp.name, "boot.log")
+        with open(path, "w") as fh:
+            fh.write("[kshim error] X: synthetic\n")
+        code, _, _ = self.run_cli("triage", "--fail-on", "high", path)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.srv.lines, [])
+
     def test_logs_frame_then_next_command(self):
         with ngbctl.Conn("127.0.0.1", self.srv.port, TOKEN, 5) as c:
             reply, payload = c.request("LOGS")
