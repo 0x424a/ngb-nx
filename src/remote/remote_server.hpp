@@ -30,6 +30,14 @@ class IHost {
     virtual bool screenshot(std::vector<std::uint8_t>* png, std::string* why) = 0;  // the PRESENTED frame
     virtual void quit() = 0;
     virtual std::string restart() = 0;                      // what happens ("restarting (nro)", "exiting (title)")
+    // WARP (remote_warp.hpp): arm a chapter jump for the next save load; chapter 1-based, area < 0 = as saved.
+    // Hosts without a local warp annotations file keep these defaults.
+    virtual bool warp(int chapter, int area, std::string* why) {
+        (void)chapter; (void)area;
+        return *why = "warp not configured", false;
+    }
+    virtual bool warp_off(std::string* why) { return *why = "warp not configured", false; }
+    virtual std::string warp_status() { return "unavailable"; }
 };
 
 // One client: AUTH first, then commands. Replies end with "\n"; SCREENSHOT puts its PNG bytes in `binary`.

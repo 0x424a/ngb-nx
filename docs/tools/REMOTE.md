@@ -43,6 +43,7 @@ One command per line; replies are one line (`OK ...`, `ERR <why>`), except `LOGS
 | `LOGS [n]` | the last n lines of boot-ui.log and the diag file |
 | `EXPORT_LOGS` | writes the Export logs bundle on the SD card and returns its path |
 | `SCREENSHOT` | the frame as the renderer drew it (no overlay) at the next flip, as PNG. The image the deko3d presenter queued comes with the presenter readback (`DisplayStack::read_presented`) |
+| `WARP <chapter> [area]` \| `WARP off` \| `WARP status` | arms a one-shot chapter jump (1-based chapter, optional area/checkpoint): at the next save load the game's own load path lands in that chapter instead (src/remote/remote_warp.hpp). Needs a local warp annotations file with the guest addresses (`[warp] chapter_va`, `area_va`, `chapters`; never in the repository); without one: `ERR warp not configured`. Runtime hook wiring: pending (V6) |
 | `QUIT` | exits the game |
 | `RESTART` | NRO: restarts through the homebrew loader; installed title: exits (start it again from HOME) |
 | `BYE` | closes the connection only |
