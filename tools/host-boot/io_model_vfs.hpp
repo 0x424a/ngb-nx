@@ -58,6 +58,13 @@
 
 namespace ngb::hostboot {
 
+class IoModelVfs;
+// The live model (LOAD_TL reads its slept time); null when none is installed.
+inline std::atomic<const IoModelVfs*>& live_io_model() {
+    static std::atomic<const IoModelVfs*> p{nullptr};
+    return p;
+}
+
 enum class IoMode { Wall, Guest, Both };
 
 struct IoCosts {  // one storage class
@@ -179,8 +186,11 @@ public:
         if (trace_)
             std::fputs("# ngb host io trace v1 (local only: names game files). "
                        "<guest_ns> <wall_ms> <op> <tid> <dur_us> <offset> <len> <got> <err> <path>\n", trace_);
+        live_io_model().store(this);
     }
     ~IoModelVfs() override {
+        const IoModelVfs* me = this;
+        live_io_model().compare_exchange_strong(me, nullptr);
         if (trace_) std::fclose(trace_);
     }
 

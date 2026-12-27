@@ -137,6 +137,13 @@ std::string io_finish();
 std::string io_live_summary();
 // rc11 stall attribution: cumulative ns the guest spent blocked in reads (0 before the I/O stack is up).
 uint64_t io_live_blocked_ns();
+// RC16 LOAD_TL: the handful of cumulative counters the load timeline samples (about 4 times a second), ns and bytes.
+// false when no kernel is live. file_io.cpp.
+struct IoLive {
+    uint64_t opens = 0, open_ns = 0, query_ns = 0, reads = 0, blocked_ns = 0, bytes = 0, write_ns = 0, write_bytes = 0;
+    uint64_t decode_ns = 0, zp_read_ns = 0, scene_switches = 0;   // zpack (0 without it)
+};
+bool io_live_counters(IoLive* out);
 
 struct CpuRegs {  // the recompiler's register model, as far as kernel calls need it
     uint32_t eax = 0, ecx = 0, edx = 0, esp = 0;
@@ -265,6 +272,7 @@ public:
         bool async_enabled = false, zpack_enabled = false, prefetch_enabled = false;
     };
     IoStats io_stats() const;
+    bool io_live(IoLive* out) const;   // LOAD_TL (the sampler's subset of io_stats() and the zpack stats)
     // One line with the I/O and zpack counters (the harness prints it at exit; also written to the trace).
     std::string io_summary() const;
     // Memory-budget knob: resizes the zpack decoded-block cache tiers (MiB) at run time; a smaller budget evicts at
