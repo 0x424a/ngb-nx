@@ -167,6 +167,11 @@ def main():
         r = run([lio])
         check("load io scene 0 (Files, t 1000..3000 ms): opens 30 = 90.0 ms (resolve 40.0, stat 20.0, vfs open 25.0, kshim 5.0)"
               in r.stdout and "opens 10 = 50.0" not in r.stdout, "LOAD_IO last line per scene")
+        open(lio, "a").write("LOAD_TL load=1 t=0 w=250 g=50 cpu=40 hold=0 gpu=-1 fw=0 vw=0 fl=3 op=2/10 q=1 rd=1/2/4 bk=1 wr=0/0 dec=0 oth=190\n"
+                             "LOAD_TL_SUM load=1 stage=Files trig=marker t=0 w=250 windows=1 g=50 speed=20% cpu=40(16%) oth=190(76%)\n")
+        r = run([lio])
+        check("load timeline: load=1 stage=Files trig=marker t=0 w=250" in r.stdout and "LOAD_TL load=1 t=0" not in r.stdout,
+              "LOAD_TL_SUM printed, per-window lines left in the log")
         st = os.path.join(d, "diag-007.txt")   # RC12 stall watchdog (docs/perf/EVENT_TRACE.md)
         open(st, "w").write("BUILD x\nSTALL_CFG v=1 stall_ms=100\n"
                             "STALL_EVENT n=1 t_s=12.5 dur_ms=150 trigger=guest+present cause=storage share=0.90 mix=storage:90,execution:10 "

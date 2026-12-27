@@ -94,6 +94,7 @@
 #include "settings_bridge.hpp"
 #include "cheats.hpp"
 #include "guest_rate.hpp"
+#include "load_timeline.hpp"
 #include "thread_cores.hpp"
 #include "env_file.hpp"
 #include "renderer_guard.hpp"
@@ -2748,6 +2749,53 @@ int main(int argc, char** argv) {
 #endif
         const u64 t = now_ms();
         poll_progress(t);
+        {   // RC16 LOAD_TL: a window of the load timeline every ~250 ms (one clock compare otherwise). Diagnostics only;
+            // NGB_LOAD_TL=0 turns it off.
+            static platform::LoadTimeline load_tl = [] {
+                platform::LoadTimeline tl;
+                tl.set_enabled(platform::LoadTimeline::enabled_from_env(std::getenv("NGB_LOAD_TL")));
+                return tl;
+            }();
+            if (load_tl.due(static_cast<double>(t))) {
+                platform::LoadTlCum c;
+                unsigned long long io[NGB_BOOT_IO_LIVE] = {};
+                c.io_ok = ngb_boot_io_live(io) != 0;
+                if (c.io_ok) {
+                    c.wall_ms = static_cast<double>(t);
+                    long long gc[NGB_BOOT_GUEST_CLOCK] = {};
+                    ngb_boot_guest_clock(gc);
+                    c.guest_ms = static_cast<double>(gc[0]);
+                    c.hold_ms = static_cast<double>(gc[2]);
+                    const std::int64_t cpu = thread_cpu_ns(boot_thread.handle);
+                    c.cpu_ms = cpu >= 0 ? static_cast<double>(cpu) / 1e6 : -1.0;
+                    const boot::GameFrames::RenderPhases rph = frames.render_phases();
+                    c.gpu_ms = rph.valid ? static_cast<double>(rph.gpu_us) / 1e3 : -1.0;
+                    if (pgraph::PgraphTap* tap = frames.tap()) {
+                        const pgraph::PgraphTap::Counters tc = tap->counters();
+                        c.flip_wait_ms = static_cast<double>(tc.flip_wait_us + tc.full_wait_us) / 1e3;
+                    }
+                    unsigned long long vb = 0, rean = 0;
+                    long long lw = 0, nw = 0, waited = 0;
+                    ngb_boot_vblank_clock(&vb, &lw, &nw, &rean, &waited);
+                    c.vblank_wait_ms = static_cast<double>(waited) / 1e6;
+                    unsigned long long plc[NGB_BOOT_LIVE_COUNTERS] = {};
+                    ngb_boot_live_counters(plc, NGB_BOOT_LIVE_COUNTERS);
+                    c.flips = static_cast<double>(plc[6]);
+                    c.opens = static_cast<double>(io[0]);
+                    c.open_ms = static_cast<double>(io[1]) / 1e6;
+                    c.query_ms = static_cast<double>(io[2]) / 1e6;
+                    c.reads = static_cast<double>(io[3]);
+                    c.read_ms = static_cast<double>(io[4]) / 1e6;
+                    c.read_bytes = static_cast<double>(io[5]);
+                    c.write_ms = static_cast<double>(io[6]) / 1e6;
+                    c.write_bytes = static_cast<double>(io[7]);
+                    c.decode_ms = static_cast<double>(io[8]) / 1e6;
+                    c.backend_read_ms = static_cast<double>(io[9]) / 1e6;
+                    c.scene_switches = static_cast<double>(io[10]);
+                }
+                for (const std::string& l : load_tl.feed(c, boot_stage_name(boot_progress_get().stage))) diag_note(l);
+            }
+        }
         {
             // Memory peaks (ADR 0030 item n): the process's used memory and the heap, about once a second.
             static unsigned n = 0;

@@ -1395,6 +1395,11 @@ uint64_t io_live_blocked_ns() {
     return k ? k->io_stats().blocked_ns : 0;
 }
 
+bool io_live_counters(IoLive* out) {
+    Kernel* k = g_io_kernel.load();
+    return k && out && k->io_live(out);
+}
+
 std::string io_finish() {
     if (!g_io_kernel) return {};
     Kernel* k = g_io_kernel.exchange(nullptr);
@@ -1595,6 +1600,28 @@ Kernel::IoStats Kernel::io_stats() const {
         s.wr_stat_misses = io_->wr_stat_misses;
     }
     return s;
+}
+
+bool Kernel::io_live(IoLive* out) const {
+    if (!io_) return false;
+    const IoStats s = io_stats();
+    out->opens = s.opens;
+    out->open_ns = s.open_ns;
+    out->query_ns = s.query_dir_ns + s.query_info_ns + s.query_attr_ns;
+    out->reads = s.reads;
+    out->blocked_ns = s.blocked_ns;
+    out->bytes = s.bytes;
+    out->write_ns = s.write_ns;
+    out->write_bytes = s.write_bytes;
+#if defined(NGB_HAVE_ZSTD)
+    if (io_->zpack) {
+        const ZpackStats z = io_->zpack->stats();
+        out->decode_ns = z.decode_ns;
+        out->zp_read_ns = z.read_ns;
+        out->scene_switches = z.scene_switches;
+    }
+#endif
+    return true;
 }
 
 std::string Kernel::io_summary() const {
