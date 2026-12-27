@@ -392,6 +392,10 @@ public:
     // NGB_PUSHER_SPAN (L4, default off; only with fast_pull): pull_run_l hands its runs to the sink and the tap by
     // reference (MethodSink::methods_rec) instead of staging them as Nv2aMethod; same runs, same order, same state.
     void set_span_rec(bool on) { span_rec_ = on; }
+    // NGB_PUSHER_SPAN_MAX=<n> (with span_rec; default 64, as the staged runs): words per run, 1..2047. Longer runs pay the
+    // run entry cost less often; the async pusher's 32-word lock-waiter poll still cuts its runs (run_pusher_l).
+    void set_span_run_max(uint32_t n) { span_run_max_ = n < 1 ? 1 : n > 2047 ? 2047 : n; }
+    uint32_t span_run_max() const { return span_run_max_; }
     bool span_rec() const { return span_rec_; }
     void set_fast_pull(bool on) { fast_pull_ = on; }
     bool fast_pull() const { return fast_pull_; }
@@ -564,6 +568,7 @@ private:
     bool waiting_nop_ = false, waiting_ctx_ = false, waiting_flip_ = false, running_ = false;
     bool fast_pull_ = false;  // NGB_PUSHER_FAST (set_fast_pull)
     bool span_rec_ = false;   // NGB_PUSHER_SPAN (set_span_rec)
+    uint32_t span_run_max_ = 64;   // NGB_PUSHER_SPAN_MAX (set_span_run_max)
     uint64_t methods_run_ = 0;  // methods pulled in the current pusher run (added to methods_ at its end)
     uint64_t fast_run_ = 0;     // of those, pulled by pull_run_l (added to fast_words_)
     // ADR 0033. mu_ guards the model; the atomics below are readable without it.

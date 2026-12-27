@@ -657,7 +657,8 @@ uint32_t Nv2a::pull_run_l(const uint32_t* wp, uint32_t max_words, uint32_t& stat
     Nv2aMethod run[kRunMax];
     const uint32_t first = state & 0x1FFC;
     uint32_t method = first, k = 0;
-    const uint32_t lim = std::min(max_words, kRunMax);
+    // NGB_PUSHER_SPAN_MAX (span only, nothing staged): runs up to span_run_max_ words (a header holds at most 2047).
+    const uint32_t lim = std::min(max_words, span_rec_ ? span_run_max_ : kRunMax);
     if (span_rec_) {   // NGB_PUSHER_SPAN: the same run, nothing staged (a non-increasing header tests its method once)
         if (non_inc) {
             k = plain_method(cls, method) ? lim : 0;

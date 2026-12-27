@@ -25,7 +25,8 @@ constexpr uint32_t kRamht = 0x10000, kObjK = 0x20000, kObjP = 0x20100, kObjO = 0
 constexpr uint32_t kPbPhys = 0x40000, kSemPhys = 0xC0000, kPbLimit = 0x7FFFF;
 constexpr uint32_t kHandleKelvin = 0x97, kHandlePattern = 0x44, kHandleOther = 0x62, kHandleSem = 0x15E;
 constexpr int64_t kSec = 1'000'000'000;
-bool g_span = false;   // NGB_PUSHER_SPAN (L4): the fast rig also hands its runs by reference (methods_rec)
+bool g_span = false;
+uint32_t g_span_max = 64;   // NGB_PUSHER_SPAN_MAX for the fast rig   // NGB_PUSHER_SPAN (L4): the fast rig also hands its runs by reference (methods_rec)
 
 uint32_t hdr(uint32_t subch, uint32_t method, uint32_t count, bool ni = false) {
     return (ni ? 0x40000000u : 0u) | (count << 18) | (subch << 13) | method;
@@ -78,6 +79,7 @@ struct Rig {
         n.set_method_sink(&rec);
         n.set_fast_pull(fast);
         n.set_span_rec(fast && g_span);
+        n.set_span_run_max(g_span_max);
         n.set_irq_sink(&irq);
         w(PMC_INTR_EN_0, 1);
         w(PGRAPH_INTR_EN, PGRAPH_INTR_ERROR | PGRAPH_INTR_CONTEXT_SWITCH);
@@ -254,6 +256,14 @@ void random_stream(Rig& r, uint32_t seed, std::vector<uint32_t>* puts) {
             r.push(0x00020000u);
             continue;
         }
+        if (kind >= 95) {   // a long non-increasing index header (ARRAY_ELEMENT16 / 32), as the title's draws send
+            const uint32_t n = 1 + u(2047);
+            if (r.pb_end + 4 * (n + 1) >= 0x60000) break;
+            r.push(hdr(0, u(2) ? 0x1800 : 0x1808, n, true));
+            for (uint32_t i = 0; i < n; ++i) r.push(u(1u << 31));
+            if (puts && u(3) == 0) puts->push_back(r.pb_end - 4 * u(n + 1));
+            continue;
+        }
         const uint32_t subch = u(3), cnt = 1 + (u(4) ? u(24) : u(300));
         uint32_t m = kind < 15 ? special[u(sizeof special / sizeof special[0])] : 0x200 + 4 * u(0x780);
         const bool ni = u(4) == 0;
@@ -336,6 +346,10 @@ TEST(span_rec_matches_the_per_word_path) {
         for (uint32_t p : puts) if (fwd.empty() || p > fwd.back()) fwd.push_back(p);
         differential([&](Rig& r) { random_stream(r, seed, nullptr); }, fwd);
         if (seed <= 4) differential([&](Rig& r) { random_stream(r, seed, nullptr); }, fwd, true, 37 + seed);
+        g_span_max = 2047;   // NGB_PUSHER_SPAN_MAX: whole headers per run (sync), the 32-word poll still cuts async runs
+        differential([&](Rig& r) { random_stream(r, seed, nullptr); }, fwd);
+        if (seed <= 4) differential([&](Rig& r) { random_stream(r, seed, nullptr); }, fwd, true, 512);
+        g_span_max = 64;
     }
     g_span = false;
 }
@@ -375,6 +389,11 @@ TEST(fast_pull_is_off_by_default) {
     n.set_fast_pull(true);
     CHECK(n.fast_pull());
     CHECK(!n.span_rec());
+    CHECK(n.span_run_max() == 64);
+    n.set_span_run_max(0);
+    CHECK(n.span_run_max() == 1);
+    n.set_span_run_max(5000);
+    CHECK(n.span_run_max() == 2047);
 }
 
 }  // namespace
