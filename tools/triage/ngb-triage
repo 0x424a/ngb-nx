@@ -43,6 +43,7 @@ MAX_LINES_KEPT = 12
 RULES = {
     "icall-miss": ("critical", "indirect call into untranslated code (icall-miss)"),
     "icall-not-code": ("critical", "indirect call outside the title's code range (NOT_CODE)"),
+    "unresolved-stub": ("critical", "unresolved recomp stub hit (silent return)"),
     "icall-stray": ("critical", "stray console accesses / calls"),
     "window-storm": ("critical", "guest access outside the window storm (>= %d lines/min)" % STORM_PER_MIN),
     "window-access": ("medium", "guest access outside the window (below the storm rate)"),
@@ -223,6 +224,9 @@ class Scan:
         if "icall-not-code" in line:
             self.hit("icall-not-code", no, detail=line.split("] ", 1)[-1][:120])
             return
+        if re.search(r"RECOMP_STUB|recomp[_ ]stub|unresolved[ _-]stub", line, re.I) and "stubs=" not in line:
+            self.hit("unresolved-stub", no, detail=line.split("] ", 1)[-1][:120])
+            return
         if re.search(r"\bicall-stray\b|\bstray (?:call|access)", line):
             self.hit("icall-stray", no, detail=line[:120])
             return
@@ -272,6 +276,9 @@ class Scan:
             self.counter("icall-miss", "block", num(d.get("misses")), no, "ICALL misses=%s not_code=%s" % (
                 d.get("misses"), d.get("not_code")))
             self.counter("icall-not-code", "block", num(d.get("not_code")), no)
+            if "stubs" in d:
+                self.counter("unresolved-stub", "block", num(d.get("stubs")), no, "ICALL stubs=%s" % d.get("stubs") +
+                             (" top=%s" % d["top"] if "top" in d else ""))
         if word == "GUEST_CLOCK":
             g = num(kvs(body).get("guest_ms"), -1)
             p = self.guest_prev

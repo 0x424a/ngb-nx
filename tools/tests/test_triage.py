@@ -46,6 +46,13 @@ class RuleTests(unittest.TestCase):
         self.assertEqual((r["icall-miss"].count, r["icall-miss"].t_first, r["icall-miss"].t_last), (4, 120.0, 120.0))
         self.assertEqual(r["icall-not-code"].count, 2)
 
+    def test_unresolved_stub_lines_and_icall_field(self):
+        r = rules("[ngb-rt] RECOMP_STUB: unresolved stub 0x00401000 called; returned 0\n")
+        self.assertEqual(r["unresolved-stub"].severity, "critical")
+        r = rules(block(60, "ICALL misses=0 not_code=0 stubs=3 top=0x1000:2\n"))
+        self.assertEqual((r["unresolved-stub"].count, r["unresolved-stub"].severity), (3, "critical"))
+        self.assertEqual(rules(block(60, "ICALL misses=0 not_code=0 stubs=0\n")), {})
+
     def test_harness_report_icall_and_stray(self):
         txt = ("stage=GuestStart end=ok first_unimplemented=- guest_space=1 icall_misses=3 untranslated=0 "
                "console_alias=0 console_stray=7\n")
