@@ -1695,14 +1695,17 @@ bool Scheduler::device_wait_step() {
         dev_stall_since_ = now;
     }
     if (dev_gave_up_) return false;
-    if (cfg_.device_hold_ns >= 0) {   // hold cap: guest time stands still for at most device_hold_ns of wall time
+    int64_t hold_cap = cfg_.device_hold_ns;
+    if (cfg_.pipeline >= 2 && dev_site_ == 0 && cfg_.device_hold_idle_ns >= 0)   // RC16 L1 R3: a shorter cap for the idle dispatcher
+        hold_cap = hold_cap >= 0 ? std::min(hold_cap, cfg_.device_hold_idle_ns) : cfg_.device_hold_idle_ns;
+    if (hold_cap >= 0) {   // hold cap: guest time stands still for at most hold_cap (device_hold_ns) of wall time
         if (dev_hold_at_ != now_) {
             dev_hold_at_ = now_;
             dev_hold_since_ = now;
         }
         // Only with somewhere to move on to: with no timer pending the guest waits for the device itself, so keep
         // waiting (moving on would read as a deadlock).
-        if (now - dev_hold_since_ >= cfg_.device_hold_ns && next_deadline() != kInf) {
+        if (now - dev_hold_since_ >= hold_cap && next_deadline() != kInf) {
             ++stats_.device_hold_releases;
             live_device_holds_.fetch_add(1, std::memory_order_relaxed);
             return false;

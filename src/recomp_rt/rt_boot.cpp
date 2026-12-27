@@ -689,9 +689,10 @@ int run(const BootOptions& opt, BootReport& rep) {
             if (!why.empty()) rt->log("[boot] " + why);
             if (level >= 1) {
                 sc.pipeline = level;
+                if (level >= 2) sc.device_hold_idle_ns = kPipelineIdleHoldMs * 1'000'000;   // R3
                 sc.device_hold_needed = [](void* u, int site) { return static_cast<dev::Nv2a*>(u)->hold_needed(site); };
             }
-            rt->log(std::string("[boot] PIPELINE ") + (level >= 1 ? "on (NGB_PIPELINE=" + std::to_string(level) + ")" : std::string("off (default)")));
+            rt->log(std::string("[boot] PIPELINE ") + (level >= 1 ? "on (NGB_PIPELINE=" + std::to_string(level) + (level >= 2 ? ", idle hold cap " + std::to_string(kPipelineIdleHoldMs) + " ms" : std::string()) + ")" : std::string("off (default)")));
         }
         // rc11c (off by default): NGB_SCHED_DEVICE_HOLD_MS=N caps how long guest time may stand still behind a busy
         // pusher (sched::Config::device_hold_ns; ADR 0033 amendment).

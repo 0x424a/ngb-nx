@@ -84,6 +84,9 @@ struct Config {
     // device were idle. Counted in Stats::pipeline_skips. Same threading rule as the hooks above; it must not block.
     int pipeline = 0;
     bool (*device_hold_needed)(void* device_user, int site) = nullptr;
+    // R3, only with pipeline >= 2: the hold cap of the idle dispatcher (site 0) alone, in wall ns; the lower of it and device_hold_ns
+    // applies there, a raised-IRQL spin (site 1) keeps device_hold_ns. < 0 = not set (one cap for both, as before).
+    int64_t device_hold_idle_ns = -1;
 };
 
 #define NGB_SCHED_HAS_DEVICE_WAIT 1

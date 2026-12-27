@@ -380,6 +380,35 @@ TEST(device_waits_are_split_by_kind) {
             }
         }
     }
+    // R3: with pipeline >= 2 the idle dispatcher's own, shorter hold cap; level 1 keeps the common cap.
+    for (int level : {1, 2}) {
+        FOR_EACH_BACKEND(b) {
+            PipeDevice d;   // busy for the whole run: only the cap ends each hold
+            Config c = device_cfg(b, d);
+            c.pipeline = level;
+            c.device_hold_needed = &PipeDevice::need;   // owed: the hold is taken
+            c.device_hold_ns = 40'000'000;              // common cap 40 ms
+            c.device_hold_idle_ns = 3'000'000;          // idle cap 3 ms (used at level 2)
+            c.device_wait_budget_ns = -1;
+            Scheduler s(c);
+            ngb_handle t, h;
+            s.create_timer(false, &t);
+            s.set_timer_ns(t, 16'666'667, 0, nullptr, nullptr);
+            s.create_thread([&] { s.wait_ns(t, ms(100)); }, 8, &h);
+            std::thread stopper([&] {
+                std::this_thread::sleep_for(std::chrono::milliseconds(300));
+                d.busy.store(false, std::memory_order_release);
+            });
+            CHECK(s.run() == RunResult::AllExited);
+            stopper.join();
+            const Stats& st = s.stats();
+            CHECK(st.device_hold_releases > 0);
+            // Each hold lasted about its cap in 1 ms steps (the device never finished): about 40 steps at level 1, 3 at level 2.
+            const uint64_t waits_per_release = st.device_waits / st.device_hold_releases;
+            if (level == 1) CHECK(waits_per_release >= 20);   // 1 ms steps: about 40 per release
+            else CHECK(waits_per_release <= 6);               // about 3 per release
+        }
+    }
     FOR_EACH_BACKEND(b) {   // no hook: the split stays empty
         FakeDevice d;
         Scheduler s(device_cfg(b, d));
