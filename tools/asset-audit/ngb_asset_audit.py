@@ -21,6 +21,7 @@ import collections
 import ctypes
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -59,14 +60,26 @@ class Report:
         self.failures.append((cls, name, reason, unsupported))
 
 
+def clean_path(p: str, suffixes=None) -> str:
+    """Absolute, symlink-resolved path from a command-line value: no NUL, optional suffix whitelist. The result always
+    starts with a path separator, so it can never be read as an option by a child process."""
+    if not isinstance(p, str) or not p or "\0" in p:
+        raise ValueError("bad path")
+    r = os.path.realpath(os.path.abspath(p))
+    if suffixes and not r.endswith(tuple(suffixes)):
+        raise ValueError("unexpected file type: %s" % os.path.basename(r))
+    return r
+
+
 def load_shim(path=None):
     """Builds (once) and loads the converter shim."""
     if path is None:
         path = os.path.join(tempfile.gettempdir(), "ngb_nvtex_shim_%d.%s" % (os.getuid(), "dylib" if sys.platform == "darwin" else "so"))
+    path = clean_path(path, (".so", ".dylib"))
     srcs = [os.path.join(HERE, "nvtex_shim.cpp"), os.path.join(REPO, "src", "gfx", "nv_texture.cpp"),
             os.path.join(REPO, "src", "platform", "adpcm_xbox.cpp")]
     if not os.path.exists(path) or os.path.getmtime(path) < max(os.path.getmtime(s) for s in srcs):
-        subprocess.check_call([os.environ.get("CXX", "c++"), "-std=c++17", "-O2", "-shared", "-fPIC", "-o", path] + srcs)
+        subprocess.check_call([shutil.which("c++") or "c++", "-std=c++17", "-O2", "-shared", "-fPIC", "-o", path] + srcs)
     lib = ctypes.CDLL(path)
     u64, i32, u32, vp = ctypes.c_uint64, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p
     lib.nvt_info.argtypes = [u32] + [ctypes.POINTER(i32)] * 4
@@ -430,10 +443,12 @@ KEYS = {"alpha_icw": (0x0260, 8), "alpha_ocw": (0x0AA0, 8), "color_icw": (0x0AC0
 
 
 def read_capture(path: str):
+    path = clean_path(path, (".ngbcap", ".zst"))
     if path.endswith(".zst"):
-        raw = subprocess.run(["zstd", "-dc", path], check=True, capture_output=True).stdout
+        raw = subprocess.run(["zstd", "-dc", "--", path], check=True, capture_output=True).stdout
     else:
-        raw = open(path, "rb").read()
+        with open(path, "rb") as fh:
+            raw = fh.read()
     if raw[:8] != b"NGBCAP01":
         raise ValueError("bad capture magic")
     o, secs = 8, {}
@@ -566,6 +581,7 @@ def render_md(rep: Report) -> str:
 
 
 def write_private(path, text):
+    path = clean_path(path)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(text)
