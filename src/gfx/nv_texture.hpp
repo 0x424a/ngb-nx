@@ -6,7 +6,7 @@
 // public S3TC/BC1-3 layout (https://registry.khronos.org/OpenGL/extensions/EXT/EXT_texture_compression_s3tc.txt).
 // Palettised SZ_I8_A8R8G8B8 indexes a palette of A8R8G8B8 words (SET_TEXTURE_PALETTE: DMA select bit 0, length
 // 256/128/64/32 in bits 2-3, offset in bits 6-31; xemu texture.c, (1)). The linear YUV formats decode as YUY2 and
-// UYVY with BT.601 limited-range maths (U). Depth, G8B8/R8B8/R6G5B5 and 16-bit luminance formats are not decoded yet
+// UYVY with BT.601 limited-range maths (U). SZ_R6G5B5 (0x27) decodes as R6 G5 B5 (bit layout unverified). Depth, R8B8 and 16-bit luminance formats are not decoded yet
 // (reported as unsupported). SZ_G8B8 (0x28, the du/dv maps of bump-env stages) decodes to signed bytes (nv_tex_signed):
 // r = 0, g = G, b = B, a = 1. Mipmap levels follow level 0 in memory, each half the size (at least 1x1, DXT at least
 // one block): decode them with nv_tex_bytes() as the stride.
