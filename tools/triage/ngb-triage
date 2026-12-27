@@ -48,6 +48,7 @@ RULES = {
     "window-storm": ("critical", "guest access outside the window storm (>= %d lines/min)" % STORM_PER_MIN),
     "window-access": ("medium", "guest access outside the window (below the storm rate)"),
     "load-stall": ("high", "load / boot stall (no TICK for > %d s while only loading ticks ran)" % FREEZE_S),
+    "freeze-during-overlay": ("medium", "no TICK for > %d s while the overlay was open (pause, or a freeze hidden by it)" % FREEZE_S),
     "freeze": ("critical", "guest froze (no TICK / GUEST_CLOCK progress for > %d s)" % FREEZE_S),
     "renderer-fallback": ("critical", "renderer or present path fell back"),
     "black-screen": ("critical", "no picture: black / solid frames or no frames rendered"),
@@ -185,8 +186,10 @@ class Scan:
                 self.end_segment()
             self.tick_clock(t)
             guest = "guest flips" in body
-            if self.last_tick and t - self.last_tick[0] > FREEZE_S and not self.ov_seen:
+            if self.last_tick and t - self.last_tick[0] > FREEZE_S:
                 rule = "freeze" if self.last_tick_guest else "load-stall"
+                if self.ov_seen:
+                    rule = "freeze-during-overlay"
                 self.hit(rule, self.last_tick[1], detail="no TICK for %.1f s (t=%.1f..%.1f)" % (
                     t - self.last_tick[0], self.last_tick[0], t), t=self.last_tick[0])
                 self.find(rule).add(no, t, 0)
@@ -352,9 +355,10 @@ class Scan:
     # -- end of a segment (a run, a bundle section, or the file)
     def end_segment(self):
         # freeze at the tail: other clocks ran on after the last guest-flip TICK
-        if self.last_tick and self.clock_max is not None and not self.ov_seen \
-                and self.clock_max - self.last_tick[0] > FREEZE_S:
+        if self.last_tick and self.clock_max is not None and self.clock_max - self.last_tick[0] > FREEZE_S:
             rule = "freeze" if self.last_tick_guest else "load-stall"
+            if self.ov_seen:
+                rule = "freeze-during-overlay"
             self.hit(rule, self.last_tick[1], detail="last TICK at t=%.1f s, the log's clock reached %.1f s" % (
                 self.last_tick[0], self.clock_max), t=self.last_tick[0])
             self.find(rule).add(0, self.clock_max, 0)

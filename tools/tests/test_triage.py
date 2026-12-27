@@ -77,7 +77,9 @@ class RuleTests(unittest.TestCase):
         self.assertEqual((f.severity, f.count), ("critical", 1))
         self.assertEqual((f.t_first, f.t_last), (2.0, 15.0))
         paused = "TICK t=1000 guest flips 10\nNGB_HELLO OVERLAY_OPEN\nNGB_HELLO GAME_PAUSE requested=1 parked=0\nTICK t=2000 guest flips 12\nTICK t=30000 guest flips 12\n"
-        self.assertNotIn("freeze", rules(paused))
+        pr = rules(paused)
+        self.assertNotIn("freeze", pr)
+        self.assertEqual(pr["freeze-during-overlay"].severity, "medium")
         loading = "TICK t=1000 files opened 10\nTICK t=14000 guest flips 1\n"
         r = rules(loading)
         self.assertNotIn("freeze", r)
