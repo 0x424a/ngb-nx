@@ -14,6 +14,7 @@ import datetime
 import json
 import os
 import socket
+import subprocess
 import sys
 import time
 
@@ -286,6 +287,37 @@ def run_single(args):
     return code
 
 
+# --- triage -----------------------------------------------------------------------------------------------------
+
+TRIAGE_SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "triage", "ngb-triage")
+
+
+def run_triage(args):
+    """triage [-n N] [--out-dir D] [--report-dir R] [FILE ...]: with no FILE, pull the console's LOGS over the
+    connection, save them as <out-dir>/ngb-logs-<stamp>.txt and run tools/triage/ngb-triage on that file."""
+    paths = list(args.files or [])
+    if not paths:
+        with connect(args) as conn:
+            reply, payload = conn.request("LOGS %d" % args.n if args.n is not None else "LOGS", 0)
+        if not reply.startswith("LOGS "):
+            print(reply, file=sys.stderr)
+            return reply_exit(reply) or 1
+        out_dir = args.out_dir or "."
+        os.makedirs(out_dir, exist_ok=True)
+        path = os.path.join(out_dir, "ngb-logs-%s.txt" % datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(payload)
+        print("saved %s (%d bytes)" % (path, len(payload)), file=sys.stderr)
+        paths = [path]
+    cmd = [sys.executable, "-I", TRIAGE_SCRIPT]
+    if args.report_dir:
+        cmd += ["--out-dir", args.report_dir]
+    if args.fail_on:
+        cmd += ["--fail-on", args.fail_on]
+    return subprocess.call(cmd + paths)
+
+
 # --- scripts ----------------------------------------------------------------------------------------------------
 
 STEP_TYPES = ("wait_status", "press_seq", "press", "stick", "sleep", "screenshot", "assert", "logs",
@@ -503,6 +535,12 @@ def build_parser():
     s.add_argument("value", nargs="?")
     s = sub.add_parser("logs")
     s.add_argument("n", nargs="?", type=int)
+    s = sub.add_parser("triage", help="pull LOGS (or use FILEs) and run tools/triage/ngb-triage on them")
+    s.add_argument("files", nargs="*", help="local logs to triage instead of pulling from the console")
+    s.add_argument("-n", type=int, help="LOGS line count to request")
+    s.add_argument("--out-dir", help="where the pulled log is saved (default .)")
+    s.add_argument("--report-dir", help="write triage-<stamp>.md/.txt here (mode 600)")
+    s.add_argument("--fail-on", choices=["critical", "high", "medium", "low"], help="exit 1 on a finding this bad")
     s = sub.add_parser("screenshot")
     s.add_argument("-o", "--output", help="PNG path (default screenshot-<timestamp>.png)")
     s = sub.add_parser("raw", help='send one line, print the reply')
@@ -518,6 +556,8 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
+        if args.cmd == "triage":
+            return run_triage(args)
         return run_script(args) if args.cmd == "script" else run_single(args)
     except ProtoError as e:   # BusyError included
         print("ngbctl: %s" % e, file=sys.stderr)
