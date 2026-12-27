@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// WARP hook (V6, src/remote/remote_warp.hpp): ngb_warp_hook is bound by a LOCAL annotation set's hooks.json
+// ({"symbol": ..., "hook": "ngb_warp_hook", "fallback": true}) to the guest function the title calls right after it
+// picked the chapter it starts. It never replaces the function: it applies an armed one-shot warp (rewrites the
+// chapter byte) and returns 0, so the lifted body runs as always. Without the annotation the symbol is never called;
+// without a config or an armed warp it does nothing. Nothing game-derived is here: every address comes from the
+// local config file.
+//
+// Host harness: NGB_WARP_CONFIG=<local .toml with [warp] chapter_va, area_va, chapters, ret_va> and
+// NGB_WARP_CHAPTER=<1-based chapter>[:<area>] arm it at the first call.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <memory>
+#include <mutex>
+#include <sstream>
+#include <string>
+
+#include "kernel.hpp"
+#include "ngb_rt.h"
+#include "../remote/remote_warp.hpp"
+
+static std::uint32_t g_warp_ret = 0;  // WarpConfig::ret_va, read by the hook
+
+namespace {
+
+struct KernelBytes final : ngb::remote::IGuestBytes {
+    ngb::kshim::Kernel& k;
+    explicit KernelBytes(ngb::kshim::Kernel& kk) : k(kk) {}
+    bool write8(std::uint32_t va, std::uint8_t v) override {
+        k.mem.wr8(va, v);
+        return true;
+    }
+};
+
+std::once_flag g_once;
+std::unique_ptr<ngb::remote::WarpState> g_warp;
+
+void init_from_env() {
+    const char* path = std::getenv("NGB_WARP_CONFIG");
+    if (!path || !*path) return;
+    std::ifstream f(path);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    ngb::remote::WarpConfig c;
+    std::string why;
+    if (!f || !ngb::remote::parse_warp_config(ss.str(), &c, &why)) {
+        std::fprintf(stderr, "[ngb-rt] WARP config %s: %s\n", path, why.empty() ? "unreadable" : why.c_str());
+        return;
+    }
+    g_warp = std::make_unique<ngb::remote::WarpState>(c);
+    g_warp_ret = c.ret_va;
+    if (const char* ch = std::getenv("NGB_WARP_CHAPTER"); ch && *ch) {
+        const int chapter = std::atoi(ch);
+        const char* colon = std::strchr(ch, ':');
+        const int area = colon ? std::atoi(colon + 1) : -1;
+        if (!g_warp->arm(chapter, area, &why)) std::fprintf(stderr, "[ngb-rt] WARP %s: %s\n", ch, why.c_str());
+        else std::fprintf(stderr, "[ngb-rt] WARP armed: %s\n", g_warp->status().c_str());
+    }
+}
+
+}  // namespace
+
+extern "C" int ngb_warp_hook(void) {
+    std::call_once(g_once, init_from_env);
+    if (!g_warp) return 0;
+    ngb::kshim::Kernel* k = ngb_rt_kernel();
+    if (!k) return 0;
+    if (g_warp_ret) {
+        uint32_t gpr[8];
+        ngb_rt_gpr_get(gpr);
+        if (k->mem.rd32(gpr[3]) != g_warp_ret) return 0;  // another caller of the hooked function
+    }
+    KernelBytes mem(*k);
+    if (g_warp->apply(mem)) std::fprintf(stderr, "[ngb-rt] WARP applied: %s\n", g_warp->status().c_str());
+    return 0;  // the lifted body always runs
+}

@@ -43,7 +43,7 @@ One command per line; replies are one line (`OK ...`, `ERR <why>`), except `LOGS
 | `LOGS [n]` | the last n lines of boot-ui.log and the diag file |
 | `EXPORT_LOGS` | writes the Export logs bundle on the SD card and returns its path |
 | `SCREENSHOT` | the frame as the renderer drew it (no overlay) at the next flip, as PNG. The image the deko3d presenter queued comes with the presenter readback (`DisplayStack::read_presented`) |
-| `WARP <chapter> [area]` \| `WARP off` \| `WARP status` | arms a one-shot chapter jump (1-based chapter, optional area/checkpoint): at the next save load the game's own load path lands in that chapter instead (src/remote/remote_warp.hpp). Needs a local warp annotations file with the guest addresses (`[warp] chapter_va`, `area_va`, `chapters`; never in the repository); without one: `ERR warp not configured`. Runtime hook wiring: pending (V6) |
+| `WARP <chapter> [area]` \| `WARP off` \| `WARP status` | arms a one-shot chapter jump (1-based chapter, optional area). The runtime applier `ngb_warp_hook` (src/recomp_rt/rt_warp.cpp) runs where a LOCAL annotation set binds it (hooks.json), e.g. right after the title's new-game setup picked chapter 1, so the game then starts that chapter itself. Guest addresses come from a local config (`[warp] chapter_va`, `area_va`, `chapters`, `ret_va`; never in the repository); without one: `ERR warp not configured`. Host harness: `NGB_WARP_CONFIG`, `NGB_WARP_CHAPTER=<n>[:<area>]`. Release lifts do not bind the hook; wiring the remote verb to the applier on the console is pending |
 | `QUIT` | exits the game |
 | `RESTART` | NRO: restarts through the homebrew loader; installed title: exits (start it again from HOME) |
 | `BYE` | closes the connection only |

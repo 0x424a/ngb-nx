@@ -122,7 +122,7 @@ std::string Session::dispatch(const Command& c, bool* close, std::vector<std::ui
             return err(usage);
         if (!host_.warp(ch, area, &why)) return err(why);
         return "OK warp chapter=" + std::to_string(ch) + (area >= 0 ? " area=" + std::to_string(area) : std::string()) +
-               " (applies at the next save load)\n";
+               " (applies where the warp hook runs)\n";
     }
     if (c.verb == "QUIT") {
         *close = true;

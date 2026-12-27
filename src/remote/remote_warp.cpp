@@ -25,6 +25,7 @@ bool parse_warp_config(const std::string& text, WarpConfig* out, std::string* wh
         return *why = "warp.chapter_va missing or invalid", false;
     if (toml_get(text, "warp.area_va", &v) && (!parse_u32(v, &c.area_va) || !c.area_va))
         return *why = "warp.area_va invalid", false;
+    if (toml_get(text, "warp.ret_va", &v) && !parse_u32(v, &c.ret_va)) return *why = "warp.ret_va invalid", false;
     if (toml_get(text, "warp.chapters", &v)) {
         std::uint32_t n = 0;
         if (!parse_u32(v, &n) || n < 1 || n > 255) return *why = "warp.chapters must be 1..255", false;

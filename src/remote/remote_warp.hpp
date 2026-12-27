@@ -2,10 +2,11 @@
 // Generic and data-free: every guest address comes from a LOCAL annotations file (never the repository, ADR 0001 Q3),
 // read with parse_warp_config. Without that file WARP answers "ERR warp not configured".
 //
-// How it works: the runtime calls WarpState::apply at the title's save-load commit point (an annotated hook). When a
-// warp is armed, apply rewrites the chapter (and area) bytes of the loaded save image before the game copies them into
-// its globals, so the chapter transition, loading and state setup are the game's own code path. A warp is one-shot:
-// it disarms after it was applied. Pure (no I/O, no threads besides the atomics); host-testable.
+// How it works: the runtime calls WarpState::apply from an annotated hook (src/recomp_rt/rt_warp.cpp,
+// ngb_warp_hook) placed where the title has just chosen the chapter it is about to start (for example right after its
+// new-game setup picked chapter 1). When a warp is armed, apply rewrites the chapter (and area) bytes there, so the
+// loading and state setup that follow are the game's own code path. A warp is one-shot: it disarms after it was
+// applied. Pure (no I/O, no threads besides the atomics); host-testable.
 #pragma once
 
 #include <atomic>
@@ -15,13 +16,16 @@
 namespace ngb::remote {
 
 // [warp] keys of the local annotations file (TOML, integers as 0x... or decimal):
-//   chapter_va = <guest VA of the 0-based chapter byte in the loaded save image>
+//   chapter_va = <guest VA of the 0-based chapter byte the title reads after the hook point>
 //   area_va    = <guest VA of the area/checkpoint byte>          (optional)
 //   chapters   = <number of chapters>                             (optional, default 16)
+//   ret_va     = <return address the hook must see on top of the guest stack> (optional: the hooked function may
+//                have several callers; only the one returning to ret_va applies the warp)
 struct WarpConfig {
     std::uint32_t chapter_va = 0;
     std::uint32_t area_va = 0;   // 0 = not configured: WARP with an area is refused
     int chapters = 16;
+    std::uint32_t ret_va = 0;    // 0 = any caller
 };
 
 bool parse_warp_config(const std::string& toml_text, WarpConfig* out, std::string* why);

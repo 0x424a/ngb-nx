@@ -352,6 +352,8 @@ TEST(warp_config_parse) {
     CHECK(!parse_warp_config("[other]\nchapter_va = 0x2000\n", &c, &why) && why.find("chapter_va") != std::string::npos);
     CHECK(!parse_warp_config("[warp]\nchapter_va = zz\n", &c, &why));
     CHECK(!parse_warp_config("[warp]\nchapter_va = 0x10\nchapters = 0\n", &c, &why));
+    CHECK(parse_warp_config("[warp]\nchapter_va = 0x10\nret_va = 0x2000\n", &c, &why) && c.ret_va == 0x2000);
+    CHECK(!parse_warp_config("[warp]\nchapter_va = 0x10\nret_va = q\n", &c, &why));
 }
 
 TEST(warp_arm_apply_one_shot) {
@@ -388,9 +390,9 @@ TEST(warp_command) {
     Session s(h, "tok");
     CHECK(run(s, "WARP 3").rfind("ERR auth first", 0) == 0);
     run(s, "AUTH tok");
-    CHECK(run(s, "WARP 3") == "OK warp chapter=3 (applies at the next save load)\n");
+    CHECK(run(s, "WARP 3") == "OK warp chapter=3 (applies where the warp hook runs)\n");
     CHECK(run(s, "WARP status") == "WARP armed chapter=3 area=saved applied=0\n");
-    CHECK(run(s, "WARP 4 1") == "OK warp chapter=4 area=1 (applies at the next save load)\n");
+    CHECK(run(s, "WARP 4 1") == "OK warp chapter=4 area=1 (applies where the warp hook runs)\n");
     CHECK(run(s, "WARP 99") == "ERR chapter must be 1..16\n");
     CHECK(run(s, "WARP").rfind("ERR WARP <chapter>", 0) == 0 && run(s, "WARP x").rfind("ERR WARP", 0) == 0);
     CHECK(run(s, "WARP off") == "OK warp off\n" && run(s, "WARP status") == "WARP off applied=0\n");
