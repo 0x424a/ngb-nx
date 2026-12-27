@@ -47,6 +47,10 @@ struct DrawRecord {
     // Triangles crossing the eye plane (some w > 0, some not), and those of them with a behind-the-eye vertex beyond the
     // guard band (a renderer's near clip turns it into a flung vertex at w ~ near: NGB_PGRAPH_GUARD_CLIP handles both).
     std::uint32_t crossing = 0, crossing_far = 0;
+    // Near/far z (PLANK): in-front vertices (w > 0) with z < 0 or z > w, and triangles wholly in front of the eye with a
+    // vertex in front of the near plane (z < 0). Meaningful with the near/far cull on (NGB_PGRAPH_ZCULL, unclamped z);
+    // with the clamp z stays in [0, w] and both read 0.
+    std::uint32_t z_out = 0, near_tris = 0;
     bool small_w = false, outside = false;
     std::uint64_t vp_hash = 0;
     bool blend = false;
@@ -71,9 +75,9 @@ inline std::string report_line(const DrawRecord& d) {
     }
     std::snprintf(b, sizeof b,
                   "draw=%llu kind=%c surf=0x%x %dx%d verts=%u tris=%u idx=%u..%u clip=%d min_abs_w=%s max_ndc_x=%s "
-                  "max_ndc_y=%s nan_inf=%u denorm=%u cross=%u cross_far=%u vp=%016llx path=%s blend=%d:%x/%x/%x depth=%d:%u:%d shadow=%d flags=%s%s%s",
+                  "max_ndc_y=%s nan_inf=%u denorm=%u cross=%u cross_far=%u z_out=%u near_tris=%u vp=%016llx path=%s blend=%d:%x/%x/%x depth=%d:%u:%d shadow=%d flags=%s%s%s",
                   static_cast<unsigned long long>(d.index), d.kind, d.surface, d.sw, d.sh, d.vertices, d.triangles, d.idx_min,
-                  d.idx_max, d.has_clip ? 1 : 0, w, nx, ny, d.nan_inf, d.denorm, d.crossing, d.crossing_far,
+                  d.idx_max, d.has_clip ? 1 : 0, w, nx, ny, d.nan_inf, d.denorm, d.crossing, d.crossing_far, d.z_out, d.near_tris,
                   static_cast<unsigned long long>(d.vp_hash), d.path.empty() ? "-" : d.path.c_str(), d.blend ? 1 : 0, d.sfactor,
                   d.dfactor, d.equation, d.depth_test ? 1 : 0, d.depth_func, d.depth_write ? 1 : 0, d.shadow_stages,
                   d.small_w ? "small_w," : "", d.outside ? "guardband," : "", d.nan_inf ? "nan," : "");
@@ -195,6 +199,7 @@ public:
             const float w = x.pos[3];
             if (!std::isfinite(w)) return;
             ++finite_w;
+            if (w > 0 && (x.pos[2] < 0 || x.pos[2] > w)) ++r->z_out;
             r->min_abs_w = std::min(r->min_abs_w, std::fabs(w));
             if (w != 0.0f) {
                 r->max_ndc_x = std::max(r->max_ndc_x, std::fabs(x.pos[0] / w));
@@ -210,16 +215,19 @@ public:
         // Eye-plane-crossing triangles (vertex k of triangle t: idx[3t + k], or 3t + k without idx).
         const std::size_t nt = (idx ? idx->size() : v.size()) / 3;
         for (std::size_t t = 0; t < nt; ++t) {
-            int front = 0;
+            int front = 0, near = 0;
             bool far_behind = false;
             for (int k = 0; k < 3; ++k) {
                 const std::size_t i = idx ? (*idx)[3 * t + static_cast<std::size_t>(k)] : 3 * t + static_cast<std::size_t>(k);
                 if (i >= v.size()) continue;
                 const float* p = v[i].pos;
-                if (p[3] > 0) ++front;
-                else if (std::isfinite(p[3]) && (std::fabs(p[0]) > guardband * std::fabs(p[3]) || std::fabs(p[1]) > guardband * std::fabs(p[3])))
+                if (p[3] > 0) {
+                    ++front;
+                    near += p[2] < 0 ? 1 : 0;
+                } else if (std::isfinite(p[3]) && (std::fabs(p[0]) > guardband * std::fabs(p[3]) || std::fabs(p[1]) > guardband * std::fabs(p[3])))
                     far_behind = true;
             }
+            if (front == 3 && near > 0) ++r->near_tris;
             if (front > 0 && front < 3) {
                 ++r->crossing;
                 if (far_behind) ++r->crossing_far;

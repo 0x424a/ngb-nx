@@ -28,7 +28,7 @@ layout(std140, set = 0, binding = 7) uniform NgbFf {
     ivec4 flags0;      // colour material, light mask, light control, bits (1 lit, 2 specular, 4 normalise, 8 view model)
     ivec4 flags1;      // fog enable, fog mode, fog gen, skin mode
     ivec4 flags2;      // texture-matrix enable bits, texgen in use
-    vec4 viewport;     // surface w, h, clip max
+    vec4 viewport;     // surface w, h, clip max, near/far cull (1: z not clamped, transform_ab.hpp)
     vec4 composite[4];
     vec4 vp_offset;
     vec4 fog_params;
@@ -268,7 +268,7 @@ void main() {
     if (!(abs(p.w) >= 1e-20)) p.w = p.w < 0.0 ? -1e-20 : 1e-20;
     if (isinf(p.w)) p.w = p.w < 0.0 ? -3.4e38 : 3.4e38;
     float sw = ff.viewport.x, sh = ff.viewport.y, zr = ff.viewport.z;
-    gl_Position = vec4((2.0 * p.x - sw) / sw * p.w, (2.0 * p.y - sh) / sh * p.w, clamp(p.z / zr, 0.0, 1.0) * p.w, p.w);
+    gl_Position = vec4((2.0 * p.x - sw) / sw * p.w, (2.0 * p.y - sh) / sh * p.w, (ff.viewport.w != 0.0 ? p.z / zr : clamp(p.z / zr, 0.0, 1.0)) * p.w, p.w);
     ngb_v0 = vec4(c01(d0.x), c01(d0.y), c01(d0.z), c01(d0.w));
     vec4 v1 = specular ? d1 : vec4(0.0, 0.0, 0.0, 1.0);
     ngb_v1 = vec4(c01(v1.x), c01(v1.y), c01(v1.z), c01(v1.w));

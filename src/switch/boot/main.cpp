@@ -1192,6 +1192,10 @@ int main(int argc, char** argv) {
 #if NGB_HAVE_DEKO3D
     sw::DkNvRenderer* dk_diag = nullptr;   // RC16 DK_STATUS: the deko3d renderer (owned by GameFrames once it starts)
 #endif
+    // RC16 safety net: deko3d that starts but shows nothing falls back to Vulkan like a crash (renderer_guard.hpp).
+    platform::BlackScreenGuard black_guard;
+    u64 black_t0 = 0, black_next = 0;
+    bool black_restart = false;
 #if NGB_HAVE_DEKO3D
     const bool dk_built = true;
 #else
@@ -1211,11 +1215,42 @@ int main(int argc, char** argv) {
         if (!settings::fall_back_to_vulkan(root + "/settings.toml", &err)) milestone("GFX_BACKEND", "settings not rewritten: " + err);
         milestone("GFX_BACKEND", "requested=deko3d fallback=vulkan reason=\"" + why + "\" source=settings");
     };
+    std::string renderer_info = "vulkan";   // the Info page's Renderer row (RC16)
     {
-        const bool settings_deko3d =
-            settings::load_from_file(root + "/settings.toml").settings.general.renderer == settings::RendererBackend::Deko3d;
+        const settings::LoadResult rs = settings::load_from_file(root + "/settings.toml");
+        // RC16: the last deko3d run ended through the black-screen guard (it rewrote the setting and left this note): this
+        // start says so (notice, Info, boot line). One launch: the note is consumed.
+        bool black_note = false;
+        if (std::FILE* nf = std::fopen((root + "/settings.toml.renderer-fallback").c_str(), "rb")) {
+            char why[200] = {};
+            std::fgets(why, sizeof why, nf);
+            std::fclose(nf);
+            std::remove((root + "/settings.toml.renderer-fallback").c_str());
+            black_note = true;
+            renderer_fell_back = true;
+            milestone("GFX_BACKEND", std::string("last run fell back to vulkan: ") + why);
+        }
+        const bool settings_deko3d = rs.settings.general.renderer == settings::RendererBackend::Deko3d;
+        if (!rs.diag.renderer_migration.empty()) milestone("RENDERER", "settings: " + rs.diag.renderer_migration);
+        // RC16 one-launch recovery (renderer_guard.hpp): L+R held now, or a force-vulkan file (consumed) next to the NRO or in
+        // the root folder. Vulkan this launch, no setting changed.
+        bool force_chord = false;
+        {
+            PadState rp;
+            padInitializeDefault(&rp);
+            padUpdate(&rp);
+            const u64 held = padGetButtons(&rp);
+            force_chord = platform::force_vulkan_chord((held & HidNpadButton_L) != 0, (held & HidNpadButton_R) != 0,
+                                                       (held & HidNpadButton_Minus) != 0);
+        }
+        const std::size_t nro_slash = argv0.rfind('/');
+        const bool force_file = platform::consume_force_vulkan({nro_slash == std::string::npos ? std::string() : argv0.substr(0, nro_slash), root});
+        if (force_chord) milestone("RENDERER_RECOVERY", "L+R held at boot: Vulkan for this launch");
+        if (force_file) milestone("RENDERER_RECOVERY", "force-vulkan file found (removed): Vulkan for this launch");
         // The crash-loop guard covers deko3d however it was asked for (setting or the NGB_GFX_BACKEND override): see decide_renderer.
-        const platform::RendererDecision rd = platform::decide_renderer(env_backend, settings_deko3d, renderer_guard.marker_present());
+        platform::RendererDecision rd = platform::decide_renderer(env_backend, settings_deko3d, renderer_guard.marker_present());
+        const bool wanted_deko3d = rd.deko3d || rd.fell_back;
+        if (force_chord || force_file) rd.deko3d = rd.guarded = false;   // the marker bookkeeping above stays as decided
         if (rd.consume_marker) renderer_guard.previous_launch_crashed();
         if (rd.fell_back) {
             if (rd.env_ignored) {
@@ -1226,7 +1261,9 @@ int main(int argc, char** argv) {
                 renderer_fall_back("the last deko3d launch ended before the first game frame");
         }
         const pgraph::GpuBackendChoice choice =
-            pgraph::choose_gpu_backend(rd.deko3d ? "deko3d" : (backend_forced && !rd.env_ignored && !rd.fell_back) ? env_backend : nullptr, dk_built);
+            pgraph::choose_gpu_backend(rd.deko3d ? "deko3d"
+                                       : (force_chord || force_file) ? "vulkan"
+                                       : (backend_forced && !rd.env_ignored && !rd.fell_back) ? env_backend : "vulkan", dk_built);
         if (rd.guarded && choice.kind == pgraph::GpuBackendKind::Deko3d) renderer_guard.arm();
         const char* ff = std::getenv("NGB_GFX_DEKO3D_FAIL");
         // Lab "deko3d forced fallback test" is one launch: its two lines leave ngb-env.txt as soon as this start has read them.
@@ -1256,10 +1293,19 @@ int main(int argc, char** argv) {
 #endif
         }, &line);
         if (!line.empty()) milestone("GFX_BACKEND", line);
+        bool dk_failed = false;
         if (rd.guarded && !native_gpu) {   // not built in, or the open failed (open_native_backend already fell back at runtime)
             renderer_guard.disarm();
-            renderer_fall_back("deko3d did not start");
+            if (dk_built) renderer_fall_back("deko3d did not start");
+            dk_failed = dk_built;
         }
+        const bool dk_open = native_gpu != nullptr;
+        const platform::RendererSource rsrc = platform::renderer_source(
+            dk_open, force_file, force_chord, rd.fell_back || dk_failed || (black_note && !dk_open), backend_forced && !rd.env_ignored,
+            rs.settings.general.renderer_explicit, wanted_deko3d, dk_built);
+        const char* rline = platform::renderer_boot_line(dk_open, rsrc);
+        milestone("RENDERER", rline);
+        renderer_info = rline + 9;   // "deko3d(default)", "vulkan(fallback)", ...
         if (st_on) st_session.on_backend(line);   // M0 checks the fallback with it (also when the line is empty)
     }
     present::Presenter* active =
@@ -1285,8 +1331,12 @@ int main(int argc, char** argv) {
             dk_diag = &dkr;
             milestone("DK_STATUS", sw::dk_status_line(dkr).substr(10));
             std::string pc;
-            sw::dk_present_check(dkr, *pres, &pc);
+            const bool pc_ok = sw::dk_present_check(dkr, *pres, &pc);
             milestone("DK_PRESENT_CHECK", pc.substr(17));
+            const std::size_t rp = pc.find("reason=\"");
+            black_guard.present_check(pc_ok || pc.find("not active") != std::string::npos,   // framebuffer presenter: no verdict
+                                      rp == std::string::npos ? pc : pc.substr(rp + 8, pc.find('"', rp + 8) - rp - 8));
+            black_t0 = now_ms();
         } else {
             milestone(ms::kFail, "display-open after deko3d, console fallback");
             ml.close();
@@ -1856,7 +1906,10 @@ int main(int argc, char** argv) {
                   " dock=" + present::mode_name(pres->mode()) + " preset=" + preset_label + " overclock=" + oc_name() +
                   " relaunch=" + std::to_string(relaunches));
         diag_note("MEM_BUDGET " + budget_how);
-        diag_note(std::string("RENDERER ") + boot::GameFrames::kind_name(frames.kind()) + " backend=" + pres->backend_name());
+        // kind_name says "vulkan" for any GPU renderer (GameFrames::Kind); gpu= names the backend really drawing (RC16: the RC15
+        // diag read "vulkan backend=nwindow-fb" on a deko3d run, i.e. deko3d drawing, presented by the framebuffer).
+        diag_note(std::string("RENDERER ") + boot::GameFrames::kind_name(frames.kind()) + " backend=" + pres->backend_name() +
+                  " gpu=" + frames.gpu_backend_name() + " " + renderer_info);
         diag_log.flush();
     }
     session.on_apply = [&](const settings::Settings& st, const settings::ResolvedGraphics& g) {
@@ -2176,7 +2229,7 @@ int main(int argc, char** argv) {
                     diag_note(l);
         }
         {
-            char ic[96] = {};
+            char ic[768] = {};
             if (ngb_boot_icall_summary(ic, sizeof ic)) diag_note(std::string("ICALL ") + ic);
         }
         {
@@ -2381,6 +2434,7 @@ int main(int argc, char** argv) {
         std::snprintf(b, sizeof b, "%dx%d at %d,%d", e.picture.w(), e.picture.h(), e.picture.x0, e.picture.y0);
         add("Picture", b + std::string(e.widescreen_booted ? " (16:9)" : " (4:3 bars)") + (e.widescreen_restart ? " restart pending" : ""));
         add("Frame-rate lock", std::to_string(e.fps_cap) + " fps (" + settings::to_string(e.fps_mode) + ")");
+        add("Renderer", renderer_info);
         add("Preset", settings::to_string(e.preset));
         add("Anti-aliasing", e.msaa > 1 ? std::to_string(e.msaa) + "x MSAA" : std::string("off"));
         add("Anisotropy", std::to_string(e.aniso) + "x");
@@ -2958,9 +3012,59 @@ int main(int argc, char** argv) {
         }
         // Quitting is deliberate (quit_policy.hpp): the menu's Exit entry, '+' and '-' held 3 s, or '+' held 2 s on a stalled or
         // detailed boot before the first game frame. A short '+' is the game's Start and never gets here.
-        if (exit_sm.update(session.quit_reason() != platform::QuitReason::None, now_ms())) {
+#if NGB_HAVE_DEKO3D
+        // RC16 black-screen guard, once a second while deko3d presents and the verdict is open: the presented image is
+        // read back (zero-copy presenter only) and checked. Tripped: settings to Vulkan, and the run ends and restarts.
+        if (dk_diag && black_t0 && black_guard.verdict() == platform::BlackScreenGuard::Verdict::Watching && now_ms() >= black_next) {
+            black_next = now_ms() + 1000;
+            const sw::DkPresentStatus ps = sw::dk_present_status(*dk_diag);
+            platform::BlackScreenGuard::Verdict v;
+            if (ps.backend_open) {   // zero-copy: the presented swapchain image itself
+                present::Image shot;
+                std::string serr;
+                const bool sampled = display.read_presented(&shot, &serr);
+                const bool black = sampled && platform::image_is_black(shot.rgba.data(), shot.w, shot.h);
+                v = black_guard.feed(static_cast<double>(now_ms() - black_t0), ps.presents, ps.gpu_frames, sampled, black);
+            } else {   // readback path (framebuffer presenter): the game frame read back from deko3d is what gets shown
+                const bool sampled = have_game_frame && game_frame.w > 0;
+                const bool black = sampled && platform::image_is_black(game_frame.rgba.data(), game_frame.w, game_frame.h);
+                v = black_guard.feed(static_cast<double>(now_ms() - black_t0), pres->stats().frames, have_game_frame ? 1 : 0, sampled, black);
+            }
+            if (v == platform::BlackScreenGuard::Verdict::Clear) milestone("RENDERER", "black-screen guard: picture seen, clear");
+        }
+        if (black_guard.verdict() == platform::BlackScreenGuard::Verdict::Tripped && !black_restart) {
+            black_restart = true;
+            renderer_fall_back("deko3d shows no picture: " + black_guard.reason());
+            if (std::FILE* nf = std::fopen((root + "/settings.toml.renderer-fallback").c_str(), "wb")) {
+                std::fprintf(nf, "deko3d shows no picture: %s\n", black_guard.reason().c_str());
+                std::fclose(nf);
+            }
+            // Homebrew launch: chain-load into Vulkan after the exit; installed title (NSP, no next load): close, and the
+            // notice says to start it again. The notice goes through the framebuffer presenter (deko3d's picture is broken).
+            const platform::BlackFallbackExit bx = platform::black_fallback_exit(envHasNextLoad());
+            milestone("RENDERER", "black-screen guard tripped (" + black_guard.reason() + "): " +
+                                      (bx == platform::BlackFallbackExit::ChainLoad ? "restarting with Vulkan" : "closing, Vulkan next start"));
+            restart_wanted = bx == platform::BlackFallbackExit::ChainLoad;
+            if (present::Presenter* np = display.notice_on_framebuffer(pres->mode())) {
+                pres = np;
+                present::BootInfo notice;
+                notice.banner = platform::black_fallback_notice(bx);
+                overlay::DrawList ndl;
+                const u64 shown0 = now_ms();
+                while (appletMainLoop() && now_ms() - shown0 < static_cast<u64>(platform::kBlackNoticeMs)) {
+                    ndl.clear();
+                    present::build_boot_view(ndl, pres->extent(), notice, present::BootView::Notice);
+                    if (!pres->present(ndl, present::kBootClear)) break;
+                    svcSleepThread(16'000'000);
+                }
+            } else {
+                milestone("RENDERER", "black-screen guard: no framebuffer for the notice");
+            }
+        }
+#endif
+        if (exit_sm.update(session.quit_reason() != platform::QuitReason::None || black_restart, now_ms())) {
             exit_stage = bi.stage;
-            exit_reason = session.quit_reason();
+            exit_reason = black_restart ? platform::QuitReason::MenuExit : session.quit_reason();
             milestone(ms::kExitRequested, std::string("reason=") + platform::quit_reason_name(exit_reason));
             milestone("EXIT", boot::ExitMachine::log_detail(platform::quit_reason_name(exit_reason), present::splash_stage_name(exit_stage)));
             break;

@@ -144,6 +144,22 @@ bool DisplayStack::read_presented(present::Image* out, std::string* err) {
     return false;
 }
 
+present::Presenter* DisplayStack::notice_on_framebuffer(present::OutputMode mode) {
+#if NGB_HAVE_DEKO3D
+    if (dk_p_ && active_ == dk_p_.get()) {
+        release_deko3d();   // no presented image is read any more
+        dk_p_->close();     // the NWindow goes back to the framebuffer
+    }
+#endif
+    if (active_ == &fb_p_) return active_;   // already the framebuffer (the readback path)
+    active_ = &fb_p_;
+    if (!fb_p_.open(mode)) {
+        active_ = nullptr;
+        return nullptr;
+    }
+    return active_;
+}
+
 void DisplayStack::release_deko3d() {
 #if NGB_HAVE_DEKO3D
     // Only the consumer stops here; the presenter object stays (the exit path still reads its stats and closes it, after the

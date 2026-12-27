@@ -31,6 +31,20 @@ bool RendererGuard::arm() {
     return true;
 }
 
+bool consume_force_vulkan(const std::vector<std::string>& folders) {
+    bool found = false;
+    for (const std::string& d : folders) {
+        if (d.empty()) continue;
+        const std::string p = d + "/" + kForceVulkanFile;
+        if (std::FILE* f = std::fopen(p.c_str(), "rb")) {
+            std::fclose(f);
+            std::remove(p.c_str());   // one launch only
+            found = true;
+        }
+    }
+    return found;
+}
+
 void RendererGuard::disarm() {
     if (!armed_) return;
     std::remove(path_.c_str());

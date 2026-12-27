@@ -140,9 +140,9 @@ namespace ngb::overlay {
     X(GameLangChinese, "Chinese (Trad.)", "Chino (trad.)") \
     X(GameLangPortuguese, "Portuguese", "Portugués") \
     X(Renderer, "Renderer", "Renderizador") \
-    X(RendererVulkan, "Vulkan", "Vulkan") \
-    X(RendererDeko3d, "deko3d (experimental)", "deko3d (experimental)") \
-    X(HelpRenderer, "Vulkan is proven. deko3d is native and experimental. Restart.", "Vulkan es el probado. deko3d es nativo y experimental. Reinicia.") \
+    X(RendererVulkan, "Vulkan (fallback)", "Vulkan (respaldo)") \
+    X(RendererDeko3d, "deko3d", "deko3d") \
+    X(HelpRenderer, "deko3d is the native default. Vulkan is the fallback. Restart.", "deko3d es el nativo por defecto. Vulkan es el respaldo. Reinicia.") \
     X(StatusRendererRestart, "Renderer changes after saving and restarting the game", "El renderizador cambia al guardar y reiniciar el juego") \
     X(RestartNow, "Save and restart now", "Guardar y reiniciar ahora") \
     X(HelpRestart, "Saves, closes the game and starts it again with the new renderer.", "Guarda, cierra el juego y lo inicia de nuevo con el nuevo renderizador.") \
@@ -204,7 +204,7 @@ namespace ngb::overlay {
     X(HelpExpReverb, "Forces room reverb on or off. Applies at once.", "Fuerza la reverberación sí o no. Se aplica al instante.") \
     X(HelpExpSrc, "Audio resampler quality: sinc, cubic or linear. Restart.", "Calidad del remuestreo: sinc, cubic o linear. Reinicia.") \
     X(HelpExpPaceGrace, "Frame pacing grace window, 2 to 8 ms. Restart.", "Margen del ritmo de cuadros, de 2 a 8 ms. Reinicia.") \
-    X(HelpExpGfxBackend, "Test override of the renderer: vulkan or deko3d. Restart.", "Fuerza el renderizador de prueba: vulkan o deko3d. Reinicia.") \
+    X(HelpExpGfxBackend, "Test override: deko3d (default) or vulkan (fallback). Restart.", "Prueba: deko3d (por defecto) o vulkan (respaldo). Reinicia.") \
     X(HelpExpRyuAb, "Ryu test: guard clip, or CPU path control. Restart.", "Prueba de Ryu: guard clip o control en CPU. Reinicia.") \
     X(HelpExpSelfTest, "Runs the built-in self-test chain on the next starts. Restart.", "Ejecuta la autoprueba integrada en los próximos inicios. Reinicia.") \
     X(HelpExpDkFail, "Next start: deko3d forced to fail, must fall back. Restart.", "Próximo inicio: deko3d falla a propósito y vuelve. Reinicia.") \
