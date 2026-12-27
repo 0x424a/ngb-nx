@@ -1,0 +1,573 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""ngb-triage: flag anomalies in console and host-harness logs and write a one-page report (V4 anomaly rules).
+
+    ngb-triage [--out-dir DIR] [--name STEM] [--no-write] [--fail-on SEV] LOG [LOG ...]
+
+Reads, by content (the file name does not matter): logs/diag-NNN.txt, boot-ui.log, boot.log, the Settings > Export logs
+bundle (ngb-logs-*.txt, split at its "===== name =====" headers) and the host-boot harness report (the
+`stage=.. icall_misses=..` line and the `pgraph:` counter line). Counters and log text only; the report quotes no game
+data. Python 3 standard library only.
+
+Every finding has: a severity (critical, high, medium, low), the first and last timestamp (seconds on the run's clock,
+from the periodic "== tag t=Ns" blocks, boot-ui "TICK t=ms", boot.log "[speed] wall_s=", or the line's own t=), a count,
+and the log file with line numbers. Output: <out-dir>/triage-<STEM>.md (the one-page report) and .txt (terse summary,
+also printed), both mode 600. Exit code 0 (or 1 when --fail-on SEV is given and a finding of that severity or worse
+exists), 2 when no file can be read.
+
+Rules (id: severity): icall-miss, icall-not-code, icall-stray, window-storm, freeze, renderer-fallback, black-screen,
+dk-present-fail, crash: critical. kshim-error, unsupported-draw, texture-failure, shader-miss-burst, stall-cluster,
+hitch-cluster, speed-low, vertex-fetch-failure, unimplemented-method: high. audio-underrun, audio-clipping,
+audio-holds-given-up, audio-trap-lost, dyn-res-oscillation, pusher-fallback, window-access: medium. The table lives in
+the validation plan (V4 anomaly rules)."""
+import argparse
+import os
+import re
+import stat
+import sys
+import time
+
+SEVERITIES = ("critical", "high", "medium", "low")
+SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
+
+# Thresholds (the plan's table where it gives one).
+STORM_PER_MIN = 10          # "outside the window" lines per minute
+FREEZE_S = 10.0             # no TICK / GUEST_CLOCK progress for longer than this
+SHADER_BURST = (10, 10.0)   # SHADER_MISS lines within seconds
+STALL_CLUSTER = (3, 10.0)   # STALL_EVENT lines within seconds
+HITCH_CLUSTER = (5, 10.0)   # HITCH lines within seconds
+SPEED_FPS = 45.0
+DYN_REVERSALS = (6, 120.0)  # direction changes of the dynamic resolution scale within seconds
+MAX_LINES_KEPT = 12
+
+RULES = {
+    "icall-miss": ("critical", "indirect call into untranslated code (icall-miss)"),
+    "icall-not-code": ("critical", "indirect call outside the title's code range (NOT_CODE)"),
+    "unresolved-stub": ("critical", "unresolved recomp stub hit (silent return)"),
+    "icall-stray": ("critical", "stray console accesses / calls"),
+    "window-storm": ("critical", "guest access outside the window storm (>= %d lines/min)" % STORM_PER_MIN),
+    "window-access": ("medium", "guest access outside the window (below the storm rate)"),
+    "load-stall": ("high", "load / boot stall (no TICK for > %d s while only loading ticks ran)" % FREEZE_S),
+    "freeze-during-overlay": ("medium", "no TICK for > %d s while the overlay was open (pause, or a freeze hidden by it)" % FREEZE_S),
+    "freeze": ("critical", "guest froze (no TICK / GUEST_CLOCK progress for > %d s)" % FREEZE_S),
+    "renderer-fallback": ("critical", "renderer or present path fell back"),
+    "black-screen": ("critical", "no picture: black / solid frames or no frames rendered"),
+    "dk-present-fail": ("critical", "DK_PRESENT_CHECK FAIL"),
+    "crash": ("critical", "CRASH line"),
+    "kshim-error": ("high", "kshim errors"),
+    "unsupported-draw": ("high", "UNSUPPORTED draws (features the renderer cannot draw)"),
+    "texture-failure": ("high", "texture convert / decode failures"),
+    "vertex-fetch-failure": ("high", "vertex fetch failures"),
+    "unimplemented-method": ("high", "unimplemented PGRAPH methods / unimplemented kernel export reached"),
+    "shader-miss-burst": ("high", "SHADER_MISS burst"),
+    "stall-cluster": ("high", "STALL_EVENT cluster"),
+    "hitch-cluster": ("high", "HITCH cluster"),
+    "speed-low": ("high", "GAME_SPEED / UNDER30 windows below %d fps" % SPEED_FPS),
+    "audio-underrun": ("medium", "audio underruns"),
+    "audio-clipping": ("medium", "audio clipping"),
+    "audio-holds-given-up": ("medium", "audio holds_given_up"),
+    "audio-trap-lost": ("medium", "audio trap_lost"),
+    "dyn-res-oscillation": ("medium", "DYN_RES scale oscillation"),
+    "pusher-fallback": ("medium", "pusher fell back to sync (fallback_reason)"),
+}
+
+KV = re.compile(r"([A-Za-z_][\w.]*(?:<\d+)?)=(\S+)")
+BLOCK_RE = re.compile(r"^==\s*(\S+)\s+t=(\d+(?:\.\d+)?)s\b")
+TICK_RE = re.compile(r"^TICK t=(\d+)\s")   # guest flips, files opened, kernel imports: any of them is progress
+SPEED_RE = re.compile(r"^\[speed\]\s+wall_s=([\d.]+)\s+guest_s=([\d.]+)\s+frames=(\d+)")
+HDR_RE = re.compile(r"^===== (.+?)(?: \(.*\))? =====\s*$")
+PREFIX_RE = re.compile(r"^(?:NGB_HELLO\s+)?")
+
+
+def num(v, default=0.0):
+    try:
+        return float(str(v).split("/")[0])
+    except (TypeError, ValueError):
+        return default
+
+
+def kvs(line):
+    return {k: v for k, v in KV.findall(line)}
+
+
+class Finding:
+    def __init__(self, rule, source):
+        self.rule = rule
+        self.severity = RULES[rule][0]
+        self.desc = RULES[rule][1]
+        self.source = source
+        self.count = 0
+        self.t_first = None
+        self.t_last = None
+        self.lines = []
+        self.n_lines = 0
+        self.detail = ""
+
+    def add(self, line_no, t, n=1, detail=None):
+        self.count += n
+        if t is not None:
+            self.t_first = t if self.t_first is None else min(self.t_first, t)
+            self.t_last = t if self.t_last is None else max(self.t_last, t)
+        if line_no:
+            self.n_lines += 1
+            if len(self.lines) < MAX_LINES_KEPT:
+                self.lines.append(line_no)
+            else:   # keep the head and refresh the tail slot so the last line is always shown
+                self.lines[-1] = line_no
+        if detail and not self.detail:
+            self.detail = detail
+
+    def set_count(self, n):
+        self.count = n
+
+
+class Scan:
+    """One pass over one log (or one section of a bundle)."""
+
+    def __init__(self, source):
+        self.source = source
+        self.f = {}
+        self.t = None              # the run clock, seconds
+        self.clock_max = None
+        self.last_tick_guest = False
+        self.last_tick = None      # (t, line_no)
+        self.ov_seen = False       # the overlay was open at some point since the last guest flip TICK
+        self.ov_open = False
+        self.speed_prev = None
+        self.window_lines = []     # (t, line_no) of "outside the window"
+        self.window_n = 0
+        self.win_t = []
+        self.timed = {"shader-miss-burst": [], "stall-cluster": [], "hitch-cluster": []}
+        self.counters = {}         # (rule, key) -> (value, first_t, first_line, last_t, last_line)
+        self.guest_prev = None     # (guest_ms, t, line)
+        self.dyn = []              # (t, line, scale)
+        self.block_t = None
+        self.blocks = 0
+        self.black_block_seen = False
+
+    # -- helpers
+    def find(self, rule):
+        if rule not in self.f:
+            self.f[rule] = Finding(rule, self.source)
+        return self.f[rule]
+
+    def hit(self, rule, line_no, n=1, detail=None, t="now"):
+        self.find(rule).add(line_no, self.t if t == "now" else t, n, detail)
+
+    def tick_clock(self, t):
+        self.t = t
+        self.clock_max = t if self.clock_max is None else max(self.clock_max, t)
+
+    def counter(self, rule, key, value, line_no, detail=None):
+        """Cumulative counter in periodic blocks: the finding counts the final value; first/last t where it grew."""
+        prev = self.counters.get((rule, key))
+        pv = prev[0] if prev else 0.0
+        if value > pv:
+            f = self.find(rule)
+            f.add(line_no, self.t, 0, detail)
+            self.counters[(rule, key)] = (value, None, None, None, None)
+            f.count = max(f.count, int(round(sum(v[0] for (r, _), v in self.counters.items() if r == rule))))
+
+    # -- line rules
+    def feed(self, no, raw):
+        line = raw.rstrip("\n")
+        body = PREFIX_RE.sub("", line, count=1)
+        m = BLOCK_RE.match(body)
+        if m:
+            self.blocks += 1
+            self.block_t = float(m.group(2))
+            self.tick_clock(self.block_t)
+            self.black_block_seen = True
+            return
+        m = TICK_RE.match(body)
+        if m:
+            t = int(m.group(1)) / 1000.0
+            if self.last_tick and t < self.last_tick[0] - 5:   # a new run in the same file
+                self.end_segment()
+            self.tick_clock(t)
+            guest = "guest flips" in body
+            if self.last_tick and t - self.last_tick[0] > FREEZE_S:
+                rule = "freeze" if self.last_tick_guest else "load-stall"
+                if self.ov_seen:
+                    rule = "freeze-during-overlay"
+                self.hit(rule, self.last_tick[1], detail="no TICK for %.1f s (t=%.1f..%.1f)" % (
+                    t - self.last_tick[0], self.last_tick[0], t), t=self.last_tick[0])
+                self.find(rule).add(no, t, 0)
+            self.last_tick = (t, no)
+            self.last_tick_guest = guest
+            self.ov_seen = self.ov_open
+            return
+        m = SPEED_RE.match(body)
+        if m:
+            w, frames = float(m.group(1)), int(m.group(3))
+            self.tick_clock(w)
+            p = self.speed_prev
+            if p and frames == p[1] and w - p[0] > FREEZE_S:
+                self.hit("freeze", no, detail="[speed] frames stuck at %d for %.1f s" % (frames, w - p[0]), t=p[0])
+                self.find("freeze").add(0, w, 0)
+            if not p or frames != p[1]:
+                self.speed_prev = (w, frames, no)
+            return
+        if body.startswith("OVERLAY_OPEN") or body.startswith("GAME_PAUSE requested=1"):
+            self.ov_seen = self.ov_open = True
+            return
+        if body.startswith("OVERLAY_CLOSE") or body.startswith("GAME_PAUSE requested=0"):
+            self.ov_open = False
+            return
+        if body.startswith("STAGE Start") or body.startswith("START ngb-switch"):
+            self.end_segment()
+            return
+        if "outside the window" in line and "console-mem" in line:
+            self.window_n += 1
+            self.win_t.append((self.t, no))
+            return
+        if "icall-miss" in line and "no translated function" in line:
+            self.hit("icall-miss", no, detail=line.split("] ", 1)[-1][:120])
+            return
+        if "icall-not-code" in line:
+            self.hit("icall-not-code", no, detail=line.split("] ", 1)[-1][:120])
+            return
+        if (re.search(r"\[STUB\] unresolved 0x[0-9A-Fa-f]{8} reached", line)
+                or re.search(r"RECOMP_STUB|recomp[_ ]stub|unresolved[ _-]stub", line, re.I)) and "stubs=" not in line:
+            self.hit("unresolved-stub", no, detail=line.split("] ", 1)[-1][:120])
+            return
+        if re.search(r"\bicall-stray\b|\bstray (?:call|access)", line):
+            self.hit("icall-stray", no, detail=line[:120])
+            return
+        if "[kshim error]" in line:
+            self.hit("kshim-error", no, detail=line.split("] ", 1)[-1][:120])
+            return
+        if body.startswith("CRASH"):
+            self.hit("crash", no, detail=body[:140])
+            return
+        self.keyed(no, line, body)
+
+    def keyed(self, no, line, body):
+        word = body.split(" ", 1)[0]
+        # renderer / present fallbacks and black screens
+        if word == "RENDERER_FALLBACK" or "deko3d shows no picture" in line or "black-screen guard tripped" in line:
+            self.hit("renderer-fallback", no, detail=body[:140])
+        if word == "RENDERER" and ("(fallback)" in body or "fallback" in body.split()[:2]):
+            self.hit("renderer-fallback", no, detail=body[:140])
+        elif word == "RENDERER" and re.search(r"backend=(?:nwindow-fb|cpu)\b", body):
+            self.hit("renderer-fallback", no, detail="framebuffer / CPU renderer in use: " + body[:100])
+        if word == "GFX_BACKEND" and re.search(r"\bfallback=\w+", body) and "settings not rewritten" not in body:
+            self.hit("renderer-fallback", no, detail=body[:140])
+        if word == "PRESENT_DK" and "keeping=framebuffer" in body:
+            self.hit("renderer-fallback", no, detail=body[:140])
+        if word == "DK_PRESENT_CHECK" and "result=FAIL" in body:
+            self.hit("dk-present-fail", no, detail=body[:160])
+        if re.search(r"\b(?:black|solid)[ _-]frames?\b", line, re.I) and word not in ("FRAMES",):
+            self.hit("black-screen", no, detail=body[:140])
+        if word == "FRAMES" and body.startswith("FRAMES none yet") and self.block_t is not None and self.block_t >= 30:
+            self.hit("black-screen", no, detail="periodic block t=%.0f s: no frames rendered (FRAMES none yet)" % self.block_t)
+        # PGRAPH-ish counters
+        if word == "UNSUPPORTED" and not body.startswith("UNSUPPORTED none"):
+            total = sum(int(x) for x in re.findall(r"\*(\d+)", body)) or 1
+            self.counter("unsupported-draw", "list", total, no, body[:120])
+        if re.search(r"\bUNSUPPORTED\b", line) and word in ("DRAW", "DK_DRAW", "PGRAPH"):
+            self.hit("unsupported-draw", no, detail=body[:120])
+        if re.search(r"texture[ _-]?(?:convert|decode|upload)\w*[^\n]{0,40}(?:fail|error|unsupported)", line, re.I):
+            self.hit("texture-failure", no, detail=body[:140])
+        if "SHADER_MISS" in line:
+            self.timed["shader-miss-burst"].append((self.t, no))
+        if word == "STALL_EVENT":
+            self.timed["stall-cluster"].append((self.t_of(body, "t_s"), no))
+        if word == "HITCH":
+            self.timed["hitch-cluster"].append((self.t_of(body, "t"), no))
+        if word == "ICALL" and "misses=" in body:
+            d = kvs(body)
+            self.counter("icall-miss", "block", num(d.get("misses")), no, "ICALL misses=%s not_code=%s" % (
+                d.get("misses"), d.get("not_code")))
+            self.counter("icall-not-code", "block", num(d.get("not_code")), no)
+            if "stubs" in d:
+                self.counter("unresolved-stub", "block", num(d.get("stubs")), no, "ICALL stubs=%s" % d.get("stubs") +
+                             (" top=%s" % d["top"] if "top" in d else ""))
+        if word == "GUEST_CLOCK":
+            g = num(kvs(body).get("guest_ms"), -1)
+            p = self.guest_prev
+            if p and g >= 0 and g <= p[0] and self.t is not None and p[1] is not None and self.t - p[1] > FREEZE_S:
+                self.hit("freeze", no, detail="GUEST_CLOCK guest_ms stuck at %.0f for %.0f s" % (g, self.t - p[1]),
+                         t=p[1])
+                self.find("freeze").add(0, self.t, 0)
+            if g >= 0:
+                if not p or g > p[0]:
+                    self.guest_prev = (g, self.t, no)
+        if word == "GAME_SPEED" and "windows=" in body:
+            d = kvs(body)
+            low = sum(num(d.get(k)) for k in ("b<10", "b<20", "b<30", "b<45"))
+            if low > 0 or (num(d.get("mean_fps"), 99) < SPEED_FPS and num(d.get("windows")) > 0):
+                self.counter("speed-low", "game_speed", low or 1, no,
+                             "GAME_SPEED windows=%s mean_fps=%s worst=%s" % (d.get("windows"), d.get("mean_fps"),
+                                                                              d.get("worst", "?")[:60]))
+        if word == "UNDER30" and "cls=all" in body:
+            d = kvs(body)
+            if num(d.get("win_under")) > 0:
+                self.counter("speed-low", "under30", num(d.get("win_under")), no,
+                             "UNDER30 win_under=%s of win=%s p99_ms=%s" % (d.get("win_under"), d.get("win"), d.get("p99_ms")))
+        if word in ("AUDIO", "AUDIO_STATS") or (word == "AUDIO_STATS"):
+            self.audio(no, body)
+        if word == "APU_VOICES":
+            self.audio(no, body)
+        if word == "DYN_RES":
+            d = kvs(body)
+            if "scale" in d:
+                self.dyn.append((self.t_of(body, "t_s"), no, num(d["scale"])))
+        if word == "PUSHER" and "mode=" in body:
+            d = kvs(body)
+            reason = d.get("fallback_reason", "none")
+            if reason != "none" or (d.get("mode") == "sync" and num(d.get("fallbacks")) > 0):
+                self.counter("pusher-fallback", "pusher", max(num(d.get("fallbacks")), 1), no,
+                             "mode=%s fallback_reason=%s" % (d.get("mode"), reason))
+        if word == "PUSHER_FALLBACK":
+            self.hit("pusher-fallback", no, detail=body[:120])
+        # host harness report
+        if "icall_misses=" in line and "stage=" in line:
+            d = kvs(line)
+            for key, rule in (("icall_misses", "icall-miss"), ("console_stray", "icall-stray")):
+                if num(d.get(key)) > 0:
+                    self.hit(rule, no, n=int(num(d[key])), detail="harness report %s=%s" % (key, d[key]), t=None)
+            if num(d.get("untranslated")) > 0:
+                self.hit("icall-miss", no, n=int(num(d["untranslated"])), detail="harness untranslated=%s" % d["untranslated"], t=None)
+            if d.get("first_unimplemented", "-") != "-":
+                self.hit("unimplemented-method", no, detail="first_unimplemented=%s" % d["first_unimplemented"], t=None)
+        if body.startswith("pgraph: frames="):
+            d = kvs(body)
+            for key, rule in (("texture_failures", "texture-failure"), ("vertex_fetch_failures", "vertex-fetch-failure"),
+                              ("unimplemented", "unimplemented-method"), ("unsupported_features", "unsupported-draw")):
+                if num(d.get(key)) > 0:
+                    self.hit(rule, no, n=int(num(d[key])), detail="pgraph %s=%s" % (key, d[key]), t=None)
+            m = re.search(r"non_empty=(\d+)/(\d+)", body)
+            if m and int(m.group(2)) > 0 and int(m.group(1)) == 0:
+                self.hit("black-screen", no, detail="pgraph non_empty=0/%s: every inspected frame is empty" % m.group(2), t=None)
+
+    def t_of(self, body, key):
+        v = kvs(body).get(key)
+        return float(v) if v and re.match(r"^\d+(\.\d+)?$", v) else self.t
+
+    def audio(self, no, body):
+        d = kvs(body)
+        for key, rule in (("underruns", "audio-underrun"), ("clipped", "audio-clipping"), ("clipped_blocks", "audio-clipping"),
+                          ("holds_given_up", "audio-holds-given-up"), ("trap_lost_ms", "audio-trap-lost"),
+                          ("trap_lost", "audio-trap-lost")):
+            if num(d.get(key)) > 0:
+                self.counter(rule, key, num(d[key]), no, "%s=%s" % (key, d[key]))
+
+    # -- end of a segment (a run, a bundle section, or the file)
+    def end_segment(self):
+        # freeze at the tail: other clocks ran on after the last guest-flip TICK
+        if self.last_tick and self.clock_max is not None and self.clock_max - self.last_tick[0] > FREEZE_S:
+            rule = "freeze" if self.last_tick_guest else "load-stall"
+            if self.ov_seen:
+                rule = "freeze-during-overlay"
+            self.hit(rule, self.last_tick[1], detail="last TICK at t=%.1f s, the log's clock reached %.1f s" % (
+                self.last_tick[0], self.clock_max), t=self.last_tick[0])
+            self.find(rule).add(0, self.clock_max, 0)
+        self.last_tick = None
+        self.ov_seen = self.ov_open = False
+        self.speed_prev = None
+        self.guest_prev = None
+        self.clock_max = None
+        self.flush_dyn()
+
+    def flush_dyn(self):
+        n, secs = DYN_REVERSALS
+        pts = [(t, no, s) for t, no, s in self.dyn]
+        self.dyn = []
+        rev = []   # (t, line)
+        direction = 0
+        for i in range(1, len(pts)):
+            d = (pts[i][2] > pts[i - 1][2]) - (pts[i][2] < pts[i - 1][2])
+            if d == 0:
+                continue
+            if direction and d != direction:
+                rev.append((pts[i][0], pts[i][1]))
+            direction = d
+        j = 0
+        best = None
+        for i in range(len(rev)):
+            while rev[i][0] is not None and rev[j][0] is not None and rev[i][0] - rev[j][0] > secs:
+                j += 1
+            if i - j + 1 >= n and (best is None or i - j > best[1] - best[0]):
+                best = (j, i)
+        if best:
+            lo, hi = best
+            f = self.find("dyn-res-oscillation")
+            for k in range(lo, hi + 1):
+                f.add(rev[k][1], rev[k][0])
+            f.detail = "%d scale direction reversals within %.0f s" % (hi - lo + 1, secs)
+
+    def flush_timed(self):
+        for rule, (n, secs) in (("shader-miss-burst", SHADER_BURST), ("stall-cluster", STALL_CLUSTER),
+                                ("hitch-cluster", HITCH_CLUSTER)):
+            ev = self.timed[rule]
+            if not ev:
+                continue
+            best = (0, 0)
+            j = 0
+            for i in range(len(ev)):
+                while ev[i][0] is not None and ev[j][0] is not None and ev[i][0] - ev[j][0] > secs:
+                    j += 1
+                if i - j > best[1] - best[0]:
+                    best = (j, i)
+            size = best[1] - best[0] + 1
+            if size >= n:
+                f = self.find(rule)
+                for k in range(best[0], best[1] + 1):
+                    f.add(ev[k][1], ev[k][0])
+                f.detail = "%d events within %.0f s (%d in the file)" % (size, secs, len(ev))
+            else:
+                f = self.find(rule)
+                f.severity = "low"
+                for t, no in ev:
+                    f.add(no, t)
+                f.detail = "%d isolated events, no cluster" % len(ev)
+        self.timed = {k: [] for k in self.timed}
+
+    def flush_windows(self):
+        if not self.window_n:
+            return
+        buckets = {}
+        for t, no in self.win_t:
+            buckets.setdefault(int(t // 60) if t is not None else -1, []).append((t, no))
+        peak = max(len(v) for v in buckets.values())
+        rule = "window-storm" if peak >= STORM_PER_MIN else "window-access"
+        f = self.find(rule)
+        for t, no in self.win_t:
+            f.add(no, t)
+        f.detail = "%d lines, peak %d in one minute" % (self.window_n, peak)
+        self.window_n = 0
+        self.win_t = []
+
+    def finish(self):
+        self.end_segment()
+        self.flush_timed()
+        self.flush_windows()
+        return list(self.f.values())
+
+
+def scan_text(text, name):
+    """Findings for one file's text. A bundle (ngb-logs-*) is split at its "===== name =====" headers."""
+    findings = []
+    scan = Scan(name)
+    lines = text.splitlines()
+    bundle = any(HDR_RE.match(l) for l in lines[:40])
+    for no, raw in enumerate(lines, 1):
+        h = HDR_RE.match(raw) if bundle else None
+        if h and h.group(1) != "end":
+            findings += scan.finish()
+            scan = Scan("%s#%s" % (name, h.group(1)))
+            continue
+        scan.feed(no, raw)
+    findings += scan.finish()
+    return findings
+
+
+def fmt_t(t):
+    return "-" if t is None else ("%.1f" % t)
+
+
+def fmt_lines(f):
+    if not f.lines:
+        return "-"
+    s = ",".join(str(n) for n in sorted(set(f.lines)))
+    if f.n_lines > len(f.lines):
+        s += " (+%d more)" % (f.n_lines - len(f.lines))
+    return s
+
+
+def sort_key(f):
+    return (SEV_RANK[f.severity], f.t_first if f.t_first is not None else 1e18, f.rule)
+
+
+def merge_for_report(findings):
+    return sorted((f for f in findings if f.count > 0 or f.lines), key=sort_key)
+
+
+def render_text(findings, files):
+    out = []
+    sev_count = {s: 0 for s in SEVERITIES}
+    for f in findings:
+        sev_count[f.severity] += 1
+    out.append("ngb-triage: %d file(s), %s" % (len(files), ", ".join("%d %s" % (sev_count[s], s) for s in SEVERITIES)))
+    if not findings:
+        out.append("clean: no anomaly rule fired")
+    for f in findings:
+        out.append("%-8s %-22s x%-5d t=%s..%s  %s:%s" % (f.severity.upper(), f.rule, f.count, fmt_t(f.t_first),
+                                                          fmt_t(f.t_last), f.source, fmt_lines(f)))
+    return "\n".join(out) + "\n"
+
+
+def render_md(findings, files, stamp):
+    sev_count = {s: 0 for s in SEVERITIES}
+    for f in findings:
+        sev_count[f.severity] += 1
+    worst = next((s for s in SEVERITIES if sev_count[s]), "clean")
+    o = ["# ngb-triage report", "", "Generated %s from %d file(s): %s." % (stamp, len(files), ", ".join(files)), "",
+         "**Verdict: %s.** %s" % (worst.upper(), ", ".join("%d %s" % (sev_count[s], s) for s in SEVERITIES)), ""]
+    if findings:
+        o += ["| Severity | Rule | Count | First t (s) | Last t (s) | File : lines |", "|---|---|---|---|---|---|"]
+        for f in findings:
+            o.append("| %s | %s | %d | %s | %s | %s : %s |" % (f.severity, f.rule, f.count, fmt_t(f.t_first),
+                                                              fmt_t(f.t_last), f.source, fmt_lines(f)))
+        o += ["", "## Detail", ""]
+        for f in findings:
+            o.append("- **%s** `%s` - %s%s" % (f.severity, f.rule, f.desc, (" (" + f.detail + ")") if f.detail else ""))
+    else:
+        o.append("No anomaly rule fired.")
+    o += ["", "Counters and log text only; no game data. Times are seconds on each log's own clock; line numbers refer to "
+          "the file as read."]
+    return "\n".join(o) + "\n"
+
+
+def write_private(path, text):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(text)
+    os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+
+
+def triage_files(paths):
+    findings = []
+    read = []
+    for p in paths:
+        try:
+            with open(p, "r", encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError as e:
+            print("ngb-triage: cannot read %s: %s" % (p, e), file=sys.stderr)
+            continue
+        read.append(os.path.basename(p))
+        findings += scan_text(text, os.path.basename(p))
+    return merge_for_report(findings), read
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="ngb-triage", description="Flag anomalies in ngb-switch console / harness logs.")
+    ap.add_argument("logs", nargs="+", help="diag-NNN.txt, boot-ui.log, boot.log, ngb-logs-*.txt, host-boot report")
+    ap.add_argument("--out-dir", help="write triage-<name>.md and .txt here (mode 600); default: print only")
+    ap.add_argument("--name", help="report stem (default: a timestamp)")
+    ap.add_argument("--no-write", action="store_true", help="print the summary only")
+    ap.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 when a finding of this severity or worse exists")
+    ap.add_argument("--md", action="store_true", help="print the markdown report instead of the terse summary")
+    args = ap.parse_args(argv)
+    findings, read = triage_files(args.logs)
+    if not read:
+        return 2
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    text = render_text(findings, read)
+    md = render_md(findings, read, stamp)
+    sys.stdout.write(md if args.md else text)
+    if args.out_dir and not args.no_write:
+        os.makedirs(args.out_dir, exist_ok=True)
+        stem = "triage-" + (args.name or time.strftime("%Y%m%d-%H%M%S"))
+        write_private(os.path.join(args.out_dir, stem + ".md"), md)
+        write_private(os.path.join(args.out_dir, stem + ".txt"), text)
+        print("report: %s.md / .txt" % os.path.join(args.out_dir, stem), file=sys.stderr)
+    if args.fail_on and any(SEV_RANK[f.severity] <= SEV_RANK[args.fail_on] for f in findings):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

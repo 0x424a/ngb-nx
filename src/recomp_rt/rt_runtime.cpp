@@ -413,7 +413,8 @@ void ngb_rt_icall_sites_reset(const char* path) {
 }
 
 namespace {
-// Distinct missed targets per kind (0 = no translated function, 1 = outside the code range), for the diagnostics
+// Distinct missed targets per kind (0 = no translated function, 1 = outside the code range, 2 = unresolved direct-call
+// stub reached, ngb_rt_stub_hit), for the diagnostics
 // ICALL line (ngb_rt_icall_miss_summary): the first kIcallMissSlots targets with their counts and the guest stack top
 // of the first miss. Under g_mu; misses are rare (each one is already a logged, skipped call).
 constexpr int kIcallMissSlots = 8;
@@ -421,9 +422,10 @@ struct IcallMiss {
     uint32_t target, esp, top;
     uint64_t count;
 };
-IcallMiss g_icall_miss[2][kIcallMissSlots];
-int g_icall_miss_used[2] = {0, 0};
-uint64_t g_icall_miss_other[2] = {0, 0};  // misses of targets beyond the table
+constexpr int kIcallMissKinds = 3;
+IcallMiss g_icall_miss[kIcallMissKinds][kIcallMissSlots];
+int g_icall_miss_used[kIcallMissKinds] = {0, 0, 0};
+uint64_t g_icall_miss_other[kIcallMissKinds] = {0, 0, 0};  // misses of targets beyond the table
 
 // Counts one miss of `va`; returns the target's new count (0 when the table is full and `va` is not in it).
 uint64_t icall_miss_note(int kind, uint32_t va, uint32_t esp, uint32_t top) {
@@ -444,7 +446,7 @@ void icall_miss_repeat_log(const char* kind, uint32_t va, uint64_t n) {
     for (uint64_t p = 10; p <= n; p *= 10)
         if (p == n) {
             char msg[96];
-            std::snprintf(msg, sizeof msg, "%s now missed %llu times", hex32(va).c_str(), (unsigned long long)n);
+            std::snprintf(msg, sizeof msg, "%s now reached %llu times", hex32(va).c_str(), (unsigned long long)n);
             emit((std::string("[ngb-rt] ") + kind + "-repeat: " + msg).c_str());
             return;
         }
@@ -463,8 +465,8 @@ extern "C" int ngb_rt_icall_miss_summary(char* out, size_t size) {
     if (!out || !size) return 0;
     std::lock_guard<std::mutex> lk(g_mu);
     std::string s;
-    static const char* const kNames[2] = {"miss_targets", "not_code_targets"};
-    for (int k = 0; k < 2; ++k) {
+    static const char* const kNames[kIcallMissKinds] = {"miss_targets", "not_code_targets", "stub_targets"};
+    for (int k = 0; k < kIcallMissKinds; ++k) {
         if (!g_icall_miss_used[k]) continue;
         s += s.empty() ? "" : " ";
         s += kNames[k];
@@ -480,6 +482,20 @@ extern "C" int ngb_rt_icall_miss_summary(char* out, size_t size) {
     }
     std::snprintf(out, size, "%s", s.c_str());
     return s.empty() ? 0 : 1;
+}
+
+extern "C" void ngb_rt_stub_hit(uint32_t va, uint32_t esp) {
+    const uint32_t top = guest_word(esp);  // the caller's return address: the stub consumes it after this call
+    uint64_t n;
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        ++g_stats.stub_hits;
+        n = icall_miss_note(2, va, esp, top);
+    }
+    icall_miss_repeat_log("stub", va, n);
+    std::string msg = "unresolved direct-call target " + hex32(va) + " reached (return " + hex32(top) + ", esp " +
+                      hex32(esp) + "); call skipped. Seed the address in annotations/<id>/icall_targets.json";
+    ngb_rt_log_once("stub", va, msg.c_str());
 }
 
 void recomp_icall_fail_log(uint32_t va) {
