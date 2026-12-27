@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
 from . import (__version__, annotations, devirt, doctor, fetch, hooksplit, icon as icon_mod, splash as splash_mod, inputs, known_hashes, mmioclassify, mmiosites,
-               package, paths, pgo as pgo_mod, regpromote, backedge, rangebase, fphoist, csreload, smoke as smoke_mod, switchbuild,
+               package, paths, pgo as pgo_mod, regpromote, backedge, rangebase, fphoist, csreload, stubcount, smoke as smoke_mod, switchbuild,
                titleprofile, toolkit, version as version_mod, xbe, xiso)
 
 STATE_FILE = "state.json"
@@ -679,7 +679,8 @@ def fp_promote(ctx):
     return {**fp_chain(ctx), "apply": ctx.state["stages"].get("apply-annotations", {}).get("fingerprint"),
             "devirt": ctx.state["stages"].get("devirtualise", {}).get("fingerprint"),
             "version": regpromote.VERSION, "backedge": backedge.VERSION, "rangebase": rangebase.VERSION,
-            "fphoist": fphoist.VERSION, "csreload": csreload.VERSION, "mode": _regpromote_mode(ctx),
+            "fphoist": fphoist.VERSION, "csreload": csreload.VERSION, "stubcount": stubcount.VERSION,
+            "mode": _regpromote_mode(ctx),
             "mmio_sync_all": _regpromote_mmio_sync_all(ctx)}
 
 
@@ -696,6 +697,7 @@ def run_promote(ctx):
         d = backedge.apply_dir(gen, out, lambda m: ctx.log("  " + m))
         d.update(rangebase.apply_dir(out, lambda m: ctx.log("  " + m)))
         d.update(fphoist.apply_dir(out, lambda m: ctx.log("  " + m)))
+        d.update(stubcount.apply_dir(out, lambda m: ctx.log("  " + m)))
         return dict(d, gen=out, mode=mode)
     opts = regpromote.Options(xmm=mode in ("on", "all"), mmx=mode in ("on", "all"), x87=mode == "all",
                               mmio_sync_all=_regpromote_mmio_sync_all(ctx))
@@ -707,6 +709,7 @@ def run_promote(ctx):
         d.update(rangebase.apply_dir(out, lambda m: ctx.log("  " + m)))
         d.update(fphoist.apply_dir(out, lambda m: ctx.log("  " + m)))
         d.update(csreload.apply_dir(out, lambda m: ctx.log("  " + m)))
+        d.update(stubcount.apply_dir(out, lambda m: ctx.log("  " + m)))
     except (regpromote.RegPromoteError, OSError) as e:
         raise StageFailed(str(e))
     return dict(d, gen=out, mode=mode)
