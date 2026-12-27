@@ -208,9 +208,9 @@ Run run_split(ngbt_nv::Stream s, bool gpu, int slow_ms) {
         CHECK(!split.running());
         const RenderSplit::Counters c = split.counters();
         CHECK(c.cmds >= c.flips && c.flips == k.stats().flips);
-        // Per-kind record time (counters only): one count per draw command, the parts within the busy time.
+        // Per-kind record counts (counters only): one per draw command and per queued call. (The times are wall clock
+        // around each command and are not compared with record_busy, whose spans close at flips and idle waits.)
         CHECK((c.rec_draws > 0) == (k.stats().draws > 0) && c.rec_draws <= c.cmds && c.rec_calls + c.rec_draws <= c.cmds);
-        CHECK(c.rec_draw_us + c.rec_clear_us + c.rec_call_us + c.rec_flip_us <= c.record_busy_us + c.cmds);
     }
     out.calls = t.calls;
     out.ring = t.ring.bytes;
