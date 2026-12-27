@@ -310,6 +310,50 @@ class Cli(unittest.TestCase):
                              "--out", os.path.join(paths.REPO_ROOT, "x.bin")])
         self.assertEqual(code, 5)
 
+    def _guard_tree(self):
+        d = tempfile.mkdtemp(prefix="ngb guard ")
+        self.addCleanup(shutil.rmtree, d)
+        out, ann = os.path.join(d, "build"), os.path.join(d, "annotations")
+        os.makedirs(out)
+        os.makedirs(os.path.join(ann, "some-set"))
+        return out, ann
+
+    def test_build_guard_refuses_without_an_annotation_set_or_on_a_protected_folder(self):
+        out, ann = self._guard_tree()
+        ok = unittest.mock.Mock(out=out, annotations_root=ann)
+        self.assertIsNone(rr.build_guard(ok, False, None))                       # a set to build with: may build
+        empty = unittest.mock.Mock(out=out, annotations_root=os.path.join(out, "no-annotations"))
+        self.assertIn("no annotation set", rr.build_guard(empty, False, None))   # the 2026-12-27 re-lift
+        open(os.path.join(out, rr.PROTECTED_MARK), "w").close()
+        self.assertIn("marked protected", rr.build_guard(ok, False, None))
+        self.assertIsNone(rr.build_guard(ok, True, "/bin/harness"))             # --no-build never builds: allowed
+        self.assertIn("needs --harness", rr.build_guard(ok, True, None))
+
+    def test_record_cli_no_build_runs_no_stage(self):
+        out, ann = self._guard_tree()
+        open(os.path.join(out, rr.PROTECTED_MARK), "w").close()
+        routes = tempfile.mkdtemp(prefix="ngb routes ")
+        self.addCleanup(shutil.rmtree, routes)
+        open(os.path.join(routes, "a.txt"), "w").close()
+        exe = os.path.join(routes, "hb")
+        with open(exe, "w") as fh:
+            fh.write("#!/bin/sh\n")
+        os.chmod(exe, 0o755)
+        common = ["recipes", "record", "--input", "x.iso", "--routes", routes, "--build-out", out,
+                  "--out", os.path.join(tempfile.gettempdir(), "r.bin")]
+        with unittest.mock.patch.object(rr.build, "run") as build_run:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = cli.main(common + ["--harness", exe])          # protected folder, no --no-build: refused
+            self.assertEqual(code, 5)
+            self.assertIn("marked protected", buf.getvalue())
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = cli.main(common + ["--harness", exe, "--no-build", "--dry-run"])
+            self.assertEqual(code, 0)
+            self.assertIn("no build stages", buf.getvalue())
+            build_run.assert_not_called()                              # no stage, ever
+
     def test_diff_subcommand(self):
         d = tempfile.mkdtemp(prefix="ngb diff ")
         self.addCleanup(shutil.rmtree, d)
