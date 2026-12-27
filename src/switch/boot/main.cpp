@@ -30,6 +30,7 @@
 #include <atomic>
 #include <functional>
 #include <mutex>
+#include <condition_variable>
 #include <chrono>
 #include <cstdio>
 #include <memory>
@@ -99,6 +100,9 @@
 #include "selftest_stdio.hpp"
 #include "env_edit.hpp"
 #include "log_bundle.hpp"
+#include "remote_service.hpp"   // ngb-remote (RC16 B1): off unless sdmc:/switch/ngb-switch/remote.txt exists
+#include "remote_toml.hpp"
+#include "../../gfx/image.hpp"
 #include <ctime>
 #include "xbox_pad_bridge.hpp"
 #if NGB_HAVE_PGRAPH_VK
@@ -489,6 +493,8 @@ struct GpuLoad {
 
 // Boot progress (boot_progress.h): what the stall watchdog appends under a STALL line in boot-ui.log. Set by main().
 std::atomic<boot::GameFrames*> g_frames{nullptr};
+// ngb-remote (RC16 B1): set only while the LAN remote control runs (remote.txt present); the pad poll merges its input.
+std::atomic<sw::RemoteService*> g_remote{nullptr};
 std::atomic<u64> g_used_peak{0};
 u64 used_memory();
 
@@ -984,7 +990,12 @@ int main(int argc, char** argv) {
     static sw::PadBackend pad;
     pad.init();
     static platform::InputPump pump(
-        pad_bridge, [](platform::SwitchPadState& s) { pad.poll(s); return pad.connected(); }, &now_ns);
+        pad_bridge, [](platform::SwitchPadState& s) {
+            pad.poll(s);
+            // ngb-remote: its buttons and sticks join the real pad here, so the game and the overlay both see them.
+            if (sw::RemoteService* r = g_remote.load(std::memory_order_acquire)) r->merge_pad(s);
+            return pad.connected();
+        }, &now_ns);
     // NV2A pusher thread (ADR 0033; the default since ASYNC-2, ADR 0041 amendment 3; NGB_PUSHER=sync turns it off):
     // the render core (never the guest's, platform::pusher_core), priority 0x2C, one above the renderer.
     ngb_boot_set_pusher_thread_hook([](void*) {
@@ -2164,7 +2175,7 @@ int main(int argc, char** argv) {
                     diag_note(l);
         }
         {
-            char ic[96] = {};
+            char ic[768] = {};
             if (ngb_boot_icall_summary(ic, sizeof ic)) diag_note(std::string("ICALL ") + ic);
         }
         {
@@ -2462,7 +2473,134 @@ int main(int argc, char** argv) {
             boot_progress_set(BootStage::Done, b);
         }
     };
+    // ngb-remote (RC16 B1, src/remote + src/switch/remote): the LAN remote control, only with sdmc:/switch/ngb-switch/remote.txt
+    // (first line = token). Without the file nothing starts (no socket service, no thread): identity-neutral.
+    std::unique_ptr<sw::RemoteService> remote_svc;
+    {
+        sw::RemoteHooks rh;
+        rh.status = [&]() {
+            std::string b = version;
+            for (char& c : b)
+                if (c == ' ') c = '_';
+            boot::GameFrames* gf = g_frames.load(std::memory_order_acquire);
+            const char* rend = gf ? gf->gpu_backend_name() : "none";
+            const char* src = backend_forced ? "env" : renderer_fell_back ? "fallback" : "settings";
+            std::string scene = "?";
+            if (ngb::prof::g_prof_active.load(std::memory_order_relaxed))
+                scene = ngb::prof::scene_class_name(static_cast<int>(ngb::prof::g_scene_closed.load(std::memory_order_relaxed) & 15u));
+            char fps[32];
+            std::snprintf(fps, sizeof fps, "%.1f", guest_rate.rate_fps());
+            return "build=" + b + " renderer=" + rend + "(" + src + ") scene=" + scene + " fps=" + fps +
+                   " uptime_s=" + std::to_string((now_ms() - overlap_t0) / 1000) + " menu=" + (session.menu().is_open() ? "open" : "closed") +
+                   " shot=renderer-target";
+        };
+        rh.menu = [&](bool open, std::string* why) {
+            if (open) {
+                session.menu().open();
+                return true;
+            }
+            if (!session.menu().close()) return *why = "the menu is asking to keep or revert a change", false;
+            return true;
+        };
+        rh.lab = [&](const std::string& key, const std::string& value, std::string* why) {
+            // Same writes as picking the row in Settings > Lab (overlay::experiment_writes), through the same hook.
+            for (const overlay::Experiment& e : overlay::experiments()) {
+                if (key != e.key) continue;
+                const std::string want = (value == "default" || value == "Default") ? std::string() : value;
+                for (std::size_t i = 0; i < e.choices.size(); ++i) {
+                    if (want != e.choices[i]) continue;
+                    for (const auto& kv : overlay::experiment_writes(e, static_cast<int>(i)))
+                        if (!session.menu().hooks.experiment || !session.menu().hooks.experiment(kv.first, kv.second, e.live, why)) return false;
+                    return true;
+                }
+                std::string c;
+                for (const char* ch : e.choices) c += std::string(c.empty() ? "" : "|") + (*ch ? ch : "default");
+                return *why = "value not offered by the row: " + c, false;
+            }
+            return *why = "no Lab row with key " + key, false;
+        };
+        const std::string settings_path = root + "/settings.toml";
+        rh.setting_get = [settings_path](const std::string& key, std::string* v, std::string* why) {
+            std::vector<std::uint8_t> bytes;
+            platform::PosixFileOps fs;
+            if (!fs.read_file(settings_path, bytes)) return *why = "settings.toml not readable", false;
+            if (!remote::toml_get(std::string(bytes.begin(), bytes.end()), key, v)) return *why = "no key " + key, false;
+            return true;
+        };
+        rh.setting_set = [settings_path](const std::string& key, const std::string& value, std::string* why) {
+            // Text edit, checked by the real loader (no new warning, no parse error) before the atomic write. Applies at the
+            // next launch; a later save from the menu writes the menu's own values.
+            std::vector<std::uint8_t> bytes;
+            platform::PosixFileOps fs;
+            if (!fs.read_file(settings_path, bytes)) return *why = "settings.toml not readable", false;
+            const std::string old_text(bytes.begin(), bytes.end());
+            std::string text;
+            if (!remote::toml_set(old_text, key, remote::toml_value_literal(value), &text)) return *why = "bad key", false;
+            const settings::LoadResult before = settings::load_from_string(old_text), after = settings::load_from_string(text);
+            if (!after.diag.ok()) return *why = "rejected: " + after.diag.error, false;
+            if (after.diag.warnings.size() > before.diag.warnings.size())
+                return *why = "rejected: " + after.diag.warnings.back(), false;
+            if (platform::save_atomic(fs, settings_path, reinterpret_cast<const std::uint8_t*>(text.data()), text.size()) != platform::SaveResult::Ok)
+                return *why = "write failed", false;
+            return true;
+        };
+        rh.export_logs = [&](std::string* where, std::string* why) {
+            std::string r;
+            const bool ok = session.menu().hooks.export_logs && session.menu().hooks.export_logs(&r);
+            *(ok ? where : why) = r;
+            return ok;
+        };
+        rh.quit = [&]() { milestone("REMOTE", "quit"); session.request_exit(); };
+        rh.restart = [&]() -> std::string {
+            if (envHasNextLoad()) {   // NRO under the homebrew loader: chain-load ourselves after the normal exit
+                restart_wanted = true;
+                session.request_exit();
+                return "restarting (nro)";
+            }
+            session.request_exit();
+            return "exiting (installed title: start it again from HOME)";
+        };
+        rh.screenshot = [](std::vector<std::uint8_t>* png, std::string* why) {
+            // B1: the frame the renderer drew (the game surface, no overlay), read on the render thread at the next flip. The
+            // image the deko3d presenter actually queued comes with D-render's DisplayStack::read_presented (black-screen diag).
+            boot::GameFrames* gf = g_frames.load(std::memory_order_acquire);
+            if (!gf) return *why = "no renderer yet", false;
+            struct Shot {
+                std::mutex m;
+                std::condition_variable cv;
+                bool done = false, ok = false;
+                gfx::Image img;
+                std::string why;
+            };
+            auto shot = std::make_shared<Shot>();
+            if (!gf->request_shot([shot](bool ok, gfx::Image&& img, const std::string& w) {
+                    std::lock_guard<std::mutex> g(shot->m);
+                    shot->ok = ok;
+                    shot->img = std::move(img);
+                    shot->why = w;
+                    shot->done = true;
+                    shot->cv.notify_all();
+                }))
+                return *why = "a screenshot is already pending", false;
+            std::unique_lock<std::mutex> lk(shot->m);
+            if (!shot->cv.wait_for(lk, std::chrono::seconds(3), [&] { return shot->done; }))
+                return *why = "no flip within 3 s (the game is not presenting frames)", false;
+            if (!shot->ok) return *why = shot->why, false;
+            *png = gfx::encode_png(shot->img);
+            return true;
+        };
+        rh.log_files = {root + "/boot-ui.log", diag_log.path()};
+        std::string why;
+        remote_svc = sw::RemoteService::start_if_enabled(root, std::move(rh), &why);
+        if (remote_svc) {
+            g_remote.store(remote_svc.get(), std::memory_order_release);
+            milestone("REMOTE", "on port=" + std::to_string(remote_svc->port()) + " (LAN only, token from remote.txt)");
+        } else if (!why.empty()) {
+            milestone("REMOTE", "off: " + why);
+        }
+    }
     while (appletMainLoop()) {
+        if (remote_svc) remote_svc->run_main_tasks();   // ngb-remote: menu, Lab, export, quit requests (main thread)
         // Vsync lock (ADR 0031): start the frame right after a display vsync, on every swap-interval-th one, so the
         // newest guest frame and the newest pad state go into a frame that waits at most one vsync in the queue.
         // A timeout (no vsync for 50 ms) presents anyway; PresentPacer::kVsyncSilentLimit timeouts in a row mean the
@@ -3270,6 +3408,8 @@ int main(int argc, char** argv) {
         return ok;
     };
     renderer_guard.disarm();
+    g_remote.store(nullptr, std::memory_order_release);   // ngb-remote: the pad poll stops merging, then the thread ends
+    remote_svc.reset();
     session.mark_clean_exit();                         // the loop ended by a planned path: not a crash, even if a shutdown step hangs
     {   // rc10.1: nothing of ours outlives the process (quit, HOME close, setup restart, a failed present): the CPU boost back to
         // Normal, the official configuration asked again, then every clock off its documented rate written back (OC_RESTORE where=exit).
