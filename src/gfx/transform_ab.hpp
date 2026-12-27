@@ -16,7 +16,9 @@
 // 0) was kept, drawn at depth 0 over the scene and stretched across the screen by its tiny w. With the cull honoured,
 // z / clip max is left unclamped and the renderer's own clip volume (0 <= z <= w: the CPU reference, Vulkan and
 // deko3d alike) removes what the NV2A culls. Any other ZMIN_MAX_CONTROL value (clamp, or no cull) keeps the clamp.
-//  - NGB_PGRAPH_ZCULL=0: kill switch (always clamp, the old epilogue); unset or anything else: kZCullDefault.
+//  - NGB_PGRAPH_ZCULL=1 turns it on, =0 off (always clamp, the old epilogue); unset or anything else: kZCullDefault.
+//    Opt-in for now: it changes 6 of 840 frames of the fight identity route (near-plane geometry it culls, frames
+//    12120-12240 and 20340); the supervisor decides the default from the console A/B.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -26,7 +28,7 @@
 namespace ngb::gfx {
 
 // NGB_PGRAPH_ZCULL default (see above).
-inline constexpr bool kZCullDefault = true;
+inline constexpr bool kZCullDefault = false;
 
 // NGB_PGRAPH_ZCULL: '0' turns the near/far cull off, '1' on; unset, empty or anything else: kZCullDefault.
 inline bool zcull_from_env() {
