@@ -7,11 +7,11 @@
  * sets the entered function's bit in ngb_cov_bits (one bit per guest byte address below NGB_COV_LIMIT; va is a
  * constant, so one load, or and store). The runtime (rt_runtime.cpp, built with -DNGB_COVERAGE=1) writes the set bits
  * to NGB_COVERAGE_OUT at the end of the run; tools/perf/coverage reads them. */
-#ifndef NGB_GEN_COVER_H
-#define NGB_GEN_COVER_H
+#ifndef NGB_HOST_COVERAGE_H
+#define NGB_HOST_COVERAGE_H
 
 #if !defined(NGB_GEN_PRELUDE_H)
-#error "ngb_gen_cover.h must be force-included after ngb_gen_prelude.h"
+#error "host_coverage.h must be force-included after ngb_gen_prelude.h"
 #endif
 #if defined(NGB_ENTRY_TOOLKIT) && NGB_ENTRY_TOOLKIT
 #error "NGB_COVERAGE does not support the NGB_ENTRY_TOOLKIT A/B entry shape"
