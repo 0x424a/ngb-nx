@@ -130,6 +130,18 @@ extern int ngb_rt_icall_recording;
 void ngb_rt_icall_record(uint32_t site, uint32_t tag, uint32_t target);
 int ngb_rt_icall_sites_flush(void);
 void ngb_rt_icall_sites_reset(const char *path);
+/* Function coverage, local measurement builds only (-DNGB_COVERAGE=1 for the lifted code and the runtime; absent from
+ * default builds). RECOMP_ENTRY sets the entered function's bit in ngb_cov_bits (ngb_gen_prelude.h). With
+ * NGB_COVERAGE_OUT=<file> (outside any git work tree) ngb_rt_cov_flush() writes the entered addresses there at the end
+ * of the run and at exit, and returns how many, or -1. ngb_rt_cov_count() counts the set bits. */
+#if defined(NGB_COVERAGE) && NGB_COVERAGE
+#ifndef NGB_COV_LIMIT
+#define NGB_COV_LIMIT 0x01000000u
+#endif
+extern unsigned char ngb_cov_bits[NGB_COV_LIMIT / 8u];
+int ngb_rt_cov_count(void);
+int ngb_rt_cov_flush(void);
+#endif
 /* Counters for diagnostics and tests. */
 typedef struct ngb_rt_stats {
     uint64_t kernel_calls, kernel_unattached, icall_fail, icall_not_code, unimpl, port_in, port_out, spin_pauses,

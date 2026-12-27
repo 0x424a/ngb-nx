@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Guest function coverage report from NGB_COVERAGE harness runs (local measurement, VALIDATION-PLAN V3).
+
+    python3 -I tools/perf/coverage --lift GEN_DIR [--analysis ANALYSIS_DIR] [--top N] [--json OUT]
+                                   [--md OUT] ROUTE=COVERAGE_FILE...
+
+A coverage file is what a harness built with NGB_COVERAGE=1 (tools/host-boot/build.sh) writes to NGB_COVERAGE_OUT:
+one hex guest address per lifted function entered, under a "# ngb-coverage 1" header.
+
+GEN_DIR is the lift the harness was built from (gen-promoted): its lifted functions are every RECOMP_ENTRY(0x...)
+in the *.c files (hooked functions' lifted bodies live in hooks_orig.c). ANALYSIS_DIR (the lift's analysis/, optional)
+adds sizes and the static graph from disasm/functions.json (direct calls) and disasm/xrefs.json (data_imm references:
+a function address pushed or moved as a callback), plus the category and vtable from func_id/identified_functions.json.
+
+Per route and for the union of all routes it prints the functions entered, their share of the lifted set (by count
+and by bytes), coverage per section, and the top uncovered-but-reachable regions: an uncovered lifted function that a
+covered one calls directly (edge `call`), names as an immediate (`ptr`), or that shares a vtable with a covered method
+(`vt`) is a root; its region is the root plus every uncovered function reachable from it by direct calls, each
+function counted in one region only (largest first). Regions are ranked by bytes.
+
+Hooked functions whose hook ran natively (hooks_table.c) never reach their lifted body's RECOMP_ENTRY, so they can show
+as uncovered while running; they are marked `hook`.
+
+The output names game code addresses: it is local, game-derived data (never commit it); --json/--md refuse a path
+inside a git work tree. Standard library only. Exit 0; 2 on an unreadable or malformed input."""
+import argparse
+import bisect
+import glob
+import json
+import os
+import re
+import sys
+
+ENTRY_RE = re.compile(r"RECOMP_ENTRY\(0x([0-9A-Fa-f]+)u?\)")
+HOOK_RE = re.compile(r"^void sub_([0-9A-Fa-f]{8})\(void\)\s*/\*\s*(\S+)")
+
+
+def die(msg):
+    print("coverage: " + msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def inside_git_worktree(path):
+    d = os.path.dirname(os.path.abspath(path))
+    while True:
+        if os.path.exists(os.path.join(d, ".git")):
+            return True
+        parent = os.path.dirname(d)
+        if parent == d:
+            return False
+        d = parent
+
+
+def read_lift(gen):
+    lifted, hooks = set(), {}
+    files = sorted(glob.glob(os.path.join(gen, "*.c")))
+    if not files:
+        die("no lifted *.c files in " + gen)
+    for f in files:
+        with open(f, errors="replace") as fh:
+            for line in fh:
+                if "RECOMP_ENTRY(" in line:
+                    for m in ENTRY_RE.finditer(line):
+                        lifted.add(int(m.group(1), 16))
+                elif line.startswith("void sub_") and os.path.basename(f) == "hooks_table.c":
+                    m = HOOK_RE.match(line)
+                    if m:
+                        hooks[int(m.group(1), 16)] = m.group(2)
+    return lifted, hooks
+
+
+def read_cov(path):
+    out = set()
+    try:
+        with open(path) as fh:
+            first = fh.readline()
+            if not first.startswith("# ngb-coverage 1"):
+                die(path + ": not an ngb-coverage 1 file")
+            for line in fh:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    out.add(int(line, 16))
+    except (OSError, ValueError) as e:
+        die("%s: %s" % (path, e))
+    return out
+
+
+class Graph:
+    """Static data from the lift's analysis directory (optional)."""
+
+    def __init__(self, analysis):
+        self.size, self.section, self.calls, self.ptrs, self.cat, self.vt = {}, {}, {}, {}, {}, {}
+        if not analysis:
+            return
+        fj = os.path.join(analysis, "disasm", "functions.json")
+        try:
+            funcs = json.load(open(fj))
+        except (OSError, ValueError) as e:
+            die("%s: %s" % (fj, e))
+        for f in funcs:
+            a = int(f["start"], 16)
+            self.size[a] = int(f.get("size", 0))
+            self.section[a] = f.get("section", "?")
+            self.calls[a] = {int(c, 16) for c in f.get("calls_to", [])}
+        starts = sorted(self.size)
+        ends = [s + max(1, self.size[s]) for s in starts]
+        xj = os.path.join(analysis, "disasm", "xrefs.json")
+        if os.path.exists(xj):
+            try:
+                xrefs = json.load(open(xj))
+            except ValueError as e:
+                die("%s: %s" % (xj, e))
+            for x in xrefs:
+                if x.get("type") != "data_imm":
+                    continue
+                to = int(x["to"], 16)
+                if to not in self.size:
+                    continue
+                fr = int(x["from"], 16)
+                i = bisect.bisect_right(starts, fr) - 1
+                if i >= 0 and fr < ends[i]:
+                    self.ptrs.setdefault(starts[i], set()).add(to)
+        ij = os.path.join(analysis, "func_id", "identified_functions.json")
+        if os.path.exists(ij):
+            try:
+                ids = json.load(open(ij))
+            except ValueError as e:
+                die("%s: %s" % (ij, e))
+            for f in ids:
+                a = int(f["start"], 16)
+                c = f.get("category", "unknown")
+                if c != "unknown" and a not in self.cat:
+                    self.cat[a] = c
+                if f.get("vtable_addr"):
+                    self.vt.setdefault(int(f["vtable_addr"], 16), set()).add(a)
+
+
+def regions(covered, lifted, g, hooks):
+    """Uncovered-but-reachable regions, largest first (see the module doc)."""
+    unc = lifted - covered
+    roots = {}  # root -> (kinds, covered referrers)
+    for c in covered:
+        for kind, targets in (("call", g.calls.get(c, ())), ("ptr", g.ptrs.get(c, ()))):
+            for t in targets:
+                if t in unc:
+                    k, refs = roots.setdefault(t, (set(), set()))
+                    k.add(kind)
+                    refs.add(c)
+    for _, methods in g.vt.items():
+        if methods & covered:
+            for t in methods & unc:
+                roots.setdefault(t, (set(), set()))[0].add("vt")
+
+    def closure(r):
+        seen, todo = {r}, [r]
+        while todo:
+            for t in g.calls.get(todo.pop(), ()):
+                if t in unc and t not in seen:
+                    seen.add(t)
+                    todo.append(t)
+        return seen
+
+    cand = [(sum(g.size.get(f, 0) for f in closure(r)), r) for r in roots]
+    cand.sort(key=lambda x: (-x[0], x[1]))
+    taken, out = set(), []
+    for _, r in cand:
+        if r in taken:
+            continue
+        mem = closure(r) - taken
+        taken |= mem
+        kinds, refs = roots[r]
+        out.append({"root": r, "functions": len(mem), "bytes": sum(g.size.get(f, 0) for f in mem),
+                    "root_bytes": g.size.get(r, 0), "section": g.section.get(r, "?"),
+                    "category": g.cat.get(r, "unknown"), "edges": sorted(kinds), "covered_refs": len(refs),
+                    "hook": hooks.get(r, "")})
+    out.sort(key=lambda x: (-x["bytes"], x["root"]))
+    return out, len(roots)
+
+
+def summarize(name, covered_raw, lifted, g, hooks, top):
+    covered = covered_raw & lifted
+    total_b = sum(g.size.get(f, 0) for f in lifted)
+    cov_b = sum(g.size.get(f, 0) for f in covered)
+    secs = {}
+    for f in lifted:
+        s = secs.setdefault(g.section.get(f, "?"), [0, 0])
+        s[0] += 1
+        s[1] += f in covered
+    regs, nroots = regions(covered, lifted, g, hooks)
+    return {"route": name, "entered": len(covered_raw), "not_lifted": len(covered_raw - lifted),
+            "covered": len(covered), "lifted": len(lifted),
+            "pct": 100.0 * len(covered) / len(lifted) if lifted else 0.0,
+            "bytes_pct": 100.0 * cov_b / total_b if total_b else 0.0,
+            "sections": {k: {"covered": v[1], "lifted": v[0]} for k, v in sorted(secs.items())},
+            "reachable_uncovered_roots": nroots,
+            "reachable_uncovered_functions": sum(r["functions"] for r in regs),
+            "reachable_uncovered_bytes": sum(r["bytes"] for r in regs), "regions": regs[:top]}
+
+
+def md(results, have_graph):
+    o = ["| route | functions run | % of lifted | % of lifted bytes | reachable uncovered (roots / functions / bytes) |",
+         "|---|---|---|---|---|"]
+    for r in results:
+        o.append("| %s | %d / %d | %.1f %% | %s | %s |" % (
+            r["route"], r["covered"], r["lifted"], r["pct"], "%.1f %%" % r["bytes_pct"] if have_graph else "n/a",
+            "%d / %d / %d" % (r["reachable_uncovered_roots"], r["reachable_uncovered_functions"],
+                              r["reachable_uncovered_bytes"]) if have_graph else "n/a"))
+    for r in results:
+        if r["not_lifted"]:
+            o.append("\n%s: %d entered addresses are not in the lift (wrong --lift?)" % (r["route"], r["not_lifted"]))
+    if not have_graph:
+        return "\n".join(o) + "\n"
+    for r in results:
+        o.append("\n### %s: coverage per section" % r["route"])
+        o.append("| section | covered / lifted |\n|---|---|")
+        for s, v in r["sections"].items():
+            o.append("| %s | %d / %d |" % (s, v["covered"], v["lifted"]))
+        o.append("\n### %s: top uncovered-but-reachable regions" % r["route"])
+        o.append("| root | section | category | edges | covered refs | functions | bytes | hook |")
+        o.append("|---|---|---|---|---|---|---|---|")
+        for g in r["regions"]:
+            o.append("| 0x%08X | %s | %s | %s | %d | %d | %d | %s |" % (
+                g["root"], g["section"], g["category"], ",".join(g["edges"]), g["covered_refs"], g["functions"],
+                g["bytes"], g["hook"]))
+    return "\n".join(o) + "\n"
+
+
+def write_private(path, text):
+    if inside_git_worktree(path):
+        die("refusing %s: inside a git work tree (the report names game code addresses)" % path)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(text)
+    os.chmod(path, 0o600)
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--lift", required=True)
+    ap.add_argument("--analysis")
+    ap.add_argument("--top", type=int, default=15)
+    ap.add_argument("--json")
+    ap.add_argument("--md")
+    ap.add_argument("--no-union", action="store_true")
+    ap.add_argument("runs", nargs="+", metavar="ROUTE=FILE")
+    a = ap.parse_args(argv)
+    lifted, hooks = read_lift(a.lift)
+    g = Graph(a.analysis)
+    runs = []
+    for r in a.runs:
+        if "=" not in r:
+            die("expected ROUTE=FILE, got " + r)
+        name, path = r.split("=", 1)
+        runs.append((name, read_cov(path)))
+    results = [summarize(n, c, lifted, g, hooks, a.top) for n, c in runs]
+    if len(runs) > 1 and not a.no_union:
+        results.append(summarize("union", set().union(*(c for _, c in runs)), lifted, g, hooks, a.top))
+    text = md(results, bool(a.analysis))
+    if a.md:
+        write_private(a.md, text)
+    if a.json:
+        write_private(a.json, json.dumps(results, indent=1))
+    sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
