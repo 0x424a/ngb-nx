@@ -114,6 +114,10 @@ struct KernelConfig {
     // RC15 (NGB_IO_OPEN_HINT): create_file's open of an existing file passes its stat on (IVfs::open_known), so the
     // POSIX backend skips its own stat, while no name changed since that stat (backend mutation generation).
     bool io_open_hint = false;
+    // RC16 B3 item D (NGB_IO_WRITE_BEHIND=1, write_behind_vfs.hpp): writes to the cache drives (<root>/cache/) are queued and
+    // applied by a worker, files appear under their real name only when complete. Off by default; =0 is the kill switch.
+    bool io_write_behind = false;
+    uint32_t io_write_behind_mb = 32;   // queue bound
     std::string io_open_prefetch_list;
     uint32_t io_open_prefetch_ahead = 4;
     // RC13 (NGB_IO_HDR_KEEP=N, 0 = off): zpack containers kept open after their last close, most recent N (parsed
@@ -137,6 +141,9 @@ std::string io_finish();
 std::string io_live_summary();
 // rc11 stall attribution: cumulative ns the guest spent blocked in reads (0 before the I/O stack is up).
 uint64_t io_live_blocked_ns();
+// Write-behind (file_io.cpp): apply every queued cache-drive write (suspend/pause: commit = false) and, at exit, commit the
+// pending files too (commit = true). No-op when write-behind is off or no kernel is live.
+void io_write_behind_flush(bool commit);
 // RC16 LOAD_TL: the handful of cumulative counters the load timeline samples (about 4 times a second), ns and bytes.
 // false when no kernel is live. file_io.cpp.
 struct IoLive {
@@ -169,6 +176,7 @@ public:
     // Backend op counter (file_io.cpp io_setup): the bottom of the I/O stack, every call into the host backend counted
     // (RC13 open-cost split). Declared before `ob` so it outlives the file objects' close callbacks.
     std::unique_ptr<IVfs> io_backend_counter;
+    std::unique_ptr<IVfs> io_write_behind;   // WriteBehindVfs over the counter when enabled (declared after it, before `ob`)
     ObjectManager ob;
 
 private:
@@ -272,6 +280,7 @@ public:
         bool async_enabled = false, zpack_enabled = false, prefetch_enabled = false;
     };
     IoStats io_stats() const;
+    void io_wb_flush(bool commit);   // write-behind drain (false) or exit commit (true); file_io.cpp
     bool io_live(IoLive* out) const;   // LOAD_TL (the sampler's subset of io_stats() and the zpack stats)
     // One line with the I/O and zpack counters (the harness prints it at exit; also written to the trace).
     std::string io_summary() const;

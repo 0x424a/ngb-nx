@@ -86,6 +86,8 @@ int ngb_boot_io_summary(char* out, size_t size);
 // zpack decode ns, zpack backend read ns, zpack scene switches (cumulative). 1 when a kernel is live, else 0 and out untouched.
 enum { NGB_BOOT_IO_LIVE = 11 };
 int ngb_boot_io_live(unsigned long long* out);
+// Write-behind (NGB_IO_WRITE_BEHIND): 0 = apply the queued cache-drive writes (pause/suspend), 1 = also commit the pending files (exit). No-op when off.
+void ngb_boot_io_flush(int commit);
 // Missed indirect calls so far, one line "misses=N not_code=M" (rc11: a call to a target with no translated function is skipped with
 // eax = 0; any non-zero count in a diag names a lift gap to feed to the annotation set). Always 1.
 int ngb_boot_icall_summary(char* out, size_t size);

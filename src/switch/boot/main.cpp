@@ -1506,7 +1506,7 @@ int main(int argc, char** argv) {
     // The pause gate lives in boot_runtime.cpp; this adapter forwards to it through the C interface.
     struct BootPause final : overlay::IGamePause {
         bool want = false;
-        void set_paused(bool p) override { want = p; ngb_boot_pause(p ? 1 : 0); }
+        void set_paused(bool p) override { want = p; if (p) ngb_boot_io_flush(0); ngb_boot_pause(p ? 1 : 0); }
         bool paused() const override { return want; }
         bool parked() const override { return ngb_boot_parked() != 0; }
     } pause;
@@ -3624,6 +3624,7 @@ int main(int argc, char** argv) {
                                                 [](std::uint64_t ms) { svcSleepThread(static_cast<s64>(ms) * 1000000); });
         milestone(stopped ? "GUEST_STOPPED" : "SHUTDOWN_TIMEOUT", stopped ? "" : "guest budget_ms=" + std::to_string(boot::kJoinBudgetMs));
     }
+    ngb_boot_io_flush(1);   // write-behind: commit what the guest copied to the cache drives (no-op when off)
     if (sampler && profiler) {
         sampler->stop();
         profiler->finish(sampler->now_ms());

@@ -241,6 +241,8 @@ int ngb_boot_io_live(unsigned long long* out) {
     return 1;
 }
 
+void ngb_boot_io_flush(int commit) { ngb::kshim::io_write_behind_flush(commit != 0); }
+
 int ngb_boot_icall_summary(char* out, size_t size) {
     if (!out || !size) return 0;
     ngb_rt_stats st{};

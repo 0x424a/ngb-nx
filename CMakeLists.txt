@@ -75,7 +75,7 @@ add_library(ngb_kshim STATIC
 target_include_directories(ngb_kshim PUBLIC src/kshim)
 target_compile_options(ngb_kshim PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(ngb_kshim PUBLIC ngb_platform Threads::Threads)
-foreach(t exports mm pool ob file_io time_sync rtl hal_misc dispatch binding io io_prefetch io_async)
+foreach(t exports mm pool ob file_io time_sync rtl hal_misc dispatch binding io io_prefetch io_async write_behind)
   add_executable(kshim_${t}_test tests/kshim/test_${t}.cpp)
   target_compile_definitions(kshim_${t}_test PRIVATE NGB_TEST_NAME="${t}")
   target_link_libraries(kshim_${t}_test PRIVATE ngb_kshim Threads::Threads)
