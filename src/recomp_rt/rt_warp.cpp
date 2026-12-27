@@ -7,7 +7,7 @@
 // local config file.
 //
 // Host harness: NGB_WARP_CONFIG=<local .toml with [warp] chapter_va, area_va, chapters, ret_va> and
-// NGB_WARP_CHAPTER=<1-based chapter>[:<area>] arm it at the first call.
+// NGB_WARP_CHAPTER=<1-based chapter>[:<area>] arm it at the first call; NGB_WARP_TRACE=1 logs each matching call.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -21,7 +21,11 @@
 #include "ngb_rt.h"
 #include "../remote/remote_warp.hpp"
 
-static std::uint32_t g_warp_ret = 0;  // WarpConfig::ret_va, read by the hook
+static std::uint32_t g_warp_ret = 0;   // WarpConfig::ret_va, read by the hook
+static std::uint32_t g_warp_skip = 0;  // WarpConfig::skip
+static std::uint32_t g_warp_hits = 0;  // matching calls seen
+static bool g_warp_trace = false;      // NGB_WARP_TRACE=1: log every matching call
+static ngb::remote::WarpConfig g_warp_cfg;
 
 namespace {
 
@@ -51,6 +55,9 @@ void init_from_env() {
     }
     g_warp = std::make_unique<ngb::remote::WarpState>(c);
     g_warp_ret = c.ret_va;
+    g_warp_skip = c.skip;
+    g_warp_cfg = c;
+    if (const char* t = std::getenv("NGB_WARP_TRACE"); t && t[0] == '1') g_warp_trace = true;
     if (const char* ch = std::getenv("NGB_WARP_CHAPTER"); ch && *ch) {
         const int chapter = std::atoi(ch);
         const char* colon = std::strchr(ch, ':');
@@ -72,6 +79,11 @@ extern "C" int ngb_warp_hook(void) {
         ngb_rt_gpr_get(gpr);
         if (k->mem.rd32(gpr[3]) != g_warp_ret) return 0;  // another caller of the hooked function
     }
+    const std::uint32_t hit = ++g_warp_hits;
+    if (g_warp_trace)
+        std::fprintf(stderr, "[ngb-rt] WARP hook call %u (skip %u) chapter byte now %u\n", hit, g_warp_skip,
+                     static_cast<unsigned>(k->mem.rd8(g_warp_cfg.chapter_va)));
+    if (hit <= g_warp_skip) return 0;
     KernelBytes mem(*k);
     if (g_warp->apply(mem)) std::fprintf(stderr, "[ngb-rt] WARP applied: %s\n", g_warp->status().c_str());
     return 0;  // the lifted body always runs

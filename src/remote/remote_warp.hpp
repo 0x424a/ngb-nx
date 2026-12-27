@@ -21,11 +21,14 @@ namespace ngb::remote {
 //   chapters   = <number of chapters>                             (optional, default 16)
 //   ret_va     = <return address the hook must see on top of the guest stack> (optional: the hooked function may
 //                have several callers; only the one returning to ret_va applies the warp)
+//   skip       = <matching calls to let pass before the warp applies> (optional, default 0: the hook point may also
+//                run for loads before the one the warp is meant for, e.g. the title screen's)
 struct WarpConfig {
     std::uint32_t chapter_va = 0;
     std::uint32_t area_va = 0;   // 0 = not configured: WARP with an area is refused
     int chapters = 16;
     std::uint32_t ret_va = 0;    // 0 = any caller
+    std::uint32_t skip = 0;      // matching calls to pass before applying
 };
 
 bool parse_warp_config(const std::string& toml_text, WarpConfig* out, std::string* why);

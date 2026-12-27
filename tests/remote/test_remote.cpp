@@ -354,6 +354,7 @@ TEST(warp_config_parse) {
     CHECK(!parse_warp_config("[warp]\nchapter_va = 0x10\nchapters = 0\n", &c, &why));
     CHECK(parse_warp_config("[warp]\nchapter_va = 0x10\nret_va = 0x2000\n", &c, &why) && c.ret_va == 0x2000);
     CHECK(!parse_warp_config("[warp]\nchapter_va = 0x10\nret_va = q\n", &c, &why));
+    CHECK(parse_warp_config("[warp]\nchapter_va = 0x10\nskip = 3\n", &c, &why) && c.skip == 3);
 }
 
 TEST(warp_arm_apply_one_shot) {
