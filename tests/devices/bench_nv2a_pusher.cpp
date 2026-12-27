@@ -93,6 +93,9 @@ Result run(Row row, const std::vector<uint32_t>& pb, uint32_t end) {
     n.set_method_sink(&rec);
     // NGB_PUSHER_FAST=1: runs of plain methods (RC13 C1); compare with the same rows without it.
     if (const char* e = std::getenv("NGB_PUSHER_FAST")) n.set_fast_pull(e[0] == '1' && e[1] == '\0');
+    // NGB_PUSHER_SPAN=1 (L4): runs by reference (methods_rec); only with FAST.
+    if (const char* e = std::getenv("NGB_PUSHER_SPAN")) n.set_span_rec(e[0] == '1' && e[1] == '\0');
+    if (const char* e = std::getenv("NGB_PUSHER_SPAN_MAX")) n.set_span_run_max(uint32_t(std::strtoul(e, nullptr, 10)));
     w(n, PFIFO_RAMHT, (kRamht >> 12) << 4);
     w(n, kPramin + kObj, kKelvin);
     uint32_t h = 0;
@@ -158,7 +161,23 @@ int main() {
     std::vector<uint32_t> pb;
     pb.push_back((1u << 18) | M_SET_OBJECT);
     pb.push_back(kHandleKelvin);
-    while (pb.size() + kCount + 2 <= words_per_kick) {
+    // NGB_BENCH_SHAPE=index (L4): the chapter 2 frame shape instead (console captures: about 150k methods per frame, 91 %
+    // ARRAY_ELEMENT16 = 0x1800 words): non-increasing 0x1800 headers of NGB_BENCH_RUN words (default 256), each followed
+    // by one-tenth as many words of the 12-word headers above. 0x1800 is a plain Kelvin method (recorded by the sink).
+    const char* shape = std::getenv("NGB_BENCH_SHAPE");
+    const bool index_shape = shape && std::strcmp(shape, "index") == 0;
+    const unsigned run_len = index_shape && std::getenv("NGB_BENCH_RUN") ? unsigned(std::atoi(std::getenv("NGB_BENCH_RUN"))) : 256u;
+    const uint32_t kick_words = index_shape ? 150000 / kKicksPerFrame : words_per_kick;
+    while (pb.size() + kCount + 2 <= kick_words) {
+        if (index_shape && run_len >= 1 && run_len <= 2047 && pb.size() + run_len + 1 + kCount + 2 <= kick_words) {
+            pb.push_back(0x40000000u | (run_len << 18) | 0x1800);
+            for (unsigned i = 0; i < run_len; ++i) pb.push_back(((2 * i + 1) << 16) | (2 * i));
+            for (unsigned other = 0; other < run_len / 10; other += kCount + 1) {
+                pb.push_back((kCount << 18) | 0x0300);
+                for (unsigned i = 0; i < kCount; ++i) pb.push_back(0x3F800000u + i);
+            }
+            continue;
+        }
         pb.push_back((kCount << 18) | 0x0300);
         for (unsigned i = 0; i < kCount; ++i) pb.push_back(0x3F800000u + i);
     }
@@ -169,9 +188,9 @@ int main() {
     struct { Row row; const char* name; } rows[] = {{Row::Sync, "sync"}, {Row::AsyncPaced, "async paced"}, {Row::AsyncPolled, "async polled"}};
     for (auto& rw : rows) {
         const Result r = run(rw.row, pb, end);
-        std::printf("bench_nv2a_pusher %s: %.0f words/frame, %.2f methods/word, guest-side %.3f ms/frame (H), "
+        std::printf("bench_nv2a_pusher%s %s: %.0f words/frame, %.2f methods/word, guest-side %.3f ms/frame (H), "
                     "%.2f ns/word, x10 stock %.1f ms (E)",
-                    rw.name, r.words, r.methods, r.guest_ms, r.guest_ms * 1e6 / r.words, r.guest_ms * 10);
+                    index_shape ? " [index]" : "", rw.name, r.words, r.methods, r.guest_ms, r.guest_ms * 1e6 / r.words, r.guest_ms * 10);
         if (rw.row != Row::Sync) std::printf(", pusher thread CPU %.3f ms/frame (H)", r.pusher_cpu_ms);
         std::printf(", errors %llu\n", (unsigned long long)r.errors);
         if (rw.row != Row::Sync)

@@ -639,6 +639,13 @@ int run(const BootOptions& opt, BootReport& rep) {
     {
         const char* pf = std::getenv("NGB_PUSHER_FAST");
         rt->devices.nv2a.set_fast_pull(dev::parse_pusher_fast(pf));
+        // NGB_PUSHER_SPAN=1 (L4, off by default; only with FAST): runs handed to the sinks by reference (methods_rec).
+        if (const char* sp = std::getenv("NGB_PUSHER_SPAN"); sp && sp[0] == '1' && sp[1] == '\0') {
+            rt->devices.nv2a.set_span_rec(true);
+            const char* mx = std::getenv("NGB_PUSHER_SPAN_MAX");
+            if (mx && *mx) rt->devices.nv2a.set_span_run_max(static_cast<std::uint32_t>(std::strtoul(mx, nullptr, 10)));
+            rt->log("[boot] pusher span: on (NGB_PUSHER_SPAN=1, run max " + std::to_string(rt->devices.nv2a.span_run_max()) + ")");
+        }
         char fbuf[96];
         rt->log(std::string("[boot] ") + dev::pusher_fast_diag(pf, fbuf, sizeof fbuf));
     }

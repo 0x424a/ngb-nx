@@ -655,12 +655,25 @@ uint32_t Nv2a::pull_run_l(const uint32_t* wp, uint32_t max_words, uint32_t& stat
     const uint32_t grclass = gr(PGRAPH_CTX_CACHE1 + 4 * subch) & 0xFF;
     const uint32_t cls = ctx_switch_subch_ == subch ? gr(PGRAPH_CTX_SWITCH1) & 0xFF : grclass;
     Nv2aMethod run[kRunMax];
-    uint32_t method = state & 0x1FFC, k = 0;
-    const uint32_t lim = std::min(max_words, kRunMax);
-    while (k < lim && plain_method(cls, method)) {
-        run[k] = Nv2aMethod{subch, grclass, method, wp[k], non_inc};
-        ++k;
-        if (!non_inc) method = (method + 4) & 0x1FFC;
+    const uint32_t first = state & 0x1FFC;
+    uint32_t method = first, k = 0;
+    // NGB_PUSHER_SPAN_MAX (span only, nothing staged): runs up to span_run_max_ words (a header holds at most 2047).
+    const uint32_t lim = std::min(max_words, span_rec_ ? span_run_max_ : kRunMax);
+    if (span_rec_) {   // NGB_PUSHER_SPAN: the same run, nothing staged (a non-increasing header tests its method once)
+        if (non_inc) {
+            k = plain_method(cls, method) ? lim : 0;
+        } else {
+            while (k < lim && plain_method(cls, method)) {
+                ++k;
+                method = (method + 4) & 0x1FFC;
+            }
+        }
+    } else {
+        while (k < lim && plain_method(cls, method)) {
+            run[k] = Nv2aMethod{subch, grclass, method, wp[k], non_inc};
+            ++k;
+            if (!non_inc) method = (method + 4) & 0x1FFC;
+        }
     }
     if (!k) return 0;
     if (ctx_switch_subch_ != subch) {   // pgraph_method's context copy, once for the run (one subchannel throughout)
@@ -672,8 +685,14 @@ uint32_t Nv2a::pull_run_l(const uint32_t* wp, uint32_t max_words, uint32_t& stat
     fifo(PFIFO_CACHE1_DMA_DCOUNT) += k;
     methods_run_ += k;
     fast_run_ += k;
-    if (ms_) ms_->methods(run, k);
-    if (MethodTap* t = method_tap()) t->methods(run, k);
+    if (span_rec_) {
+        const Nv2aRun r{subch, grclass, first, non_inc, k, wp};
+        if (ms_) ms_->methods_rec(r);
+        if (MethodTap* t = method_tap()) t->methods_rec(r);
+    } else {
+        if (ms_) ms_->methods(run, k);
+        if (MethodTap* t = method_tap()) t->methods(run, k);
+    }
     fifo(PFIFO_CACHE1_STATUS) |= CACHE1_STATUS_LOW_MARK;
     return k;
 }

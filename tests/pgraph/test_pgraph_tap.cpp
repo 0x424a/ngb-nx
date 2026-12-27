@@ -118,6 +118,45 @@ TEST(method_runs_equal_per_method_calls_at_every_offset_and_flip_position) {
     }
 }
 
+// NGB_PUSHER_SPAN (L4): methods_rec (runs by reference) against per-method calls on the expanded run, at every ring
+// offset, for non-increasing runs (one of FLIP_INCREMENT_WRITE words), increasing runs that step over the flip method,
+// and runs that do not fit the free room.
+TEST(method_runs_by_reference_equal_per_method_calls) {
+    for (std::uint32_t offset : {0u, 1u, 100u, 255u}) {
+        for (int shape = 0; shape < 3; ++shape) {
+            PgraphTap a(PgraphTap::Options{8, 1000}), b(PgraphTap::Options{8, 1000});   // 256 records
+            Collect ca, cb;
+            a.start(&ca);
+            b.start(&cb);
+            std::uint32_t next = 0;
+            for (std::uint32_t i = 0; i < offset; ++i, ++next) {
+                a.method(meth(0x1818, next));
+                b.method(meth(0x1818, next));
+            }
+            for (int r = 0; r < 12; ++r) {
+                const std::uint32_t n = r < 6 ? 8 : 90 + 40 * (r - 6);
+                std::vector<std::uint32_t> params(n);
+                for (std::uint32_t& p : params) p = next++;
+                const bool flip_run = r == 4 && shape > 0;
+                const ngb::dev::Nv2aRun run{0, 0x97, flip_run ? (shape == 1 ? 0x012Cu : 0x0124u) : 0x1818u,
+                                            !(flip_run && shape == 2), n, params.data()};
+                a.methods_rec(run);
+                for (std::uint32_t i = 0; i < n; ++i) b.method(run.at(i));
+            }
+            for (int spin = 0; spin < 3000 && (a.counters().consumed < a.counters().pushed ||
+                                               b.counters().consumed < b.counters().pushed); ++spin)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            a.stop();
+            b.stop();
+            CHECK(ca.params == cb.params);
+            CHECK_EQ(ca.flips.load(), cb.flips.load());
+            CHECK_EQ(a.counters().pushed, b.counters().pushed);
+            CHECK_EQ(a.counters().dropped, b.counters().dropped);
+            CHECK_EQ(a.counters().flip_waits, b.counters().flip_waits);
+        }
+    }
+}
+
 TEST(flip_waits_for_the_render_thread) {
     PgraphTap tap(PgraphTap::Options{10, 1000});
     Collect c;

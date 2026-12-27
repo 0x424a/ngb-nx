@@ -93,6 +93,8 @@ public:
     void method(const dev::Nv2aMethod& m) override;
     // A run in one ring write and one release of head_ when it fits and holds no flip; otherwise method() on each.
     void methods(const dev::Nv2aMethod* m, std::size_t n) override;
+    // NGB_PUSHER_SPAN: the same as methods() on the expanded run, writing the records straight from the run's params.
+    void methods_rec(const dev::Nv2aRun& r) override;
     bool reserve(std::size_t n, const std::atomic<bool>& cancel) override;
     void after_flip(const std::atomic<bool>& cancel) override;
     void set_deferred_flip(bool deferred) override { deferred_flip_.store(deferred, std::memory_order_release); }
