@@ -273,4 +273,29 @@ private:
     std::vector<std::int64_t> prev_;
 };
 
+// RC16 L2, opt-in (NGB_PRESENT_NEW_ONLY=1, kill switch: unset or 0): present only when there is something new to show.
+// Today the loop presents on every vsync wake and re-presents the held game frame when the guest has not flipped (the RC12
+// console: 43 % of presents were such repeats). A FIFO display keeps showing the last image by itself, so a repeat with no
+// change on top (no overlay, menu, HUD or notice drawn, now or on the previous present) is skipped. Only on a real vsync
+// wake (the loop then waits for the next one: no busy spin) and once a game frame has been shown.
+class PresentGate {
+public:
+    explicit PresentGate(bool on = false) : on_(on) {}
+    static bool enabled_from_env(const char* v) { return v && v[0] == '1'; }
+    bool on() const { return on_; }
+    // True: skip this present. new_frame: a new game frame is taken this pass; overlay: the draw list is not empty.
+    bool skip(bool vsync_woke, bool have_frame, bool new_frame, bool overlay) {
+        const bool s = on_ && vsync_woke && have_frame && !new_frame && !overlay && !last_overlay_;
+        if (s) ++skipped_;
+        else last_overlay_ = overlay;
+        return s;
+    }
+    std::uint64_t skipped() const { return skipped_; }
+
+private:
+    bool on_ = false;
+    bool last_overlay_ = true;   // the first present after start always goes out
+    std::uint64_t skipped_ = 0;
+};
+
 }  // namespace ngb::present

@@ -389,3 +389,22 @@ TEST(grace_never_waits_for_a_game_below_the_cadence) {
     });
     CHECK(stop.g.waits() == 1 && stop.g.misses() == 1 && stop.g.hits() == 0);
 }
+
+// RC16 L2: present only when something is new (NGB_PRESENT_NEW_ONLY).
+TEST(present_gate_skips_only_unchanged_repeats) {
+    using ngb::present::PresentGate;
+    CHECK(PresentGate::enabled_from_env("1") && !PresentGate::enabled_from_env("0") && !PresentGate::enabled_from_env(nullptr));
+    PresentGate off(false);
+    CHECK(!off.skip(true, true, false, false));                 // off: every present goes out (today)
+    PresentGate g(true);
+    CHECK(!g.skip(true, true, false, false));                   // the first present after start always goes out
+    CHECK(g.skip(true, true, false, false));                    // a repeat with nothing on top: skipped
+    CHECK(!g.skip(true, true, true, false));                    // a new game frame
+    CHECK(g.skip(true, true, false, false));
+    CHECK(!g.skip(true, true, false, true));                    // the overlay (menu, HUD, notice) is drawn
+    CHECK(!g.skip(true, true, false, false));                   // ... and once more after it went: the overlay leaves the screen
+    CHECK(g.skip(true, true, false, false));
+    CHECK(!g.skip(false, true, false, false));                  // not a vsync wake (a timeout, no lock): present as before
+    CHECK(!g.skip(true, false, false, false));                  // no game frame yet (boot screen)
+    CHECK(g.skipped() == 3);
+}

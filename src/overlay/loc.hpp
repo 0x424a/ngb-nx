@@ -140,9 +140,9 @@ namespace ngb::overlay {
     X(GameLangChinese, "Chinese (Trad.)", "Chino (trad.)") \
     X(GameLangPortuguese, "Portuguese", "Portugués") \
     X(Renderer, "Renderer", "Renderizador") \
-    X(RendererVulkan, "Vulkan", "Vulkan") \
-    X(RendererDeko3d, "deko3d (experimental)", "deko3d (experimental)") \
-    X(HelpRenderer, "Vulkan is proven. deko3d is native and experimental. Restart.", "Vulkan es el probado. deko3d es nativo y experimental. Reinicia.") \
+    X(RendererVulkan, "Vulkan (fallback)", "Vulkan (respaldo)") \
+    X(RendererDeko3d, "deko3d", "deko3d") \
+    X(HelpRenderer, "deko3d is the native default. Vulkan is the fallback. Restart.", "deko3d es el nativo por defecto. Vulkan es el respaldo. Reinicia.") \
     X(StatusRendererRestart, "Renderer changes after saving and restarting the game", "El renderizador cambia al guardar y reiniciar el juego") \
     X(RestartNow, "Save and restart now", "Guardar y reiniciar ahora") \
     X(HelpRestart, "Saves, closes the game and starts it again with the new renderer.", "Guarda, cierra el juego y lo inicia de nuevo con el nuevo renderizador.") \
@@ -204,7 +204,7 @@ namespace ngb::overlay {
     X(HelpExpReverb, "Forces room reverb on or off. Applies at once.", "Fuerza la reverberación sí o no. Se aplica al instante.") \
     X(HelpExpSrc, "Audio resampler quality: sinc, cubic or linear. Restart.", "Calidad del remuestreo: sinc, cubic o linear. Reinicia.") \
     X(HelpExpPaceGrace, "Frame pacing grace window, 2 to 8 ms. Restart.", "Margen del ritmo de cuadros, de 2 a 8 ms. Reinicia.") \
-    X(HelpExpGfxBackend, "Test override of the renderer: vulkan or deko3d. Restart.", "Fuerza el renderizador de prueba: vulkan o deko3d. Reinicia.") \
+    X(HelpExpGfxBackend, "Test override: deko3d (default) or vulkan (fallback). Restart.", "Prueba: deko3d (por defecto) o vulkan (respaldo). Reinicia.") \
     X(HelpExpRyuAb, "Ryu test: guard clip, or CPU path control. Restart.", "Prueba de Ryu: guard clip o control en CPU. Reinicia.") \
     X(HelpExpSelfTest, "Runs the built-in self-test chain on the next starts. Restart.", "Ejecuta la autoprueba integrada en los próximos inicios. Reinicia.") \
     X(HelpExpDkFail, "Next start: deko3d forced to fail, must fall back. Restart.", "Próximo inicio: deko3d falla a propósito y vuelve. Reinicia.") \
@@ -214,6 +214,10 @@ namespace ngb::overlay {
     X(HelpExpDeviceHold, "Device hold cap in ms: 2 or 0 (none). Restart.", "Tope de espera del dispositivo: 2 o 0 ms. Reinicia.") \
     X(HelpExpDynResCadence, "Dynamic-resolution cadence test. Restart.", "Prueba del ritmo de resolución dinámica. Reinicia.") \
     X(HelpExpLoadCaches, "Off turns the faster-loading caches off. Restart.", "Off apaga las cachés de carga rápida. Reinicia.") \
+    X(HelpExpPusherCore, "Pusher runs on core 2, not the renderer's. Restart.", "El pusher usa el núcleo 2, no el del render. Reinicia.") \
+    X(HelpExpEvenPacing, "Even frame pacing: no repeated frames, no 1+3 judder. Restart.", "Ritmo uniforme: sin cuadros repetidos ni saltos 1+3. Reinicia.") \
+    X(HelpExpSpeedBand, "Back to 60 fps below: Loose 15.8 ms, Fit 16.7 ms. Restart.", "Vuelve a 60 fps bajo: Loose 15,8 ms, Fit 16,7 ms. Reinicia.") \
+    X(HelpExpPusherTiming, "Logs the pusher's CPU time per chunk. Restart.", "Registra el tiempo de CPU del pusher por bloque. Reinicia.") \
     X(HelpExpOpenHint, "Skips a repeat file check when opening. Restart.", "Evita una comprobación repetida al abrir archivos. Reinicia.") \
     X(HelpExpPusherPark, "Idle pusher spins, then parks. Restart.", "El pusher inactivo espera activo y luego duerme. Reinicia.") \
     X(HelpActCapture, "Saves the next frame to the SD card. Developer use.", "Guarda el siguiente cuadro en la SD. Uso de desarrollo.") \
@@ -303,6 +307,10 @@ namespace ngb::overlay {
     X(ExpDeviceHold, "Device hold cap (test)", "Tope de espera de dispositivo (prueba)") \
     X(ExpDynResCadence, "Dyn-res cadence (test)", "Ritmo de res. dinámica (prueba)") \
     X(ExpLoadCaches, "Load caches (test)", "Cachés de carga (prueba)") \
+    X(ExpPusherCore, "Pusher core (test)", "Núcleo del pusher (prueba)") \
+    X(ExpPusherTiming, "Pusher timing (test)", "Tiempos del pusher (prueba)") \
+    X(ExpSpeedBand, "60 fps thresholds (test)", "Umbrales de 60 fps (prueba)") \
+    X(ExpEvenPacing, "Even pacing (test)", "Ritmo uniforme (prueba)") \
     X(ExpOpenHint, "Open hint (test)", "Pista de apertura (prueba)") \
     X(ExpPusherPark, "Pusher spin-then-park", "Pusher: espera adaptativa") \
     X(ActCaptureFrame, "Capture next frame (developer, stays on SD)", "Capturar el siguiente fotograma (desarrollo, queda en la SD)") \

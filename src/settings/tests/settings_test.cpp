@@ -71,7 +71,7 @@ TEST(roundtrip_modified) {
 
 TEST(output_has_comments_and_version) {
     std::string t = to_toml(Settings());
-    CHECK(t.find("config_version = 19") != std::string::npos);
+    CHECK(t.find("config_version = 20") != std::string::npos);
     CHECK(t.find("# anisotropic") != std::string::npos);
     CHECK(t.find("[docked]") != std::string::npos && t.find("[handheld]") != std::string::npos);
 }
@@ -357,7 +357,7 @@ TEST(load_recovers_interrupted_save_states) {
 
 TEST(v3_defaults) {
     Settings s;
-    CHECK(kConfigVersion == 19);
+    CHECK(kConfigVersion == 20);
     CHECK(!s.general.overlay_large_text && !s.general.overlay_high_contrast);
     CHECK(s.general.overlay_chord.empty());
     CHECK(std::string(kDefaultOverlayChord) == "minus+r");
@@ -494,7 +494,7 @@ TEST(v4_keys_roundtrip_validation_and_migration) {
         CHECK(to_toml(v).find("even30 = true") != std::string::npos);
         const LoadResult old = load_from_string("config_version = 16\n[handheld]\nstable30 = true\n");
         CHECK(!old.settings.handheld.even30 && old.settings.handheld.stable30);
-        CHECK(to_toml(old.settings).find("config_version = 19") != std::string::npos);
+        CHECK(to_toml(old.settings).find("config_version = 20") != std::string::npos);
         for (int q = 0; q < kQualityPresetCount - 1; ++q) {
             GraphicsProfile g;
             apply_quality_preset(g, static_cast<QualityPreset>(q), false, false);
@@ -508,7 +508,7 @@ TEST(v4_keys_roundtrip_validation_and_migration) {
         Settings v14;
         v14.handheld.anisotropic = 2;
         std::string t = to_toml(v14);
-        const std::string verline = "config_version = 19";   // the version to_toml writes
+        const std::string verline = "config_version = 20";   // the version to_toml writes
         t.replace(t.find(verline), verline.size(), "config_version = 14");
         LoadResult r = load_from_string(t);
         CHECK(r.diag.migrated && r.settings.handheld.anisotropic == 4 && r.settings.docked.anisotropic == 4);
@@ -575,23 +575,66 @@ TEST(migrate_v2_to_v3) {
     CHECK(v1.diag.migrated && v1.settings.docked.fps_mode == FpsMode::Fps60 && !has_warning(v1.diag, "unknown key"));
 }
 
-TEST(renderer_setting_defaults_to_vulkan_and_migrates_from_v17) {
+TEST(renderer_setting_defaults_to_deko3d_and_is_written_only_when_chosen) {
     Settings d;
-    CHECK(d.general.renderer == RendererBackend::Vulkan);
-    CHECK(to_toml(d).find("renderer = \"vulkan\"") != std::string::npos);
-    // A v17 file has no key: Vulkan, migrated, no warning.
+    CHECK(d.general.renderer == RendererBackend::Deko3d && !d.general.renderer_explicit);
+    CHECK(to_toml(d).find("\nrenderer = ") == std::string::npos);          // the default is not written ...
+    CHECK(to_toml(d).find("# renderer = \"deko3d\"") != std::string::npos);  // ... only shown, commented
+    // No file key (a v17 file, a fresh v20 file): the default, deko3d.
     LoadResult v17 = load_from_string("config_version = 17\n[general]\nhud = false\n");
-    CHECK(v17.diag.ok() && v17.diag.migrated && v17.diag.warnings.empty());
-    CHECK(v17.settings.general.renderer == RendererBackend::Vulkan && !v17.settings.general.hud);
+    CHECK(v17.diag.ok() && v17.diag.migrated && v17.diag.renderer_migration.empty());
+    CHECK(v17.settings.general.renderer == RendererBackend::Deko3d && !v17.settings.general.renderer_explicit && !v17.settings.general.hud);
+    LoadResult v20 = load_from_string("config_version = 20\n[general]\nhud = true\n");
+    CHECK(v20.settings.general.renderer == RendererBackend::Deko3d && !v20.settings.general.renderer_explicit);
+    // A chosen renderer round-trips and stays chosen.
     for (RendererBackend b : {RendererBackend::Vulkan, RendererBackend::Deko3d}) {
         Settings s;
         s.general.renderer = b;
+        s.general.renderer_explicit = true;
         LoadResult r = load_from_string(to_toml(s));
-        CHECK(r.diag.warnings.empty() && r.settings.general.renderer == b);
+        CHECK(r.diag.warnings.empty() && r.settings.general.renderer == b && r.settings.general.renderer_explicit);
         CHECK(std::string(to_string(b)) == (b == RendererBackend::Deko3d ? "deko3d" : "vulkan"));
     }
-    LoadResult bad = load_from_string("config_version = 18\n[general]\nrenderer = \"metal\"\n");
-    CHECK(bad.settings.general.renderer == RendererBackend::Vulkan && has_warning(bad.diag, "renderer"));
+    LoadResult bad = load_from_string("config_version = 20\n[general]\nrenderer = \"metal\"\n");
+    CHECK(bad.settings.general.renderer == RendererBackend::Deko3d && has_warning(bad.diag, "renderer"));
+}
+
+TEST(renderer_migration_v19_to_v20) {
+    // Up to v19 every save wrote renderer, and "vulkan" was the default: dropped, the new default applies.
+    LoadResult v19 = load_from_string("config_version = 19\n[general]\nrenderer = \"vulkan\"\nhud = false\n");
+    CHECK(v19.diag.ok() && v19.diag.migrated);
+    CHECK(v19.settings.general.renderer == RendererBackend::Deko3d && !v19.settings.general.renderer_explicit);
+    CHECK(v19.diag.renderer_migration == "v19->v20 renderer vulkan->default (implicit)");
+    CHECK(!v19.settings.general.hud);
+    CHECK(to_toml(v19.settings).find("\nrenderer = ") == std::string::npos);   // saved again: still the default
+    // "deko3d" was always a choice: kept, explicit, no migration note.
+    LoadResult dk = load_from_string("config_version = 18\n[general]\nrenderer = \"deko3d\"\n");
+    CHECK(dk.settings.general.renderer == RendererBackend::Deko3d && dk.settings.general.renderer_explicit);
+    CHECK(dk.diag.renderer_migration.empty());
+    // A v20 "vulkan" is a choice (the menu, or a fallback): kept.
+    LoadResult v20 = load_from_string("config_version = 20\n[general]\nrenderer = \"vulkan\"\n");
+    CHECK(v20.settings.general.renderer == RendererBackend::Vulkan && v20.settings.general.renderer_explicit);
+    CHECK(v20.diag.renderer_migration.empty());
+}
+
+TEST(renderer_migration_keeps_vulkan_with_fallback_evidence) {
+    const std::string path = "renderer_migration_test.toml";
+    for (const char* ext : {"", ".bak", ".tmp"}) std::remove((path + ext).c_str());
+    auto write = [](const std::string& p, const std::string& t) { std::ofstream(p, std::ios::binary) << t; };
+    // An RC15 fallback: the .bak still chose deko3d, the file says vulkan.
+    write(path, "config_version = 19\n[general]\nrenderer = \"vulkan\"\n");
+    write(path + ".bak", "config_version = 19\n[general]\nrenderer = \"deko3d\"\n");
+    LoadResult kept = load_from_file(path);
+    CHECK(kept.settings.general.renderer == RendererBackend::Vulkan && kept.settings.general.renderer_explicit);
+    CHECK(kept.diag.renderer_migration == "v19->v20 renderer vulkan kept (fallback evidence)");
+    // No evidence (the .bak also said vulkan): the default.
+    write(path + ".bak", "config_version = 19\n[general]\nrenderer = \"vulkan\"\n");
+    LoadResult moved = load_from_file(path);
+    CHECK(moved.settings.general.renderer == RendererBackend::Deko3d && !moved.settings.general.renderer_explicit);
+    CHECK(moved.diag.renderer_migration == "v19->v20 renderer vulkan->default (implicit)");
+    std::remove((path + ".bak").c_str());
+    CHECK(load_from_file(path).settings.general.renderer == RendererBackend::Deko3d);   // no .bak at all
+    for (const char* ext : {"", ".bak", ".tmp"}) std::remove((path + ext).c_str());
 }
 
 TEST(fall_back_to_vulkan_rewrites_only_the_renderer_and_keeps_the_old_file) {
@@ -601,12 +644,13 @@ TEST(fall_back_to_vulkan_rewrites_only_the_renderer_and_keeps_the_old_file) {
     CHECK(fall_back_to_vulkan(path, &err));   // no file: nothing to do
     Settings s;
     s.general.renderer = RendererBackend::Deko3d;
+    s.general.renderer_explicit = true;
     s.general.hud = false;
     s.docked.msaa = MsaaMode::X2;
     CHECK(save_to_file(path, s));
     CHECK(fall_back_to_vulkan(path, &err));
     LoadResult r = load_from_file(path);
-    CHECK(r.diag.ok() && r.settings.general.renderer == RendererBackend::Vulkan);
+    CHECK(r.diag.ok() && r.settings.general.renderer == RendererBackend::Vulkan && r.settings.general.renderer_explicit);
     CHECK(!r.settings.general.hud && r.settings.docked.msaa == MsaaMode::X2);
     std::ifstream bak(path + ".bak", std::ios::binary);
     std::string old((std::istreambuf_iterator<char>(bak)), std::istreambuf_iterator<char>());

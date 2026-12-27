@@ -17,6 +17,7 @@
 //   - Present: read() (CPU readback, for the framebuffer presenter) or present_surface() into a DkSwapchain this
 //     class owns (the probe NRO). snapshot_frame() (zero-copy into the game's compositor) is not implemented.
 #pragma once
+#include "../../gfx/shader_miss_log.hpp"
 #include <deko3d.h>
 
 #include <array>
@@ -53,6 +54,8 @@ public:
 
     // Creates the device, the queue, the memory blocks and the two shaders. False (error() says why) leaves nothing
     // open, so the caller can start the Vulkan renderer instead.
+    // RC16: the longest a fence wait may take before the GPU counts as hung (a device error, R-06 fallback).
+    static constexpr std::int64_t kFenceTimeoutNs = 3'000'000'000;
     bool open();
     void close();
     // The probe NRO: a swapchain on `native_window` (libnx NWindow*), w x h, and a blit of a surface into it.
@@ -130,6 +133,7 @@ public:
     pgraph::GpuPrewarmPhase prewarm_phase() override { return {}; }
     void end_prewarm_phase(bool) override {}
     pgraph::GpuPipelineStats pipeline_stats() const override { return pstats_; }
+    std::vector<std::string> shader_miss_lines() override { return miss_log_.new_lines("deko3d"); }
     // Any thread: the copy published at the last presented frame (end_frame), e.g. uber/spec draw counts for the diag.
     pgraph::GpuPipelineStats pipeline_stats_published() const override {
         std::lock_guard<std::mutex> g(pub_mu_);
@@ -337,6 +341,15 @@ private:
     // Shadow maps (stage_info.hpp): written on the render thread, read by Kelvin's decoding thread.
     std::atomic<bool> shadow_maps_{false};
     int shadow_env_ = -1;
+    // RC16 L2 audit (DK_STATUS sync=): why the renderer flushed or waited for the GPU. One flush per frame (frame) is the
+    // target; ring/cmd are mid-frame flushes when a buffer filled, the rest wait for the GPU to go idle.
+public:
+    enum SyncWhy { kSyncFrame, kSyncRingFull, kSyncCmdFull, kSyncUploadRing, kSyncMovie, kSyncRead, kSyncDrop, kSyncWhyCount };
+    std::uint64_t sync_count(SyncWhy w) const { return sync_[w]; }
+
+private:
+    std::uint64_t sync_[kSyncWhyCount] = {};
+    gfx::ShaderMissLog miss_log_;   // RC16 L3: combiner configurations the pack lacks (drawn on the uber program)
     gfx::ShadowPcfBudget shadow_pcf_budget_;
     Img* shadow_source(const gfx::NvShadowSource& zs);
     // Movie streams: per NvTexture::movie, slots chosen by pgraph::movie::pick. Images live in movie_pool_ (bump

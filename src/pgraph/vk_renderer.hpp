@@ -14,6 +14,7 @@
 // pipeline key, the alpha test in the fragment shader (push constants). Not implemented yet: custom border colours,
 // MSAA. Mipmapped textures upload their whole chain; the sampler takes the stage's min/mag/mip filters.
 #pragma once
+#include "../gfx/shader_miss_log.hpp"
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
 
@@ -207,6 +208,7 @@ public:
     // (built while the game runs, as without the phase), and the cache is saved.
     void end_prewarm_phase(bool skipped) override;
     using PipelineStats = GpuPipelineStats;
+    std::vector<std::string> shader_miss_lines() override { return miss_log_.new_lines("vulkan"); }
     PipelineStats pipeline_stats() const override;
     // A copy refreshed once per presented frame under a lock: safe to read from another thread (diagnostics).
     PipelineStats pipeline_stats_published() const override;
@@ -735,6 +737,7 @@ private:
     // (before #186 grew info to 32 for the per-stage LOD bias) the copy ran 16 bytes into the bound_* flags below.
     static constexpr int kInfoFloats = 32;
     float bound_info_[kInfoFloats] = {};
+    gfx::ShaderMissLog miss_log_;   // RC16 L3: specialised pipelines a draw needed before they were ready
     bool index_gen_ = true;
     bool bound_info_ok_ = false, bound_vp_ = false, bound_sc_ok_ = false, bound_vtx_ = false, bound_idx_ = false, bound_bc_ok_ = false;
     std::uint32_t bound_bc_ = 0;   // NV097_SET_BLEND_COLOR (ARGB) last set as the blend constants

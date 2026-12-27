@@ -108,7 +108,7 @@ struct BootReport {
     uint64_t console_alias = 0, console_stray = 0;  // console layout: alias / scratch-page accesses (ngb_rt.h)
     uint64_t mmio_direct = 0;        // classified MMIO accesses served without a fault (ngb_rt.h, PERF-11)
     uint64_t usb_accesses = 0;       // register accesses to the USB controller stubs
-    uint64_t icall_misses = 0, untranslated = 0, debug_prints = 0;
+    uint64_t icall_misses = 0, untranslated = 0, debug_prints = 0, stub_hits = 0;
     int bound_slots = 0;
     int64_t guest_ns = 0;
     std::string perf;                // NGB_PERF builds only: per-run counters and host ns (ngb_perf.h); else empty

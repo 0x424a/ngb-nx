@@ -247,9 +247,10 @@ int ngb_boot_icall_summary(char* out, size_t size) {
     ngb_rt_get_stats(&st);
     char targets[640] = {};
     const int any = ngb_rt_icall_miss_summary(targets, sizeof targets);
-    std::snprintf(out, size, "misses=%llu not_code=%llu stray=%llu%s%s", static_cast<unsigned long long>(st.icall_fail),
-                  static_cast<unsigned long long>(st.icall_not_code),
-                  static_cast<unsigned long long>(ngb_rt_console_stray), any ? " " : "", any ? targets : "");
+    std::snprintf(out, size, "misses=%llu not_code=%llu stubs=%llu stray=%llu%s%s",
+                  static_cast<unsigned long long>(st.icall_fail), static_cast<unsigned long long>(st.icall_not_code),
+                  static_cast<unsigned long long>(st.stub_hits), static_cast<unsigned long long>(ngb_rt_console_stray),
+                  any ? " " : "", any ? targets : "");
     return 1;
 }
 

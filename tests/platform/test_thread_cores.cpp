@@ -80,6 +80,28 @@ TEST(pusher_never_lands_on_the_guest_core) {
     CHECK(pusher_core(plan_cores(0, CoreRequest{})) == -1);     // nothing pinned
 }
 
+TEST(rc16_pusher_core_flag_parses_and_is_honoured_only_for_a_usable_core) {
+    int c = -1;
+    CHECK(parse_pusher_core("1", &c) && c == 1);
+    CHECK(parse_pusher_core("2", &c) && c == 2);
+    c = -1;
+    for (const char* bad : {(const char*)nullptr, "", "0", "3", "-1", "12", "2x", " 2", "two", "auto"}) CHECK(!parse_pusher_core(bad, &c) && c == -1);
+    CorePlan p = plan_cores(0x7, CoreRequest{});               // guest 0, render 1, presenter 2
+    bool ok = false;
+    CHECK(pusher_core(p, -1, &ok) == 1 && !ok);                  // no request: today's core
+    CHECK(pusher_core(p) == pusher_core(p, -1));
+    CHECK(pusher_core(p, 2, &ok) == 2 && ok);                    // the presenter's core
+    CHECK(pusher_core(p, 1, &ok) == 1 && ok);                    // the render core (the default one, explicitly)
+    CHECK(pusher_core(p, 0, &ok) == 1 && !ok);                   // 0 is the guest's (and not a valid value): today's core
+    CHECK(pusher_core(p, 3, &ok) == 1 && !ok);                   // outside the plan
+    CoreRequest r;
+    CHECK(parse_core_spec("0,1,-", &r));                         // presenter unpinned: nobody on core 2
+    CHECK(pusher_core(plan_cores(0x7, r), 2, &ok) == 1 && !ok);  // a core no role uses is not assumed available
+    CHECK(pusher_core(plan_cores(0x3, CoreRequest{}), 2, &ok) == 1 && !ok);   // two cores only: 2 is not there
+    CHECK(pusher_core(plan_cores(0x1, CoreRequest{}), 2, &ok) == -1 && !ok);  // one core: nowhere else to go, as before
+    CHECK(pusher_core(plan_cores(0, CoreRequest{}), 1, &ok) == -1 && !ok);    // nothing pinned
+}
+
 TEST(record_thread_goes_to_the_presenter_core_never_the_guest_core) {
     // rc8 render split: the record thread on the presenter's core (2), below the presenter and audio.
     CorePlan p = plan_cores(0x7, CoreRequest{});

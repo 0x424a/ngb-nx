@@ -73,7 +73,7 @@ const FieldRow kFieldRows[] = {
     {Field::CameraSens, ItemKind::Number, 25, 200, 5, Str::CameraSens, Str::HelpCameraSens, "="},
     {Field::InvertY, ItemKind::Toggle, 0, 1, 1, Str::InvertY, Str::HelpInvertY, "="},
     {Field::FrameHud, ItemKind::Toggle, 0, 1, 1, Str::FrameHud, Str::HelpFrameHud, "="},
-    {Field::Renderer, ItemKind::Choice, 0, 1, 1, Str::Renderer, Str::HelpRenderer, "EXP"},
+    {Field::Renderer, ItemKind::Choice, 0, 1, 1, Str::Renderer, Str::HelpRenderer, ""},
     {Field::CheatsMaster, ItemKind::Toggle, 0, 1, 1, Str::CheatsMaster, Str::HelpCheatsMaster, ""},
     {Field::CheatsBlockSaves, ItemKind::Toggle, 0, 1, 1, Str::CheatsBlockSaves, Str::HelpCheatsBlockSaves, ""},
     {Field::Profiler, ItemKind::Toggle, 0, 1, 1, Str::Profiler, Str::HelpProfiler, "-CPU"},
@@ -128,6 +128,10 @@ const FieldRow kFieldRows[] = {
     {Field::Exp18, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
     {Field::Exp19, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
     {Field::Exp20, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
+    {Field::Exp21, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
+    {Field::Exp22, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
+    {Field::Exp23, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
+    {Field::Exp24, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
     {Field::ActCaptureFrame, ItemKind::Action, 0, 0, 1, Str::ActCaptureFrame, Str::HelpActCapture, ""},
     {Field::ActExportLogs, ItemKind::Action, 0, 0, 1, Str::ActExportLogs, Str::HelpActExport, ""},
     {Field::ActReplayCheck, ItemKind::Action, 0, 0, 1, Str::ActReplayCheck, Str::HelpActReplayCheck, ""},
@@ -170,7 +174,7 @@ const char* const kXboxLabel[kControlCount] = {"Xbox A", "Xbox B", "Xbox X", "Xb
 const char* const kSwitchLabel[kControlCount] = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "+", "-", "L stick", "R stick"};
 
 bool is_profile_field(Field f) { return f >= Field::ResPreset && f <= Field::LowerDetail; }
-int exp_index(Field f) { return f >= Field::Exp0 && f <= Field::Exp20 ? static_cast<int>(f) - static_cast<int>(Field::Exp0) : -1; }
+int exp_index(Field f) { return f >= Field::Exp0 && f <= Field::Exp24 ? static_cast<int>(f) - static_cast<int>(Field::Exp0) : -1; }
 int choice_index(const Experiment& e, const std::string& v) {
     for (std::size_t i = 0; i < e.choices.size(); ++i)
         if (v == e.choices[i]) return static_cast<int>(i);
@@ -220,7 +224,7 @@ const std::vector<Experiment>& experiments() {
         {"NGB_PUSHER_PARK", Str::ExpPusherPark, Str::HelpExpPusherPark, {"", "1"}, false},
         // RC13: the renderer for a test run, same key as the Renderer row's override. It wins over Settings > Graphics > Renderer
         // and skips the crash-loop guard; "Default" removes the line and the setting decides again. Read at launch.
-        {"NGB_GFX_BACKEND", Str::ExpGfxBackend, Str::HelpExpGfxBackend, {"", "vulkan", "deko3d"}, false},
+        {"NGB_GFX_BACKEND", Str::ExpGfxBackend, Str::HelpExpGfxBackend, {"", "deko3d", "vulkan"}, false},
         // RC13 Ryu A/B (console visit): Off removes the lines; Guard clip = NGB_PGRAPH_GUARD_CLIP=8 (guard-band clip on the CPU);
         // CPU path control = NGB_PGRAPH_CPU_FF=1 + NGB_PGRAPH_GPU_VP=0 (every draw transformed on the CPU, no clip). Read at launch.
         {"GUARD_CLIP / CPU_FF+GPU_VP", Str::ExpRyuAb, Str::HelpExpRyuAb, {"", "Guard clip", "CPU path control"}, false},
@@ -242,6 +246,18 @@ const std::vector<Experiment>& experiments() {
         {"NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP", Str::ExpLoadCaches, Str::HelpExpLoadCaches, {"", "Off"}, false},
         // Open hint (opt-in): a caller that has just stat'd a path tells the VFS, which skips its own stat (NGB_IO_OPEN_HINT=1, read at launch).
         {"NGB_IO_OPEN_HINT", Str::ExpOpenHint, Str::HelpExpOpenHint, {"", "On"}, false},
+        // RC16 D1 (PERF-PIPELINE-PLAN): the async pusher on core 2 instead of the render thread's core 1 (NGB_PUSHER_CORE=2, read at
+        // launch; the THREAD_CORES boot line says where it ran). Default removes the line.
+        {"NGB_PUSHER_CORE", Str::ExpPusherCore, Str::HelpExpPusherCore, {"", "Core 2"}, false},
+        // The pusher's CPU time vs wall time per chunk in the report (NGB_PUSHER_CPU_TIME=1, read at launch): counters only, two clock
+        // reads per chunk. It is its own row: "Profiler in logs" is a Settings switch for the sampler, not an env key.
+        {"NGB_PUSHER_CPU_TIME", Str::ExpPusherTiming, Str::HelpExpPusherTiming, {"", "On"}, false},
+        // RC16 L2: the ADR 0040 cadence band (game speed, read at launch). Default removes both lines (115 / 85 % of a period);
+        // Loose 60 = 115 / 95 (back to 60 under 15.8 ms), Fit 60 = 120 / 100 (16.7 ms); always 10+ points apart (game_speed.hpp).
+        {"NGB_GAME_SPEED_UP_PCT / DOWN_PCT", Str::ExpSpeedBand, Str::HelpExpSpeedBand, {"", "Loose 60", "Fit 60"}, false},
+        // RC16 L2: even pacing for the console A/B: the present scheduler (one decision per vsync, the 30 grid re-phased) and
+        // no present without a new frame. On writes both lines, Default removes them (read at launch).
+        {"NGB_PRESENT_SCHED / NEW_ONLY", Str::ExpEvenPacing, Str::HelpExpEvenPacing, {"", "On"}, false},
     };
     return v;
 }
@@ -263,11 +279,23 @@ const std::vector<EnvSet>* grouped_sets(const Experiment& e) {
     static const std::vector<EnvSet> caches = {
         {{"NGB_IO_WR_CACHE", ""}, {"NGB_IO_FAST_LIST", ""}, {"NGB_IO_HDR_KEEP", ""}},
         {{"NGB_IO_WR_CACHE", "0"}, {"NGB_IO_FAST_LIST", "0"}, {"NGB_IO_HDR_KEEP", "0"}}};
+    static const std::vector<EnvSet> pusher_core = {{{"NGB_PUSHER_CORE", ""}}, {{"NGB_PUSHER_CORE", "2"}}};
+    static const std::vector<EnvSet> pusher_timing = {{{"NGB_PUSHER_CPU_TIME", ""}}, {{"NGB_PUSHER_CPU_TIME", "1"}}};
     static const std::vector<EnvSet> open_hint = {{{"NGB_IO_OPEN_HINT", ""}}, {{"NGB_IO_OPEN_HINT", "1"}}};
     static const std::vector<EnvSet> cadence = {{{"NGB_DYN_RES_CADENCE", ""}}, {{"NGB_DYN_RES_CADENCE", "1"}}};
     const std::string k = e.key;
     if (k == "NGB_DYN_RES_CADENCE") return &cadence;
     if (k == "NGB_IO_OPEN_HINT") return &open_hint;
+    if (k == "NGB_PUSHER_CORE") return &pusher_core;
+    if (k == "NGB_PUSHER_CPU_TIME") return &pusher_timing;
+    static const std::vector<EnvSet> speed_band = {
+        {{"NGB_GAME_SPEED_UP_PCT", ""}, {"NGB_GAME_SPEED_DOWN_PCT", ""}},
+        {{"NGB_GAME_SPEED_UP_PCT", "115"}, {"NGB_GAME_SPEED_DOWN_PCT", "95"}},
+        {{"NGB_GAME_SPEED_UP_PCT", "120"}, {"NGB_GAME_SPEED_DOWN_PCT", "100"}}};
+    if (k == "NGB_GAME_SPEED_UP_PCT / DOWN_PCT") return &speed_band;
+    static const std::vector<EnvSet> even_pacing = {{{"NGB_PRESENT_SCHED", ""}, {"NGB_PRESENT_NEW_ONLY", ""}},
+                                                    {{"NGB_PRESENT_SCHED", "1"}, {"NGB_PRESENT_NEW_ONLY", "1"}}};
+    if (k == "NGB_PRESENT_SCHED / NEW_ONLY") return &even_pacing;
     if (k == "NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP") return &caches;
     if (k == "NGB_SCHED_DEVICE_HOLD_MS") return &hold;
     if (k == "NGB_PGRAPH_SHADOW_PCF_MIN_PX") return &pcf;
@@ -381,7 +409,8 @@ int Menu::get(const Settings& s, Slot sl) const {
             return -1;
         }
         case Field::GameLanguage: return static_cast<int>(s.general.game_language);
-        case Field::Renderer: return static_cast<int>(s.general.renderer);
+        // RC16: deko3d first (index 0, the default), Vulkan (fallback) second.
+        case Field::Renderer: return s.general.renderer == ngb::settings::RendererBackend::Deko3d ? 0 : 1;
         case Field::CheatsBlockSaves: return s.cheats.block_saves ? 1 : 0;
         case Field::ProfileSelect: return static_cast<int>(s.general.profile_select);
         case Field::PerfOverlay: return s.general.performance_overlay;
@@ -436,7 +465,10 @@ void Menu::put(Settings& s, Slot sl, int v) const {
             if (v >= 0 && v < static_cast<int>(caps.languages.size())) s.general.language = caps.languages[v];
             break;
         case Field::GameLanguage: s.general.game_language = static_cast<ngb::settings::GameLanguage>(v); break;
-        case Field::Renderer: s.general.renderer = static_cast<ngb::settings::RendererBackend>(v); break;
+        case Field::Renderer:
+            s.general.renderer = v == 0 ? ngb::settings::RendererBackend::Deko3d : ngb::settings::RendererBackend::Vulkan;
+            s.general.renderer_explicit = true;   // chosen: the file keeps the key from now on
+            break;
         case Field::CheatsBlockSaves: s.cheats.block_saves = v != 0; break;
         case Field::ProfileSelect: s.general.profile_select = static_cast<ProfileSelect>(v); break;
         case Field::PerfOverlay: s.general.performance_overlay = v != 0; break;
@@ -929,7 +961,7 @@ std::vector<ItemView> Menu::items(Page p) const {
                 break;
             }
             case Field::Renderer:
-                v.value = tr(L, cur == 1 ? Str::RendererDeko3d : Str::RendererVulkan);
+                v.value = tr(L, cur == 0 ? Str::RendererDeko3d : Str::RendererVulkan);
                 v.can_dec = v.can_inc = true;
                 break;
             case Field::GameLanguage:
@@ -988,11 +1020,11 @@ std::vector<ItemView> Menu::items(Page p) const {
                 v.kind = ItemKind::Info; v.policy = ApplyPolicy::ReadOnly; v.focusable = false;
                 break;
             case Field::Exp0: case Field::Exp1: case Field::Exp2: case Field::Exp3: case Field::Exp4: case Field::Exp5:
-            case Field::Exp6: case Field::Exp7: case Field::Exp8: case Field::Exp9: case Field::Exp10: case Field::Exp11: case Field::Exp12: case Field::Exp13: case Field::Exp14: case Field::Exp15: case Field::Exp16: case Field::Exp17: case Field::Exp18: case Field::Exp19: case Field::Exp20: {
+            case Field::Exp6: case Field::Exp7: case Field::Exp8: case Field::Exp9: case Field::Exp10: case Field::Exp11: case Field::Exp12: case Field::Exp13: case Field::Exp14: case Field::Exp15: case Field::Exp16: case Field::Exp17: case Field::Exp18: case Field::Exp19: case Field::Exp20: case Field::Exp21: case Field::Exp22: case Field::Exp23: case Field::Exp24: {
                 const Experiment& e = experiments()[static_cast<std::size_t>(exp_index(f))];
                 const std::string& val = experiment_value(exp_index(f));
                 v.label = std::string(tr(L, e.label)) + " (" + e.key + ")";
-                v.value = val.empty() ? tr(L, grouped_sets(e) && std::string(e.key) != "NGB_SCHED_DEVICE_HOLD_MS" && std::string(e.key) != "NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP" && std::string(e.key) != "NGB_IO_OPEN_HINT" ? Str::Off : Str::ExpDefault) : val == "1" ? tr(L, Str::On) : val == "0" ? tr(L, Str::Off) : val;
+                v.value = val.empty() ? tr(L, grouped_sets(e) && std::string(e.key) != "NGB_SCHED_DEVICE_HOLD_MS" && std::string(e.key) != "NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP" && std::string(e.key) != "NGB_IO_OPEN_HINT" && std::string(e.key) != "NGB_PUSHER_CORE" && std::string(e.key) != "NGB_PUSHER_CPU_TIME" && std::string(e.key) != "NGB_GAME_SPEED_UP_PCT / DOWN_PCT" && std::string(e.key) != "NGB_PRESENT_SCHED / NEW_ONLY" ? Str::Off : Str::ExpDefault) : val == "1" ? tr(L, Str::On) : val == "0" ? tr(L, Str::Off) : val;
                 v.policy = !hooks.experiment ? ApplyPolicy::ReadOnly : e.live ? ApplyPolicy::Immediate : ApplyPolicy::Later;
                 v.focusable = static_cast<bool>(hooks.experiment);
                 v.can_dec = v.can_inc = v.focusable;

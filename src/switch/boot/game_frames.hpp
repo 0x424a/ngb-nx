@@ -186,6 +186,8 @@ public:
         std::string stage_classes = "none";
     };
     PipeCounters pipe_counters() const;
+    // RC16 L3: the GPU renderer's shader-key misses not reported yet (SHADER_MISS diag lines; empty on the CPU renderer).
+    std::vector<std::string> shader_miss_lines();
     std::string summary() const;      // one line of counters for the milestone log (no guest data)
     // Frame capture (Settings > Lab "Capture next frame", src/pgraph/frame_capture.hpp): the frame after the next
     // flip goes to `path` (.ngbcap, or .ngbcap.zst). false: not started or a capture is pending. The file holds game

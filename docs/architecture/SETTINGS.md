@@ -56,6 +56,25 @@ row is now "Texture filtering" ("Filtrado de texturas"): Off, 2x, 4x, 8x, 16x, l
 per-texture max anisotropy (SET_TEXTURE_CONTROL0 LOG_MAX_ANISO), the renderer filters at least that much on that
 texture, as the NV2A did, and the preset may raise it (`NGB_PGRAPH_ANISO_TITLE=0` ignores the title's value).
 
+v20 (RC16, founder decision): deko3d is the default renderer and Vulkan the fallback. The `renderer` key is written only
+when chosen (the menu, a fallback); otherwise the file carries a commented `# renderer = "deko3d"` and the default
+applies (`General::renderer_explicit`, not a key of its own). Migration 19 to 20: files up to v19 always wrote
+`renderer`, chosen or not, and "vulkan" was the default, so a `renderer = "vulkan"` there is dropped (the new default
+applies) unless `settings.toml.bak` beside it still chose deko3d (evidence of a fallback or of leaving deko3d on
+purpose: Vulkan stays). `renderer = "deko3d"` stays. The boot line says what was decided
+(`RENDERER settings: v19->v20 renderer vulkan->default (implicit)` or `... vulkan kept (fallback evidence)`).
+
+Renderer recovery (RC16, no menu needed), one launch, no setting changed:
+- hold L + R (without Minus: L+R+Minus is the overclock skip) while the game starts;
+- or put an empty file named `force-vulkan` next to the .nro or in `sdmc:/switch/ngb-switch/`. It is consumed
+  (deleted) when read, so the next start is normal again.
+Safety nets on deko3d: the crash guard below; a deko3d that cannot open; and the black-screen guard
+(`platform::BlackScreenGuard`): the boot present check fails, nothing is presented for 20 s, or every presented game frame
+is black for 30 s. The setting goes to Vulkan, a note `settings.toml.renderer-fallback` makes the next start show the
+fallback notice, and the run restarts. The boot line `RENDERER renderer=<backend>(<source>)` names the renderer and why:
+`deko3d(default)`, `deko3d(settings)`, `vulkan(settings)`, `vulkan(fallback)`, `vulkan(force-file)`, `vulkan(L+R)`,
+`vulkan(env)`, `vulkan(not-built)`; Info > Renderer shows the same.
+
 v18 adds `[general] renderer` ("vulkan" default, or "deko3d"): the GPU backend, a row on the Graphics page tagged EXP. It is read
 once at launch (restart to change; the menu says so on change). `NGB_GFX_BACKEND` in ngb-env.txt overrides it and then skips the
 guard below. A deko3d chosen from the settings is guarded (`src/platform/renderer_guard.hpp`): a marker file

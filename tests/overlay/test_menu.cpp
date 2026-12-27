@@ -538,26 +538,27 @@ TEST(per_field_data_matches_the_golden) {
     CHECK(now == want);
 }
 
-// RC13: the Renderer row on the Graphics page: Vulkan by default, deko3d marked experimental, a restart setting that
-// reaches the file only through Save, hidden in a build without a second renderer.
-TEST(renderer_row_is_an_experimental_restart_setting) {
+// RC16: the Renderer row on the Graphics page: deko3d first and by default, "Vulkan (fallback)" second, a restart setting
+// that reaches the file only through Save (and then as a choice), hidden in a build without a second renderer.
+TEST(renderer_row_is_a_restart_setting_with_deko3d_first) {
     Menu m = make();
     CHECK(m.page() == Page::Graphics);
     const std::vector<ItemView> gi = m.items(Page::Graphics);
     const ItemView* r = find_item(gi, Field::Renderer);
-    CHECK(r && r->value == "Vulkan" && r->chip == "EXP" && r->policy == ApplyPolicy::Later && !r->help.empty());
+    CHECK(r && r->value == "deko3d" && r->chip.empty() && r->policy == ApplyPolicy::Later && !r->help.empty());
     Recorder rec;
     rec.attach(m);
     CHECK(focus_field(m, Field::Renderer));
     m.handle(Nav::Right);
-    CHECK(m.working().general.renderer == ngb::settings::RendererBackend::Deko3d);
+    CHECK(m.working().general.renderer == ngb::settings::RendererBackend::Vulkan && m.working().general.renderer_explicit);
     const std::vector<ItemView> after = m.items(Page::Graphics);
-    CHECK(find_item(after, Field::Renderer)->value == "deko3d (experimental)");
+    CHECK(find_item(after, Field::Renderer)->value == "Vulkan (fallback)");
     CHECK(m.status() == "Renderer changes after saving and restarting the game");
     m.set_page(Page::Save);
     CHECK(focus_field(m, Field::ActSave));
     m.handle(Nav::Accept);
-    CHECK(rec.saves == 1 && rec.last_saved.general.renderer == ngb::settings::RendererBackend::Deko3d);
+    CHECK(rec.saves == 1 && rec.last_saved.general.renderer == ngb::settings::RendererBackend::Vulkan &&
+          rec.last_saved.general.renderer_explicit);
     Menu es = make();
     CHECK(es.caps.renderer_choice);
     es.caps.renderer_choice = false;
@@ -581,7 +582,7 @@ TEST(restart_row_saves_then_restarts_only_when_the_renderer_changed) {
     CHECK(find_item(gi, Field::ActRestart) != nullptr && !find_item(gi, Field::ActRestart)->help.empty());
     CHECK(focus_field(m, Field::ActRestart));
     m.handle(Nav::Accept);
-    CHECK(rec.saves == 1 && rec.last_saved.general.renderer == ngb::settings::RendererBackend::Deko3d && restarts == 1);
+    CHECK(rec.saves == 1 && rec.last_saved.general.renderer == ngb::settings::RendererBackend::Vulkan && restarts == 1);
     CHECK(m.status() == "Restarting...");
     // a failed save never restarts
     Menu f = make();
@@ -1314,9 +1315,9 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
     CHECK(park && park->label == "Pusher spin-then-park (NGB_PUSHER_PARK)" && park->value == "Default" &&
           park->policy == ApplyPolicy::Later);
     CHECK(experiments()[11].choices.size() == 2 && std::string(experiments()[11].choices[1]) == "1");
-    const ItemView* gfx = find_item(it, Field::Exp12);   // RC13: NGB_GFX_BACKEND, Default / vulkan / deko3d, restart needed
+    const ItemView* gfx = find_item(it, Field::Exp12);   // RC16: NGB_GFX_BACKEND, Default / deko3d / vulkan, restart needed
     CHECK(gfx && gfx->label == "Renderer (test override) (NGB_GFX_BACKEND)" && gfx->value == "Default" && gfx->policy == ApplyPolicy::Later);
-    CHECK(experiments()[12].choices.size() == 3 && std::string(experiments()[12].choices[2]) == "deko3d" && std::string(experiments()[12].choices[1]) == "vulkan");
+    CHECK(experiments()[12].choices.size() == 3 && std::string(experiments()[12].choices[1]) == "deko3d" && std::string(experiments()[12].choices[2]) == "vulkan");
     const ItemView* ryu = find_item(it, Field::Exp13);   // RC13 Ryu A/B: three lines of ngb-env.txt behind one row
     CHECK(ryu && ryu->label == "Ryu A/B (test) (GUARD_CLIP / CPU_FF+GPU_VP)" && ryu->value == "Off" && ryu->policy == ApplyPolicy::Later);
     CHECK(experiments()[13].choices.size() == 3 && grouped_sets(experiments()[13]) && grouped_sets(experiments()[13])->size() == 3 && !grouped_sets(experiments()[12]));
@@ -1372,7 +1373,7 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
             return s == "NGB_GFX_BACKEND" ? "deko3d" : s == "NGB_GFX_DEKO3D_FAIL" ? "1" : nullptr;
         };
         CHECK(experiment_launch_value(experiments()[15], dk) == "One launch");
-        CHECK(experiments().size() == 21 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
+        CHECK(experiments().size() == 25 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
     }
     {   // Replay / Probe checks: hidden without a hook, run and report PASS / FAIL on the row and in the status
         Menu c = make();
@@ -1463,6 +1464,58 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
         CHECK(experiment_launch_value(experiments()[20], env("1")) == "On" && experiment_launch_value(experiments()[20], env(nullptr)).empty() &&
               experiment_launch_value(experiments()[20], env("0")).empty());
     }
+    {   // Pusher core (test) and Pusher timing (test): Default / Core 2 and Default / On, one key each
+        const auto pc_items = m.items();
+        const ItemView* pc = find_item(pc_items, Field::Exp21);
+        const ItemView* pt = find_item(pc_items, Field::Exp22);
+        CHECK(pc && pc->label == "Pusher core (test) (NGB_PUSHER_CORE)" && pc->value == "Default" && pc->policy == ApplyPolicy::Later);
+        CHECK(pt && pt->label == "Pusher timing (test) (NGB_PUSHER_CPU_TIME)" && pt->value == "Default" && pt->policy == ApplyPolicy::Later);
+        calls.clear();
+        m.set_value(Field::Exp21, 1);
+        CHECK(calls.size() == 1 && calls[0].key == "NGB_PUSHER_CORE" && calls[0].value == "2" && m.experiment_value(21) == "Core 2");
+        m.set_value(Field::Exp22, 1);
+        CHECK(calls.size() == 2 && calls[1].key == "NGB_PUSHER_CPU_TIME" && calls[1].value == "1" && m.experiment_value(22) == "On");
+        CHECK(m.experiments_restart_count() == 2);
+        m.set_value(Field::Exp21, 0);   // Default: the lines leave the file
+        m.set_value(Field::Exp22, 0);
+        CHECK(calls.size() == 4 && calls[2].value.empty() && calls[3].value.empty() && m.experiments_restart_count() == 0);
+        auto env = [](const char* k0, const char* v0) {
+            return std::function<const char*(const char*)>([k0, v0](const char* k) -> const char* { return std::string(k) == k0 ? v0 : nullptr; });
+        };
+        CHECK(experiment_launch_value(experiments()[21], env("NGB_PUSHER_CORE", "2")) == "Core 2" &&
+              experiment_launch_value(experiments()[21], env("NGB_PUSHER_CORE", "1")).empty() &&   // 1 is the default core: shown as Default
+              experiment_launch_value(experiments()[21], env("NGB_PUSHER_CORE", nullptr)).empty());
+        CHECK(experiment_launch_value(experiments()[22], env("NGB_PUSHER_CPU_TIME", "1")) == "On" &&
+              experiment_launch_value(experiments()[22], env("NGB_PUSHER_CPU_TIME", "0")).empty());
+    }
+    {   // RC16 L2: 60 fps thresholds (test): Default / Loose 60 / Fit 60, two keys behind one row
+        const auto items = m.items();
+        const ItemView* sb = find_item(items, Field::Exp23);
+        CHECK(sb && sb->label == "60 fps thresholds (test) (NGB_GAME_SPEED_UP_PCT / DOWN_PCT)" && sb->value == "Default" &&
+              sb->policy == ApplyPolicy::Later);
+        const auto loose = experiment_writes(experiments()[23], 1), fit = experiment_writes(experiments()[23], 2),
+                   dflt = experiment_writes(experiments()[23], 0);
+        CHECK(loose.size() == 2 && loose[0].second == "115" && loose[1].second == "95");
+        CHECK(fit.size() == 2 && fit[0].second == "120" && fit[1].second == "100");
+        CHECK(dflt.size() == 2 && dflt[0].second.empty() && dflt[1].second.empty());   // Default: both lines leave the file
+        auto env2 = [](const char* up, const char* down) {
+            return std::function<const char*(const char*)>([up, down](const char* k) -> const char* {
+                return std::string(k) == "NGB_GAME_SPEED_UP_PCT" ? up : std::string(k) == "NGB_GAME_SPEED_DOWN_PCT" ? down : nullptr;
+            });
+        };
+        CHECK(experiment_launch_value(experiments()[23], env2("115", "95")) == "Loose 60");
+        CHECK(experiment_launch_value(experiments()[23], env2("120", "100")) == "Fit 60");
+        CHECK(experiment_launch_value(experiments()[23], env2(nullptr, nullptr)).empty());
+    }
+    {   // RC16 L2: Even pacing (test): Default / On, two keys behind one row
+        const auto items = m.items();
+        const ItemView* ep = find_item(items, Field::Exp24);
+        CHECK(ep && ep->label == "Even pacing (test) (NGB_PRESENT_SCHED / NEW_ONLY)" && ep->value == "Default" && ep->policy == ApplyPolicy::Later);
+        const auto on = experiment_writes(experiments()[24], 1), off = experiment_writes(experiments()[24], 0);
+        CHECK(on.size() == 2 && on[0].first == "NGB_PRESENT_SCHED" && on[0].second == "1" && on[1].first == "NGB_PRESENT_NEW_ONLY" &&
+              on[1].second == "1");
+        CHECK(off.size() == 2 && off[0].second.empty() && off[1].second.empty());
+    }
     calls.clear();
     {   // launch values come from the three environment variables
         const Experiment& e = experiments()[13];
@@ -1479,7 +1532,7 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
         CHECK(experiment_launch_value(e, env({{"NGB_PGRAPH_CPU_FF", "1"}})).empty());   // half of the control is not the control
         CHECK(experiment_launch_value(e, env({{"NGB_PGRAPH_GUARD_CLIP", "4"}})).empty());   // another G: not this row's value
         CHECK(experiment_launch_value(experiments()[12], env({{"NGB_GFX_BACKEND", "deko3d"}})) == "deko3d");   // single keys as before
-        CHECK(experiment_writes(experiments()[12], 2).size() == 1 && experiment_writes(experiments()[12], 2)[0].second == "deko3d");
+        CHECK(experiment_writes(experiments()[12], 1).size() == 1 && experiment_writes(experiments()[12], 1)[0].second == "deko3d");
         CHECK(experiment_writes(e, 3).empty());
     }
     calls.clear();   // the rows below count their own calls
