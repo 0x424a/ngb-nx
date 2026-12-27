@@ -1124,7 +1124,10 @@ NvTexStage Kelvin::texture_stage(int i, unsigned mode) {
         return st;
     }
     // SZ_G8B8 is decoded only with bump-env stages on (off: undecoded, sampled (0, 0, 0, 1) as before).
-    const NvTexFormatInfo info = nv_tex_signed(fmt) && !bumpmap_enabled() ? NvTexFormatInfo{} : nv_tex_format_info(fmt);
+    // NGB_PGRAPH_TEX_R6G5B5=0: SZ_R6G5B5 (0x27) back to undecoded (the stage stays unbound), the kill switch for the decoder.
+    static const bool r6g5b5 = [] { const char* e = std::getenv("NGB_PGRAPH_TEX_R6G5B5"); return !(e && e[0] == '0'); }();
+    const NvTexFormatInfo info = (nv_tex_signed(fmt) && !bumpmap_enabled()) || (fmt == 0x27 && !r6g5b5)
+                                     ? NvTexFormatInfo{} : nv_tex_format_info(fmt);
     int w = 1 << ((t.format >> 20) & 0xF), h = 1 << ((t.format >> 24) & 0xF);
     if (info.linear) {
         w = static_cast<int>(t.rect >> 16);
