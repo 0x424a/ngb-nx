@@ -657,8 +657,10 @@ int main(int argc, char** argv) {
     bool audio_out = false;     // --audio-out: play through CoreAudio (macOS)
     std::string audio_dev_wav;  // --audio-device-wav <file>: a simulated real-time device, recorded (local only)
     unsigned frames_every = 0;  // --frames N: render through PGRAPH and write every Nth presented frame (local only)
-    // --frames-from-ms T: start that renderer only at guest time T (the run before it is several times faster; state
-    // set before T is not seen, so the first frames after it can be incomplete). Local triage.
+    // --frames-from-ms T: the renderer decodes from boot but draws, presents and writes frames only from guest time T
+    // (HostFrames::Options::draw_from; the run before T stays faster). It used to start the renderer at T, which lost
+    // state the title sets once at boot (Kelvin's texture context DMAs): every texture then failed to map and text drew
+    // as black boxes for the whole run. NGB_HOST_FRAMES_LATE_START=1 restores that late start. Local triage.
     int64_t frames_from_ms = 0;
     std::string prewarm_from;  // --prewarm-from <recipes file>: pipeline recipes merged into the startup prewarm (local, game-derived)
     bool boot_times = false;  // --boot-times: stderr "[bt]" lines with the host epoch ms of the first vblank, flip and every 100th flip
@@ -950,7 +952,11 @@ int main(int argc, char** argv) {
 #ifdef NGB_HOST_PGRAPH
     static std::unique_ptr<ngb::pgraph::HostFrames> frames;
     static std::atomic<bool> frames_ready{false};
-    if (frames_every && frames_from_ms <= 0) {
+    static const bool late_start = [] {
+        const char* e = std::getenv("NGB_HOST_FRAMES_LATE_START");
+        return e && e[0] == '1';
+    }();
+    if (frames_every && (frames_from_ms <= 0 || !late_start)) {
         std::string err;
         ngb::pgraph::HostFrames::Options fo;
         fo.dir = frames_dir;
@@ -958,6 +964,7 @@ int main(int argc, char** argv) {
         fo.flip_wait_ms = det_capture ? 600000 : 50;
         fo.overlay_chord_frame = overlay_chord_frame;
         fo.prewarm_from = prewarm_from;
+        if (frames_from_ms > 0) fo.draw_from = [frames_from_ms] { return ngb::boot::guest_ms() >= frames_from_ms; };
         if (renderer == "dk-shim") {
 #ifdef NGB_HOST_DKSHIM
             fo.open_native = ngb::hostboot::open_dk_shim;
