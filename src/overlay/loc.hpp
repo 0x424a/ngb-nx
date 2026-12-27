@@ -214,6 +214,8 @@ namespace ngb::overlay {
     X(HelpExpDeviceHold, "Device hold cap in ms: 2 or 0 (none). Restart.", "Tope de espera del dispositivo: 2 o 0 ms. Reinicia.") \
     X(HelpExpDynResCadence, "Dynamic-resolution cadence test. Restart.", "Prueba del ritmo de resolución dinámica. Reinicia.") \
     X(HelpExpLoadCaches, "Off turns the faster-loading caches off. Restart.", "Off apaga las cachés de carga rápida. Reinicia.") \
+    X(HelpExpPusherCore, "Pusher runs on core 2, not the renderer's. Restart.", "El pusher usa el núcleo 2, no el del render. Reinicia.") \
+    X(HelpExpPusherTiming, "Logs the pusher's CPU time per chunk. Restart.", "Registra el tiempo de CPU del pusher por bloque. Reinicia.") \
     X(HelpExpOpenHint, "Skips a repeat file check when opening. Restart.", "Evita una comprobación repetida al abrir archivos. Reinicia.") \
     X(HelpExpPusherPark, "Idle pusher spins, then parks. Restart.", "El pusher inactivo espera activo y luego duerme. Reinicia.") \
     X(HelpActCapture, "Saves the next frame to the SD card. Developer use.", "Guarda el siguiente cuadro en la SD. Uso de desarrollo.") \
@@ -303,6 +305,8 @@ namespace ngb::overlay {
     X(ExpDeviceHold, "Device hold cap (test)", "Tope de espera de dispositivo (prueba)") \
     X(ExpDynResCadence, "Dyn-res cadence (test)", "Ritmo de res. dinámica (prueba)") \
     X(ExpLoadCaches, "Load caches (test)", "Cachés de carga (prueba)") \
+    X(ExpPusherCore, "Pusher core (test)", "Núcleo del pusher (prueba)") \
+    X(ExpPusherTiming, "Pusher timing (test)", "Tiempos del pusher (prueba)") \
     X(ExpOpenHint, "Open hint (test)", "Pista de apertura (prueba)") \
     X(ExpPusherPark, "Pusher spin-then-park", "Pusher: espera adaptativa") \
     X(ActCaptureFrame, "Capture next frame (developer, stays on SD)", "Capturar el siguiente fotograma (desarrollo, queda en la SD)") \

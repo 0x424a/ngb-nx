@@ -143,6 +143,12 @@ Result pin_off_guest(int core) {
     return svcSetThreadCoreMask(CUR_THREAD_HANDLE, __builtin_ctzll(m), (u32)m);
 }
 
+// RC16 test flag NGB_PUSHER_CORE=1|2 (ngb-env.txt or the environment; Settings > Lab "Pusher core (test)"): the async pusher on that core
+// instead of the render thread's. Anything else is no request. Read once; src says where it came from.
+int g_pusher_core_req = -1;
+const char* g_pusher_core_src = "default";
+int pusher_core_now() { return platform::pusher_core(g_cores, g_pusher_core_req); }
+
 // Pins the calling thread to its role's core (a no-op when the role is unpinned). Returns the libnx result.
 Result pin_current_thread(platform::ThreadRole r) {
     if (g_cores.ideal(r) < 0) return 0;
@@ -954,12 +960,16 @@ int main(int argc, char** argv) {
     // Core layout (R-05): this (main, presenter) thread goes on its core now; the render thread pins itself on its
     // first method, the boot thread is created on its core below.
     g_cores = choose_cores();
+    if (const char* pc = std::getenv("NGB_PUSHER_CORE"); pc && platform::parse_pusher_core(pc, &g_pusher_core_req)) g_pusher_core_src = "env";
     {
         const Result pr = pin_current_thread(platform::ThreadRole::Presenter);
-        char b[128];
-        std::snprintf(b, sizeof b, "guest=%d render=%d presenter=%d pusher=%d relocated=%d shared=%d rc=0x%x",
-                      g_cores.core[0], g_cores.core[1], g_cores.core[2], platform::pusher_core(g_cores), g_cores.relocated,
-                      g_cores.shared, (unsigned)pr);
+        char b[192];
+        bool honoured = false;
+        const int pcore = platform::pusher_core(g_cores, g_pusher_core_req, &honoured);
+        std::snprintf(b, sizeof b, "guest=%d render=%d presenter=%d pusher=%d pusher_src=%s relocated=%d shared=%d rc=0x%x",
+                      g_cores.core[0], g_cores.core[1], g_cores.core[2], pcore,
+                      g_pusher_core_req >= 0 && honoured ? g_pusher_core_src : g_pusher_core_req >= 0 ? "env-ignored" : "default",
+                      g_cores.relocated, g_cores.shared, (unsigned)pr);
         milestone("THREAD_CORES", b);
     }
 
@@ -1000,7 +1010,7 @@ int main(int argc, char** argv) {
     // NV2A pusher thread (ADR 0033; the default since ASYNC-2, ADR 0041 amendment 3; NGB_PUSHER=sync turns it off):
     // the render core (never the guest's, platform::pusher_core), priority 0x2C, one above the renderer.
     ngb_boot_set_pusher_thread_hook([](void*) {
-        pin_off_guest(platform::pusher_core(g_cores));
+        pin_off_guest(pusher_core_now());
         svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kPusherThreadPriority);
     }, nullptr);
     ngb_boot_set_vblank_pacing(1, [](void* u) { static_cast<platform::InputPump*>(u)->on_guest_vblank(); }, &pump);
