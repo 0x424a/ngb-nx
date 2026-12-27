@@ -650,6 +650,9 @@ int main(int argc, char** argv) {
     const int relaunches = std::getenv("NGB_RELAUNCH") ? std::atoi(std::getenv("NGB_RELAUNCH")) : 0;
     const auto open_mode = relaunches ? std::ios::app : std::ios::trunc;
     ngb::boot::BootOptions o;
+    // Deterministic non-roamable save signatures on the harness (KernelConfig::eeprom_fixed); NGB_EEPROM_FIXED=0 gives
+    // the console's behaviour (the 0xFFFF EEPROM query fails).
+    o.eeprom_fixed = !(std::getenv("NGB_EEPROM_FIXED") && std::getenv("NGB_EEPROM_FIXED")[0] == '0');
     bool crash_handler = std::getenv("NGB_CRASH_HANDLER") && std::strcmp(std::getenv("NGB_CRASH_HANDLER"), "0") != 0;
     std::string log_path;
     std::string audio_wav;      // --audio-wav <file>: the mixed output as a WAV (local only, ADR 0027)

@@ -3,6 +3,9 @@
 #include "kernel.hpp"
 
 #include <algorithm>
+#include <cstdlib>
+
+#include "sha1_hex.hpp"
 
 namespace ngb::kshim {
 
@@ -195,6 +198,7 @@ uint32_t Kernel::ExQueryPoolBlockSize(uint32_t p) { return pool.size_of(p); }
 
 NTSTATUS Kernel::ExQueryNonVolatileSetting(uint32_t index, uint32_t type_va, uint32_t value_va, uint32_t length,
                                            uint32_t result_len_va) {
+    if (index == xc::ALL) return query_eeprom_all(type_va, value_va, length, result_len_va);
     uint32_t value = 0;
     auto o = eeprom_.find(index);
     if (o != eeprom_.end()) value = o->second.second;
@@ -219,6 +223,38 @@ NTSTATUS Kernel::ExQueryNonVolatileSetting(uint32_t index, uint32_t type_va, uin
     mem.wr32(value_va, value);
     if (result_len_va) mem.wr32(result_len_va, 4);
     return st::SUCCESS;
+}
+
+// xc::ALL (see KernelConfig::eeprom_fixed). Unfixed (the default), the query fails exactly as before. The 16 bytes at
+// offset 0x36 of the caller's buffer are what XAPI then keys non-roamable signatures with.
+NTSTATUS Kernel::query_eeprom_all(uint32_t type_va, uint32_t value_va, uint32_t length, uint32_t result_len_va) {
+    if (cfg.eeprom_fixed) {
+        if (length < xc::kEepromSize) return st::BUFFER_TOO_SMALL;
+        mem.fill(value_va, 0, xc::kEepromSize);
+        if (type_va) mem.wr32(type_va, 3);  // REG_BINARY
+        if (result_len_va) mem.wr32(result_len_va, xc::kEepromSize);
+        return st::SUCCESS;
+    }
+    // Off by default, so the console's output is unchanged: NGB_EEPROM_UNSET_DUMP=1 logs a fingerprint of the 16 bytes,
+    // =2 the bytes themselves (local host diagnostics only).
+    const char* d = std::getenv("NGB_EEPROM_UNSET_DUMP");
+    if (d && (d[0] == '1' || d[0] == '2') && length >= 0x46 && eeprom_all_fps_.size() < 64) {
+        uint8_t k[16];
+        mem.read(value_va + 0x36, k, sizeof k);
+        const std::string fp = sha1_hex(k, sizeof k).substr(0, 8);
+        if (std::find(eeprom_all_fps_.begin(), eeprom_all_fps_.end(), fp) == eeprom_all_fps_.end()) {
+            eeprom_all_fps_.push_back(fp);
+            std::string msg = "EEPROM_ALL unset: signature key bytes fp=" + fp;
+            if (d[0] == '2') {
+                static const char* hx = "0123456789abcdef";
+                msg += " bytes=";
+                for (uint8_t b : k) { msg += hx[b >> 4]; msg += hx[b & 15]; }
+            }
+            diag.warn(msg);
+        }
+    }
+    diag.warn("ExQueryNonVolatileSetting: EEPROM value " + hex32(xc::ALL) + " is not emulated");
+    return st::INVALID_PARAMETER;
 }
 
 NTSTATUS Kernel::ExSaveNonVolatileSetting(uint32_t index, uint32_t type, uint32_t value_va, uint32_t length) {

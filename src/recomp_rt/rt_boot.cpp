@@ -564,6 +564,8 @@ int run(const BootOptions& opt, BootReport& rep) {
 #endif
     if (opt.xbox_language >= 1 && opt.xbox_language <= 9) rt->cfg.language = opt.xbox_language;
     rt->cfg.video_flags = opt.xbox_video_flags;
+    rt->cfg.eeprom_fixed = opt.eeprom_fixed;
+    if (opt.eeprom_fixed) rt->log("[boot] EEPROM_ALL fixed (all-zero image; deterministic save signatures, harness only)");
     if (rt->cfg.ram > rt->cfg.window) rt->cfg.ram = rt->cfg.window;
     rt->cfg.roots.root = opt.root;
     rt->cfg.roots.game_dir = platform::game_dir_override(opt.root);  // romfs:/game in an installed title, else ""
