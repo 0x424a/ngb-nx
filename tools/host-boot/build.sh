@@ -66,10 +66,11 @@ if [ "${NGB_CONSOLE_MEM:-0}" = 1 ]; then
   echo "host-boot: console memory layout (NGB_CONSOLE_MEM=1)"
 fi
 # NGB_COVERAGE=1 (local measurement, off by default): RECOMP_ENTRY records which lifted functions run and the runtime
-# writes them to NGB_COVERAGE_OUT at the end of the run (ngb_gen_prelude.h, tools/perf/coverage). Like
-# NGB_CONSOLE_MEM it must reach both the lifted objects and the runtime: use a separate NGB_HOST_OUT.
+# writes them to NGB_COVERAGE_OUT at the end of the run (src/recomp_rt/ngb_gen_cover.h, force-included after the
+# prelude only here; tools/perf/coverage). Like NGB_CONSOLE_MEM it must reach both the lifted objects and the runtime:
+# use a separate NGB_HOST_OUT.
 if [ "${NGB_COVERAGE:-0}" = 1 ]; then
-  prelude="$prelude -DNGB_COVERAGE=1"
+  prelude="$prelude -include $prelude_src/recomp_rt/ngb_gen_cover.h -DNGB_COVERAGE=1"
   RT_CFLAGS="$RT_CFLAGS -DNGB_COVERAGE=1"
   echo "host-boot: function coverage (NGB_COVERAGE=1)"
 fi
