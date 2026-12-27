@@ -232,15 +232,27 @@ int ngb_boot_io_summary(char* out, size_t size) {
     return s.empty() ? 0 : 1;
 }
 
+int ngb_boot_io_live(unsigned long long* out) {
+    ngb::kshim::IoLive l;
+    if (!out || !ngb::kshim::io_live_counters(&l)) return 0;
+    const unsigned long long v[NGB_BOOT_IO_LIVE] = {l.opens, l.open_ns, l.query_ns, l.reads, l.blocked_ns, l.bytes,
+                                                    l.write_ns, l.write_bytes, l.decode_ns, l.zp_read_ns, l.scene_switches};
+    for (int i = 0; i < NGB_BOOT_IO_LIVE; ++i) out[i] = v[i];
+    return 1;
+}
+
+void ngb_boot_io_flush(int commit) { ngb::kshim::io_write_behind_flush(commit != 0); }
+
 int ngb_boot_icall_summary(char* out, size_t size) {
     if (!out || !size) return 0;
     ngb_rt_stats st{};
     ngb_rt_get_stats(&st);
     char targets[640] = {};
     const int any = ngb_rt_icall_miss_summary(targets, sizeof targets);
-    std::snprintf(out, size, "misses=%llu not_code=%llu stray=%llu%s%s", static_cast<unsigned long long>(st.icall_fail),
-                  static_cast<unsigned long long>(st.icall_not_code),
-                  static_cast<unsigned long long>(ngb_rt_console_stray), any ? " " : "", any ? targets : "");
+    std::snprintf(out, size, "misses=%llu not_code=%llu stubs=%llu stray=%llu%s%s",
+                  static_cast<unsigned long long>(st.icall_fail), static_cast<unsigned long long>(st.icall_not_code),
+                  static_cast<unsigned long long>(st.stub_hits), static_cast<unsigned long long>(ngb_rt_console_stray),
+                  any ? " " : "", any ? targets : "");
     return 1;
 }
 

@@ -26,6 +26,7 @@
 #include "kernel.hpp"
 #include "open_prefetch.hpp"
 #include "wait_watch.hpp"
+#include "write_behind_vfs.hpp"
 #if defined(NGB_HAVE_ZSTD)
 #include "zpack_vfs.hpp"
 #endif
@@ -144,6 +145,7 @@ struct Kernel::IoState {
     std::deque<std::shared_ptr<Req>> queue;  // issued and not yet completed, oldest first
     uint64_t next_id = 0;
     bool async = false, thread_safe = false, apc_warned = false;
+    WriteBehindVfs* wb = nullptr;  // NGB_IO_WRITE_BEHIND (owned by Kernel::io_write_behind)
     IoStats st;
     std::FILE* trace = nullptr;
     uint32_t next_trace_id = 0;
@@ -1350,6 +1352,8 @@ void apply_io_env(KernelConfig& c, IoEnvSources& src) {
     src.wr_cache = env_flag("NGB_IO_WR_CACHE", c.io_wr_cache);
     src.fast_list = env_flag("NGB_IO_FAST_LIST", c.io_fast_list);
     src.open_hint = env_flag("NGB_IO_OPEN_HINT", c.io_open_hint);
+    env_flag("NGB_IO_WRITE_BEHIND", c.io_write_behind);
+    env_u32("NGB_IO_WRITE_BEHIND_MB", c.io_write_behind_mb);
     src.open_prefetch = env_flag("NGB_IO_OPEN_PREFETCH", c.io_open_prefetch);
     env_str("NGB_IO_OPEN_PREFETCH_LIST", c.io_open_prefetch_list);
     env_u32("NGB_IO_OPEN_PREFETCH_AHEAD", c.io_open_prefetch_ahead);
@@ -1395,9 +1399,20 @@ uint64_t io_live_blocked_ns() {
     return k ? k->io_stats().blocked_ns : 0;
 }
 
+bool io_live_counters(IoLive* out) {
+    Kernel* k = g_io_kernel.load();
+    return k && out && k->io_live(out);
+}
+
+void io_write_behind_flush(bool commit) {
+    Kernel* k = g_io_kernel.load();
+    if (k) k->io_wb_flush(commit);
+}
+
 std::string io_finish() {
     if (!g_io_kernel) return {};
     Kernel* k = g_io_kernel.exchange(nullptr);
+    k->io_wb_flush(true);   // the harness ends with _Exit: commit the write-behind queue first
     k->io_shutdown_trace();
     return k->io_summary();
 }
@@ -1407,9 +1422,22 @@ IVfs& Kernel::io_setup(IVfs& host_backend, ISched& s) {
     auto counter = std::make_unique<CountingBackend>(host_backend);
     io_->be = counter.get();
     io_backend_counter = std::move(counter);
-    IVfs& backend = *io_backend_counter;
     IoEnvSources src;
     apply_io_env(cfg, src);
+    IVfs* backend_top = io_backend_counter.get();
+    if (cfg.io_write_behind) {   // below everything else: the layers above only see the logical state
+        std::string root0 = cfg.roots.root;
+        while (!root0.empty() && root0.back() == '/') root0.pop_back();
+        WriteBehindVfs::Options o;
+        o.prefix = root0 + "/cache";
+        o.max_bytes = static_cast<size_t>(std::max<uint32_t>(cfg.io_write_behind_mb, 1)) << 20;
+        o.on_event = [this](const std::string& m) { diag.info(m); };
+        auto wb = std::make_unique<WriteBehindVfs>(*io_backend_counter, o);
+        io_->wb = wb.get();
+        backend_top = wb.get();
+        io_write_behind = std::move(wb);
+    }
+    IVfs& backend = *backend_top;
     io_->wr_cache = cfg.io_wr_cache;  // after the env: NGB_IO_WR_CACHE may set it
     {
         auto from = [](bool env) { return env ? "env" : "config"; };
@@ -1568,6 +1596,12 @@ void Kernel::io_shutdown_trace() {
     }
 }
 
+void Kernel::io_wb_flush(bool commit) {
+    if (!io_ || !io_->wb) return;
+    if (commit) io_->wb->flush_all();
+    else io_->wb->drain_all();
+}
+
 Kernel::IoStats Kernel::io_stats() const {
     std::lock_guard<std::mutex> g(io_->mu);
     IoStats s = io_->st;
@@ -1595,6 +1629,28 @@ Kernel::IoStats Kernel::io_stats() const {
         s.wr_stat_misses = io_->wr_stat_misses;
     }
     return s;
+}
+
+bool Kernel::io_live(IoLive* out) const {
+    if (!io_) return false;
+    const IoStats s = io_stats();
+    out->opens = s.opens;
+    out->open_ns = s.open_ns;
+    out->query_ns = s.query_dir_ns + s.query_info_ns + s.query_attr_ns;
+    out->reads = s.reads;
+    out->blocked_ns = s.blocked_ns;
+    out->bytes = s.bytes;
+    out->write_ns = s.write_ns;
+    out->write_bytes = s.write_bytes;
+#if defined(NGB_HAVE_ZSTD)
+    if (io_->zpack) {
+        const ZpackStats z = io_->zpack->stats();
+        out->decode_ns = z.decode_ns;
+        out->zp_read_ns = z.read_ns;
+        out->scene_switches = z.scene_switches;
+    }
+#endif
+    return true;
 }
 
 std::string Kernel::io_summary() const {
@@ -1681,7 +1737,16 @@ std::string Kernel::io_summary() const {
 #else
     (void)n;
 #endif
-    return b;
+    std::string out = b;
+    if (io_ && io_->wb) {
+        const WriteBehindVfs::Stats w = io_->wb->stats();
+        char t[200];
+        std::snprintf(t, sizeof t, " wb=1 wb_writes=%llu wb_mb=%.1f wb_max_kb=%llu wb_full_waits=%llu wb_commits=%llu wb_fail=%llu wb_wt=%d",
+                      (unsigned long long)w.writes_queued, w.bytes_queued / 1048576.0, (unsigned long long)(w.max_queued_bytes >> 10),
+                      (unsigned long long)w.full_waits, (unsigned long long)w.commits, (unsigned long long)w.failures, w.write_through ? 1 : 0);
+        out += t;
+    }
+    return out;
 }
 
 bool Kernel::io_set_cache_mb(uint32_t general_mb, uint32_t hot_mb) {

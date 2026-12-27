@@ -25,6 +25,7 @@
 // wall clock: the "30 (full speed)" frame-rate option). Pure: guest memory and the clock come in through callbacks, so the
 // host tests drive it with a synthetic frame loop (tests/recomp_rt/test_game_speed.cpp).
 #pragma once
+#include <cstdlib>
 #include <cstdint>
 
 namespace ngb::rt {
@@ -40,8 +41,12 @@ struct GameSpeedConfig {
     bool addresses_known() const { return ticks_addr && ran_addr && present_addr; }
     uint32_t max_ticks = 4;             // catch-up cap: below 15 frames a second the game slows down instead (no spiral)
     int64_t period_ns = 16'666'667;
-    int up_frames = 2;                  // consecutive frames over 1.15 periods before interval two (two ticks or more)
-    int down_frames = 45;               // consecutive frames under 0.85 of a period before back to interval one
+    int up_frames = 2;                  // consecutive frames over up_pct % of a period before interval two (two ticks or more)
+    int down_frames = 45;               // consecutive frames under down_pct % of a period before back to interval one
+    // RC16 L2 (A/B, NGB_GAME_SPEED_UP_PCT / NGB_GAME_SPEED_DOWN_PCT, Lab "60 fps thresholds (test)"): the cadence band in
+    // percent of a period. 115 / 85 (19.2 / 14.2 ms at 60 Hz) are the ADR 0040 values; a higher down_pct lets a frame that
+    // nearly fits 60 return there. Kept to up_pct in 101..150 and down_pct at least 10 points under it (game_speed_pcts_from()).
+    int up_pct = 115, down_pct = 85;
     // On by default since rc7 (supervisor: stability over reaching 60 quickly; NGB_GAME_SPEED_BACKOFF=0 is the A/B back,
     // the rc6 behaviour): back off the step down to interval one
     // when it does not hold. A GPU-bound scene whose GPU work hides behind interval two (the guest runs ahead, frames
@@ -72,6 +77,23 @@ struct GameSpeedConfig {
     int light_frames = 20;
     int light_cooldown = 300, light_cooldown_max = 1800;
 };
+
+// The cadence band from the env values (null: unset): up in 101..150, down in 50..149 and at least kGameSpeedMinGap points
+// under up (a narrower band would flap between 30 and 60: it is narrowed from below); anything else keeps the defaults
+// (115 / 85). Pure, for rt_boot and the tests.
+constexpr int kGameSpeedMinGap = 10;
+inline void game_speed_pcts_from(const char* up, const char* down, int* up_pct, int* down_pct) {
+    auto num = [](const char* e, int lo, int hi, int dflt) {
+        if (!e || !*e) return dflt;
+        char* end = nullptr;
+        const long v = std::strtol(e, &end, 10);
+        return (end && *end == '\0' && v >= lo && v <= hi) ? static_cast<int>(v) : dflt;
+    };
+    const int u = num(up, 101, 150, 115);
+    const int d = num(down, 50, 149, 85);
+    *up_pct = u;
+    *down_pct = d <= u - kGameSpeedMinGap ? d : u - kGameSpeedMinGap;
+}
 
 struct GameSpeedStats {
     uint64_t frames = 0;        // guest flips seen
@@ -188,12 +210,12 @@ private:
         if (busy_ns > Pn * 205 / 100) {
             over_ = fit_ = light_run_ = 0;
             if (two_ && ++late_ >= 2) two_ = false, late_ = 0;
-        } else if (busy_ns > Pn * 115 / 100) {
+        } else if (busy_ns > Pn * c_.up_pct / 100) {
             fit_ = late_ = light_run_ = 0;
             if (!two_ && busy_ns <= Pn * 190 / 100 && ++over_ >= c_.up_frames) two_ = true, over_ = 0, snap = 2;
         } else {
             over_ = late_ = 0;
-            if (two_ && busy_ns <= Pn * 85 / 100) {
+            if (two_ && busy_ns <= Pn * c_.down_pct / 100) {
                 // The light path needs the backoff's bookkeeping (its bounce detection): off with NGB_GAME_SPEED_BACKOFF=0.
                 const bool light = c_.light_down && c_.down_backoff && busy_ns <= Pn * c_.light_pct / 100;
                 light_run_ = light ? light_run_ + 1 : 0;

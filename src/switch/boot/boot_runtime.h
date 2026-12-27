@@ -82,6 +82,12 @@ void ngb_boot_set_pusher_thread_hook(void (*on_start)(void*), void* user);
 // Counters of the game's file I/O so far (reads, blocked_ms, max_stall_ms, zpack hit rate), one line, no names. Copies at
 // most size-1 bytes; returns 0 and an empty string when the kernel is not up. Safe to call from the presenter thread.
 int ngb_boot_io_summary(char* out, size_t size);
+// RC16 LOAD_TL: out[NGB_BOOT_IO_LIVE] = opens, open ns, query ns, reads, blocked ns, bytes read, write ns, bytes written,
+// zpack decode ns, zpack backend read ns, zpack scene switches (cumulative). 1 when a kernel is live, else 0 and out untouched.
+enum { NGB_BOOT_IO_LIVE = 11 };
+int ngb_boot_io_live(unsigned long long* out);
+// Write-behind (NGB_IO_WRITE_BEHIND): 0 = apply the queued cache-drive writes (pause/suspend), 1 = also commit the pending files (exit). No-op when off.
+void ngb_boot_io_flush(int commit);
 // Missed indirect calls so far, one line "misses=N not_code=M" (rc11: a call to a target with no translated function is skipped with
 // eax = 0; any non-zero count in a diag names a lift gap to feed to the annotation set). Always 1.
 int ngb_boot_icall_summary(char* out, size_t size);

@@ -28,6 +28,9 @@ TESTS += test_zcull
 # G5a shadow PCF by screen size (shadow_pcf_size.hpp); generic test_% rule.
 TESTS += test_shadow_pcf_size
 
+# RC16 L3 shader-key miss log (shader_miss_log.hpp); generic test_% rule.
+TESTS += test_shader_miss_log
+
 all: $(addprefix $(BUILD)/,$(TESTS)) $(BUILD)/ngb-scene-tool
 
 $(BUILD)/obj/%.o: %.cpp $(LIB_HDR)

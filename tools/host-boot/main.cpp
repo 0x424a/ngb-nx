@@ -27,6 +27,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include "vblank.hpp"  // ADR 0040: --realtime
+#include "load_timeline.hpp"  // --load-tl (LOAD_TL)
 #include "io_model_vfs.hpp"  // --io-model / NGB_HOST_IO_MODEL, NGB_HOST_IO_TRACE
 #ifdef NGB_HOST_PGRAPH
 #include "host_frames.hpp"  // src/pgraph (ADR 0025): --frames
@@ -656,8 +657,10 @@ int main(int argc, char** argv) {
     bool audio_out = false;     // --audio-out: play through CoreAudio (macOS)
     std::string audio_dev_wav;  // --audio-device-wav <file>: a simulated real-time device, recorded (local only)
     unsigned frames_every = 0;  // --frames N: render through PGRAPH and write every Nth presented frame (local only)
-    // --frames-from-ms T: start that renderer only at guest time T (the run before it is several times faster; state
-    // set before T is not seen, so the first frames after it can be incomplete). Local triage.
+    // --frames-from-ms T: the renderer decodes from boot but draws, presents and writes frames only from guest time T
+    // (HostFrames::Options::draw_from; the run before T stays faster). It used to start the renderer at T, which lost
+    // state the title sets once at boot (Kelvin's texture context DMAs): every texture then failed to map and text drew
+    // as black boxes for the whole run. NGB_HOST_FRAMES_LATE_START=1 restores that late start. Local triage.
     int64_t frames_from_ms = 0;
     std::string prewarm_from;  // --prewarm-from <recipes file>: pipeline recipes merged into the startup prewarm (local, game-derived)
     bool boot_times = false;  // --boot-times: stderr "[bt]" lines with the host epoch ms of the first vblank, flip and every 100th flip
@@ -670,6 +673,7 @@ int main(int argc, char** argv) {
     // --frame-log <csv> (ADR 0038, local): one row per vblank from --frame-log-from-ms: guest ms, CPU ns of the guest
     // thread since the previous row, CPU ns of the whole process since the previous row (the difference is the render,
     // audio and pusher threads). The stability suite turns these into estimated frame times; no game data in the file.
+    std::string load_tl_path = std::getenv("NGB_HOST_LOAD_TL") ? std::getenv("NGB_HOST_LOAD_TL") : "";  // --load-tl overrides
     std::string frame_log_path;
     unsigned prefill_z_n = std::getenv("NGB_HOST_PREFILL_Z") ? static_cast<unsigned>(std::atoi(std::getenv("NGB_HOST_PREFILL_Z"))) : 0;
     std::string io_model_text = std::getenv("NGB_HOST_IO_MODEL") ? std::getenv("NGB_HOST_IO_MODEL") : "";  // --io-model overrides
@@ -735,6 +739,7 @@ int main(int argc, char** argv) {
         else if (a == "--deterministic-capture") det_capture = true;
         else if (a == "--renderer" && v) renderer = argv[++i];
         else if (a == "--frame-log" && v) frame_log_path = argv[++i];
+        else if (a == "--load-tl" && v) load_tl_path = argv[++i];
         else if (a == "--io-model" && v) io_model_text = argv[++i];
         else if (a == "--prefill-z" && v) prefill_z_n = static_cast<unsigned>(std::atoi(argv[++i]));
         else if (a == "--frame-log-from-ms" && v) frame_log_from_ms = std::atoll(argv[++i]);
@@ -825,7 +830,7 @@ int main(int argc, char** argv) {
                                  "[--frames N [--frames-dir <dir>] [--frames-from-ms T] [--overlay-chord-frame K] [--renderer vulkan|dk-shim]] [--sample-ms N] "
                                  "[--input-script <file>] [--timeline <file>] [--audio-wav <file>] [--audio-out] "
                                  "[--audio-timeline <csv>] [--perf-window-ms N] [--pusher sync|async] [--prewarm-from <recipes file>] "
-                                 "[--io-model <spec>] [--prefill-z N] [--deterministic-capture] [--frame-log <csv> [--frame-log-from-ms N]] [--realtime] [--game-speed off|measure|auto|lock30] [--throttle-flip-ms N] "
+                                 "[--io-model <spec>] [--load-tl <file>] [--prefill-z N] [--deterministic-capture] [--frame-log <csv> [--frame-log-from-ms N]] [--realtime] [--game-speed off|measure|auto|lock30] [--throttle-flip-ms N] "
                                  "[--realtime-from-ms T --load vblank-fixed:N|vblank-jitter:A:B|guest-jitter:A:B|guest-stall:P:L|render:A:B|gpu:A:B ...] [--flip-log <csv>]\n", argv[0]);
             return 2;
         }
@@ -947,7 +952,11 @@ int main(int argc, char** argv) {
 #ifdef NGB_HOST_PGRAPH
     static std::unique_ptr<ngb::pgraph::HostFrames> frames;
     static std::atomic<bool> frames_ready{false};
-    if (frames_every && frames_from_ms <= 0) {
+    static const bool late_start = [] {
+        const char* e = std::getenv("NGB_HOST_FRAMES_LATE_START");
+        return e && e[0] == '1';
+    }();
+    if (frames_every && (frames_from_ms <= 0 || !late_start)) {
         std::string err;
         ngb::pgraph::HostFrames::Options fo;
         fo.dir = frames_dir;
@@ -955,6 +964,7 @@ int main(int argc, char** argv) {
         fo.flip_wait_ms = det_capture ? 600000 : 50;
         fo.overlay_chord_frame = overlay_chord_frame;
         fo.prewarm_from = prewarm_from;
+        if (frames_from_ms > 0) fo.draw_from = [frames_from_ms] { return ngb::boot::guest_ms() >= frames_from_ms; };
         if (renderer == "dk-shim") {
 #ifdef NGB_HOST_DKSHIM
             fo.open_native = ngb::hostboot::open_dk_shim;
@@ -1144,7 +1154,72 @@ int main(int argc, char** argv) {
         sampler->start();
 #endif
     }
+    // --load-tl <file> (or NGB_HOST_LOAD_TL): the console's LOAD_TL timeline (src/platform/load_timeline.hpp) from a sampler
+    // thread, with the slow-storage model's slept time as mdl=. Diagnostics only; the file names no game data.
+    static std::atomic<bool> tl_stop{false};
+    static std::thread tl_thread;
+    static ngb::platform::LoadTimeline tl_line;
+    static std::vector<std::string> tl_out;
+    if (!load_tl_path.empty() && ngb::platform::LoadTimeline::enabled_from_env(std::getenv("NGB_LOAD_TL"))) {
+        if (inside_git_checkout(load_tl_path)) {
+            std::fprintf(stderr, "--load-tl: refused, %s is inside a git checkout\n", load_tl_path.c_str());
+            return 2;
+        }
+        static const thread_act_t tl_guest_port = pthread_mach_thread_np(pthread_self());   // the guest runs on this thread
+        tl_thread = std::thread([]() {
+            const auto t0 = std::chrono::steady_clock::now();
+            auto cpu_ms = []() -> double {
+                thread_basic_info_data_t bi;
+                mach_msg_type_number_t n = THREAD_BASIC_INFO_COUNT;
+                if (thread_info(tl_guest_port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&bi), &n) != KERN_SUCCESS) return -1.0;
+                return ((bi.user_time.seconds + bi.system_time.seconds) * 1000000.0 + bi.user_time.microseconds + bi.system_time.microseconds) / 1000.0;
+            };
+            auto sample = [&](bool force) {
+                const double wall = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                if (!force && !tl_line.due(wall)) return;
+                ngb::platform::LoadTlCum c;
+                ngb::kshim::IoLive io;
+                c.io_ok = ngb::kshim::io_live_counters(&io);
+                if (!c.io_ok) return;
+                const ngb::boot::GuestClock gc = ngb::boot::guest_clock();
+                c.wall_ms = wall;
+                c.guest_ms = gc.guest_ns / 1e6;
+                c.hold_ms = gc.device_wait_ns / 1e6;
+                c.cpu_ms = cpu_ms();
+                c.vblank_wait_ms = ngb::glue::vblank_clock().waited_ns / 1e6;
+                c.flips = static_cast<double>(ngb::boot::live_counters().nv2a_flips);
+                c.opens = static_cast<double>(io.opens);
+                c.open_ms = io.open_ns / 1e6;
+                c.query_ms = io.query_ns / 1e6;
+                c.reads = static_cast<double>(io.reads);
+                c.read_ms = io.blocked_ns / 1e6;
+                c.read_bytes = static_cast<double>(io.bytes);
+                c.write_ms = io.write_ns / 1e6;
+                c.write_bytes = static_cast<double>(io.write_bytes);
+                c.decode_ms = io.decode_ns / 1e6;
+                c.backend_read_ms = io.zp_read_ns / 1e6;
+                c.scene_switches = static_cast<double>(io.scene_switches);
+                if (const ngb::hostboot::IoModelVfs* m = ngb::hostboot::live_io_model().load()) c.model_ms = m->counters().wall_delay_ns / 1e6;
+                for (std::string& l : tl_line.feed(c, "harness")) tl_out.push_back(std::move(l));
+            };
+            while (!tl_stop.load()) {
+                sample(false);
+                std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            }
+        });
+    }
     const int rc = ngb::boot::run(o, r);
+    if (tl_thread.joinable()) {
+        tl_stop = true;
+        tl_thread.join();
+        for (std::string& l : tl_line.finish()) tl_out.push_back(std::move(l));
+        if (std::FILE* tf = std::fopen(load_tl_path.c_str(), "w")) {
+            for (const std::string& l : tl_out) std::fprintf(tf, "%s\n", l.c_str());
+            std::fclose(tf);
+        } else {
+            std::fprintf(stderr, "--load-tl: cannot write %s\n", load_tl_path.c_str());
+        }
+    }
     if (sampler) {
         sampler->stop();
         if (watch) {

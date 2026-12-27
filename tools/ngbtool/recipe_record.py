@@ -14,6 +14,10 @@ cache still prewarms its pipelines.
    package's cache/shader-recipes.bin and updates MANIFEST.json (file_list entry and the shader_recipes count), so
    `ngb package --verify` still passes.
 
+With --no-build (needs --harness) step 1 is skipped: only the build state is read, no stage runs and the build folder is
+not changed. Without it the recorder refuses to build when there is no annotation set to build with (the stages would
+re-lift on the toolkit's discovery alone) or when the build folder holds a `.ngb-protected` file.
+
 The routes and the list are yours: game-derived, local only, never committed (no route ships in the repository; the
 format and a synthetic example are in docs/BUILDING.md). `ngb install --record-recipes <routes>` does the same before
 packaging and ships the recorded list with any --recipes lists (off by default).
@@ -37,7 +41,8 @@ MIN_ROUTE_MS = 60_000
 MAX_ROUTE_MS = 900_000               # one harness run is at most 15 min of guest time
 ROUTE_TAIL_MS = 20_000               # guest time after a route's last press (the scene it leads to loads and draws)
 WALL_LIMIT_S = 900
-LOCK_GAP_S = 30                      # wait between two holds of the shared heavy lock (one run per hold)
+LOCK_GAP_S = 30
+PROTECTED_MARK = ".ngb-protected"    # a build folder holding this file is never built into by the recorder                      # wait between two holds of the shared heavy lock (one run per hold)
 DEFAULT_MIN_FREE_GB = 20
 LIFT_STAGE = "promote-registers"     # last stage the harness needs (build.lift_dir picks the newest lift folder)
 
@@ -351,6 +356,24 @@ def _mkdirs(p: str) -> str:
     return p
 
 
+def build_guard(opts: build.Options, no_build: bool, harness: Optional[str]) -> Optional[str]:
+    """Why the build stages must not run before recording (None: they may). With a harness given they are not needed at
+    all (no_build); a build folder marked protected, or no annotation set to build with, would only re-lift on the
+    toolkit's discovery alone and overwrite a good lift (2026-12-27: a recording without NGB_ANNOTATIONS_ROOT did)."""
+    if no_build:
+        if not harness:
+            return "--no-build needs --harness (an ngb-host-boot built from this lift)"
+        return None
+    if os.path.exists(os.path.join(opts.out, PROTECTED_MARK)):
+        return ("the build folder %s is marked protected (%s): record with --no-build --harness <binary>, or with "
+                "--build-out <a copy>" % (opts.out, PROTECTED_MARK))
+    root = opts.annotations_root
+    if not (root and os.path.isdir(root) and any(os.path.isdir(os.path.join(root, d)) for d in os.listdir(root))):
+        return ("no annotation set under %s: the build stages would lift on the toolkit's discovery alone; set "
+                "NGB_ANNOTATIONS_ROOT, or record with --no-build --harness <binary>" % (root or "(unset)"))
+    return None
+
+
 def run_cli(opts: build.Options, a, out=None) -> int:
     out = out or sys.stdout
 
@@ -367,12 +390,23 @@ def run_cli(opts: build.Options, a, out=None) -> int:
     except RecordError as e:
         say("error: %s" % e)
         return build.EXIT_USAGE
-    opts.until = LIFT_STAGE
-    code = build.run(opts, out=out)
-    if code != build.EXIT_OK or opts.dry_run:
+    no_build = getattr(a, "no_build", False)
+    why = build_guard(opts, no_build, a.harness)
+    if why:
+        say("refused: %s" % why)
+        return build.EXIT_REFUSED
+    if no_build:
+        # Harness only: the build state is read (extracted game files), no stage runs, nothing in the build folder changes.
         if opts.dry_run:
-            say("then: %d route(s) on the host harness -> %s" % (len(routes), a.recipes_out))
-        return code
+            say("no build stages (--no-build); %d route(s) on %s -> %s" % (len(routes), a.harness, a.recipes_out))
+            return build.EXIT_OK
+    else:
+        opts.until = LIFT_STAGE
+        code = build.run(opts, out=out)
+        if code != build.EXIT_OK or opts.dry_run:
+            if opts.dry_run:
+                say("then: %d route(s) on the host harness -> %s" % (len(routes), a.recipes_out))
+            return code
     cache = opts.cache or paths.default_cache_dir(env)
     lock = None
     if a.heavy_lock:
@@ -439,6 +473,8 @@ def register(sub) -> None:
     r.add_argument("--annotation-set", help="as for `ngb build`")
     r.add_argument("--cache", help="cache folder (harness build, run folders; default: $NGB_CACHE or $NGB_LOCAL/cache)")
     r.add_argument("--offline", action="store_true")
+    r.add_argument("--no-build", action="store_true",
+                   help="run no build stage: only read the build state and record with --harness (never re-lifts)")
     add_record_args(r)
     r.set_defaults(func=_cmd_record)
     d = rs.add_parser("diff", help="coverage of two lists at 1x: counts and the recipes only in each")

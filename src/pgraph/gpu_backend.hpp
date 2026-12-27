@@ -208,6 +208,8 @@ public:
     virtual GpuPrewarmPhase prewarm_phase() = 0;
     virtual void end_prewarm_phase(bool skipped) = 0;
     virtual GpuPipelineStats pipeline_stats() const = 0;
+    // RC16 L3: shader-key misses not reported yet (gfx/shader_miss_log.hpp), as diag lines; empty when the backend keeps none.
+    virtual std::vector<std::string> shader_miss_lines() { return {}; }
     virtual GpuPipelineStats pipeline_stats_published() const = 0;   // any thread: the copy published at the last flip
     virtual StageModuleCounts stage_module_counts() const = 0;
 

@@ -94,6 +94,7 @@
 #include "settings_bridge.hpp"
 #include "cheats.hpp"
 #include "guest_rate.hpp"
+#include "load_timeline.hpp"
 #include "thread_cores.hpp"
 #include "env_file.hpp"
 #include "renderer_guard.hpp"
@@ -1505,7 +1506,7 @@ int main(int argc, char** argv) {
     // The pause gate lives in boot_runtime.cpp; this adapter forwards to it through the C interface.
     struct BootPause final : overlay::IGamePause {
         bool want = false;
-        void set_paused(bool p) override { want = p; ngb_boot_pause(p ? 1 : 0); }
+        void set_paused(bool p) override { want = p; if (p) ngb_boot_io_flush(0); ngb_boot_pause(p ? 1 : 0); }
         bool paused() const override { return want; }
         bool parked() const override { return ngb_boot_parked() != 0; }
     } pause;
@@ -1835,6 +1836,9 @@ int main(int argc, char** argv) {
     // Not proven on the console: PRESENT_SCHED lines carry what one run needs to judge it (see the doc).
     const int sched_env = [] { const char* e = std::getenv("NGB_PRESENT_SCHED"); return e && e[0] == '1' ? 1 : e && e[0] == '0' ? 0 : -1; }();
     bool sched_on = false;   // decided in apply_pacing (the env, else the profile's even30)
+    // RC16 L2, opt-in (NGB_PRESENT_NEW_ONLY=1): no present without something new (present::PresentGate).
+    present::PresentGate present_gate(present::PresentGate::enabled_from_env(std::getenv("NGB_PRESENT_NEW_ONLY")));
+    if (present_gate.on()) milestone("PRESENT_NEW_ONLY", "on (NGB_PRESENT_NEW_ONLY=1): repeats of the held frame with nothing on top are skipped");
     present::PresentScheduler sched;
     struct SchedLoop {
         bool active = false, fresh = true;        // this cycle was decided by the scheduler; it allows a new game frame
@@ -2047,6 +2051,7 @@ int main(int argc, char** argv) {
     // path only, cumulative; dup_run_max is the longest run of repeats, in presents. Counters only.
     struct PresentCount {
         unsigned long long total = 0, unique = 0, dup = 0, dup_run = 0, dup_run_max = 0, runs_ge3 = 0;
+        unsigned long long skipped = 0;   // RC16 L2: repeats not presented at all (NGB_PRESENT_NEW_ONLY)
     } present_count;
     auto hitch_frame = [&](double ms) {
         const boot::GameFrames::PipeCounters pc = frames.pipe_counters();
@@ -2339,6 +2344,8 @@ int main(int argc, char** argv) {
             // GameFrames owns it; after an R-06 fallback to the CPU renderer it may be gone, so only while it still draws.
             if (dk_diag && frames.kind() != boot::GameFrames::Kind::Cpu) diag_note(sw::dk_status_line(*dk_diag));
 #endif
+            // RC16 L3: shader keys a draw needed before they were ready (recipes / pack coverage), new ones only.
+            for (const std::string& ml : frames.shader_miss_lines()) diag_note(ml);
             {   // RC13 C2: device_wait_ms above split by what the pusher was doing (same cadence, cumulative, log only)
                 long long dw[NGB_BOOT_DEV_WAIT] = {};
                 ngb_boot_dev_wait(dw);
@@ -2383,7 +2390,7 @@ int main(int argc, char** argv) {
                               present_count.total, present_count.unique, present_count.dup,
                               100.0 * static_cast<double>(present_count.unique) / static_cast<double>(present_count.total),
                               present_count.dup_run_max, present_count.runs_ge3);
-                diag_note(b);
+                diag_note(std::string(b) + (present_gate.on() ? " skipped=" + std::to_string(present_count.skipped) : std::string()));
             }
             // rc11: UNDER30 per scene class (src/gfx/under30.hpp, docs/perf/UNDER30.md), cumulative since boot.
             if (pgraph::PgraphTap* tap = frames.tap()) {
@@ -2742,6 +2749,53 @@ int main(int argc, char** argv) {
 #endif
         const u64 t = now_ms();
         poll_progress(t);
+        {   // RC16 LOAD_TL: a window of the load timeline every ~250 ms (one clock compare otherwise). Diagnostics only;
+            // NGB_LOAD_TL=0 turns it off.
+            static platform::LoadTimeline load_tl = [] {
+                platform::LoadTimeline tl;
+                tl.set_enabled(platform::LoadTimeline::enabled_from_env(std::getenv("NGB_LOAD_TL")));
+                return tl;
+            }();
+            if (load_tl.due(static_cast<double>(t))) {
+                platform::LoadTlCum c;
+                unsigned long long io[NGB_BOOT_IO_LIVE] = {};
+                c.io_ok = ngb_boot_io_live(io) != 0;
+                if (c.io_ok) {
+                    c.wall_ms = static_cast<double>(t);
+                    long long gc[NGB_BOOT_GUEST_CLOCK] = {};
+                    ngb_boot_guest_clock(gc);
+                    c.guest_ms = static_cast<double>(gc[0]);
+                    c.hold_ms = static_cast<double>(gc[2]);
+                    const std::int64_t cpu = thread_cpu_ns(boot_thread.handle);
+                    c.cpu_ms = cpu >= 0 ? static_cast<double>(cpu) / 1e6 : -1.0;
+                    const boot::GameFrames::RenderPhases rph = frames.render_phases();
+                    c.gpu_ms = rph.valid ? static_cast<double>(rph.gpu_us) / 1e3 : -1.0;
+                    if (pgraph::PgraphTap* tap = frames.tap()) {
+                        const pgraph::PgraphTap::Counters tc = tap->counters();
+                        c.flip_wait_ms = static_cast<double>(tc.flip_wait_us + tc.full_wait_us) / 1e3;
+                    }
+                    unsigned long long vb = 0, rean = 0;
+                    long long lw = 0, nw = 0, waited = 0;
+                    ngb_boot_vblank_clock(&vb, &lw, &nw, &rean, &waited);
+                    c.vblank_wait_ms = static_cast<double>(waited) / 1e6;
+                    unsigned long long plc[NGB_BOOT_LIVE_COUNTERS] = {};
+                    ngb_boot_live_counters(plc, NGB_BOOT_LIVE_COUNTERS);
+                    c.flips = static_cast<double>(plc[6]);
+                    c.opens = static_cast<double>(io[0]);
+                    c.open_ms = static_cast<double>(io[1]) / 1e6;
+                    c.query_ms = static_cast<double>(io[2]) / 1e6;
+                    c.reads = static_cast<double>(io[3]);
+                    c.read_ms = static_cast<double>(io[4]) / 1e6;
+                    c.read_bytes = static_cast<double>(io[5]);
+                    c.write_ms = static_cast<double>(io[6]) / 1e6;
+                    c.write_bytes = static_cast<double>(io[7]);
+                    c.decode_ms = static_cast<double>(io[8]) / 1e6;
+                    c.backend_read_ms = static_cast<double>(io[9]) / 1e6;
+                    c.scene_switches = static_cast<double>(io[10]);
+                }
+                for (const std::string& l : load_tl.feed(c, boot_stage_name(boot_progress_get().stage))) diag_note(l);
+            }
+        }
         {
             // Memory peaks (ADR 0030 item n): the process's used memory and the heap, about once a second.
             static unsigned n = 0;
@@ -3305,6 +3359,17 @@ int main(int argc, char** argv) {
                 present::build_shader_progress(dl, pres->extent(), shader_progress.shown_left());
         }
         session.draw(dl);
+#if NGB_HAVE_PGRAPH_VK
+        // RC16 L2 (opt-in): a repeat of the held frame with nothing drawn on top is not presented; the display keeps the
+        // image and the loop waits for the next vsync. It was counted as a dup above: counted as skipped instead.
+        if (present_gate.skip(vsync_woke, gpu_path && have_gpu_frame, took_gpu, !dl.cmds.empty() || session.menu().is_open())) {
+            if (present_count.total) --present_count.total;
+            if (present_count.dup) --present_count.dup;
+            if (present_count.dup_run) --present_count.dup_run;
+            ++present_count.skipped;
+            continue;
+        }
+#endif
         // Software hold only when the display cannot hold frames itself (no swap interval): never present earlier than
         // the previous present plus the cadence (PresentPacer). With FIFO interval N the display does it.
         if (const std::int64_t w = pacer.wait_before_present(now_ns())) svcSleepThread(w);
@@ -3559,6 +3624,7 @@ int main(int argc, char** argv) {
                                                 [](std::uint64_t ms) { svcSleepThread(static_cast<s64>(ms) * 1000000); });
         milestone(stopped ? "GUEST_STOPPED" : "SHUTDOWN_TIMEOUT", stopped ? "" : "guest budget_ms=" + std::to_string(boot::kJoinBudgetMs));
     }
+    ngb_boot_io_flush(1);   // write-behind: commit what the guest copied to the cache drives (no-op when off)
     if (sampler && profiler) {
         sampler->stop();
         profiler->finish(sampler->now_ms());

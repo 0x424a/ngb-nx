@@ -111,6 +111,12 @@ int ngb_rt_icall_strict(void);
  * further targets) into `out` and returns 1, or 0 when nothing was missed. A target's first miss is logged once
  * ("[ngb-rt] icall-miss: ..."); repeats are logged again when its count reaches 10, 100, 1000, ... */
 int ngb_rt_icall_miss_summary(char *out, size_t size);
+/* Unresolved direct-call stubs (recomp_stubs_unresolved.c, routed here by tools/ngbtool/stubcount.py): a direct call
+ * or jump to an address discover did not detect. The stub skips the call as before; this counts it (stats
+ * stub_hits, "stub_targets=" in ngb_rt_icall_miss_summary) and logs the first hit per target ("[ngb-rt] stub: ...")
+ * plus a repeat line at 10, 100, 1000, ... hits. esp is the guest esp at the stub, so [esp] is the caller's return
+ * address. */
+void ngb_rt_stub_hit(uint32_t va, uint32_t esp);
 void ngb_rt_set_icall_strict(int mode);
 /* Indirect-call target sets (ADR 0030 item d). Lifted code that went through the devirtualise stage
  * (tools/ngbtool/devirt.py) reports every indirect call and indirect tail jump through NGB_ICALL_SITE
@@ -139,7 +145,7 @@ int ngb_rt_cov_flush(void);
 /* Counters for diagnostics and tests. */
 typedef struct ngb_rt_stats {
     uint64_t kernel_calls, kernel_unattached, icall_fail, icall_not_code, unimpl, port_in, port_out, spin_pauses,
-        debug_prints, entry_checkpoints;
+        debug_prints, entry_checkpoints, stub_hits;
 } ngb_rt_stats;
 void ngb_rt_get_stats(ngb_rt_stats *out);
 

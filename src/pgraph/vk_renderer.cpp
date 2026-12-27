@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "../gfx/hash.hpp"
 #include "../platform/prof_hooks.hpp"
 #include "vk_renderer.hpp"
 #include <cstdio>
@@ -2019,11 +2020,19 @@ void VkNvRenderer::request(const PipeKey& k, const gfx::SpecConstants& spec, boo
             if (moved) {
                 ++pstats_.spec_promoted;
                 wcv_.notify_all();
+                // RC16 L3: prewarmed from the recipes but needed before it was built.
+                const std::vector<std::uint8_t> rec = encode_req(k, spec);
+                miss_log_.record(gfx::fnv1a64(rec.data(), rec.size()), "late");
             }
         }
         return;
     }
-    if (!prewarm) spec_demanded_.insert(k);
+    if (!prewarm) {
+        spec_demanded_.insert(k);
+        // RC16 L3: a draw needed a pipeline no recipe asked for (the uber shader draws it until it is built).
+        const std::vector<std::uint8_t> rec = encode_req(k, spec);
+        miss_log_.record(gfx::fnv1a64(rec.data(), rec.size()), "spec");
+    }
     SpecReq q;
     q.key = k;
     q.rp = render_pass_of(k);
