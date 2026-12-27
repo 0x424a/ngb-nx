@@ -1372,7 +1372,7 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
             return s == "NGB_GFX_BACKEND" ? "deko3d" : s == "NGB_GFX_DEKO3D_FAIL" ? "1" : nullptr;
         };
         CHECK(experiment_launch_value(experiments()[15], dk) == "One launch");
-        CHECK(experiments().size() == 21 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
+        CHECK(experiments().size() == 22 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
     }
     {   // Replay / Probe checks: hidden without a hook, run and report PASS / FAIL on the row and in the status
         Menu c = make();
@@ -1462,6 +1462,19 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
         auto env = [](const char* v) { return std::function<const char*(const char*)>([v](const char* k) -> const char* { return std::string(k) == "NGB_IO_OPEN_HINT" ? v : nullptr; }); };
         CHECK(experiment_launch_value(experiments()[20], env("1")) == "On" && experiment_launch_value(experiments()[20], env(nullptr)).empty() &&
               experiment_launch_value(experiments()[20], env("0")).empty());
+    }
+    {   // Z-cull (test): Default / Off, one key (the cull is on by default; Off writes its kill switch)
+        const auto zc_items = m.items();
+        const ItemView* zc = find_item(zc_items, Field::Exp21);
+        CHECK(zc && zc->label == "Z-cull (test) (NGB_PGRAPH_ZCULL)" && zc->value == "Default" && zc->policy == ApplyPolicy::Later);
+        calls.clear();
+        m.set_value(Field::Exp21, 1);
+        CHECK(calls.size() == 1 && calls[0].key == "NGB_PGRAPH_ZCULL" && calls[0].value == "0" && m.experiment_value(21) == "Off" && m.experiments_restart_count() == 1);
+        m.set_value(Field::Exp21, 0);   // Default: the line leaves the file
+        CHECK(calls.size() == 2 && calls[1].value.empty() && m.experiments_restart_count() == 0);
+        auto env = [](const char* v) { return std::function<const char*(const char*)>([v](const char* k) -> const char* { return std::string(k) == "NGB_PGRAPH_ZCULL" ? v : nullptr; }); };
+        CHECK(experiment_launch_value(experiments()[21], env("0")) == "Off" && experiment_launch_value(experiments()[21], env(nullptr)).empty() &&
+              experiment_launch_value(experiments()[21], env("1")).empty());
     }
     calls.clear();
     {   // launch values come from the three environment variables

@@ -214,6 +214,7 @@ namespace ngb::overlay {
     X(HelpExpDeviceHold, "Device hold cap in ms: 2 or 0 (none). Restart.", "Tope de espera del dispositivo: 2 o 0 ms. Reinicia.") \
     X(HelpExpDynResCadence, "Dynamic-resolution cadence test. Restart.", "Prueba del ritmo de resolución dinámica. Reinicia.") \
     X(HelpExpLoadCaches, "Off turns the faster-loading caches off. Restart.", "Off apaga las cachés de carga rápida. Reinicia.") \
+    X(HelpExpZCull, "Hides geometry in front of the camera, as on Xbox. Restart.", "Oculta la geometría delante de la cámara, como en Xbox. Reinicia.") \
     X(HelpExpOpenHint, "Skips a repeat file check when opening. Restart.", "Evita una comprobación repetida al abrir archivos. Reinicia.") \
     X(HelpExpPusherPark, "Idle pusher spins, then parks. Restart.", "El pusher inactivo espera activo y luego duerme. Reinicia.") \
     X(HelpActCapture, "Saves the next frame to the SD card. Developer use.", "Guarda el siguiente cuadro en la SD. Uso de desarrollo.") \
@@ -304,6 +305,7 @@ namespace ngb::overlay {
     X(ExpDynResCadence, "Dyn-res cadence (test)", "Ritmo de res. dinámica (prueba)") \
     X(ExpLoadCaches, "Load caches (test)", "Cachés de carga (prueba)") \
     X(ExpOpenHint, "Open hint (test)", "Pista de apertura (prueba)") \
+    X(ExpZCull, "Z-cull (test)", "Recorte Z (prueba)") \
     X(ExpPusherPark, "Pusher spin-then-park", "Pusher: espera adaptativa") \
     X(ActCaptureFrame, "Capture next frame (developer, stays on SD)", "Capturar el siguiente fotograma (desarrollo, queda en la SD)") \
     X(ActExportLogs, "Export logs (one file to send)", "Exportar registros (un archivo)") \
