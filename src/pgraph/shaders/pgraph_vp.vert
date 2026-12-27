@@ -10,7 +10,7 @@
 layout(std140, set = 0, binding = 7) uniform NgbVpProg { uvec4 prog[136]; } vp;
 layout(std140, set = 0, binding = 8) uniform NgbVpState {
     ivec4 hdr;         // program start, flags (1 fog enable, 2 specular), fog mode, 0
-    vec4 viewport;     // surface w, h, clip max
+    vec4 viewport;     // surface w, h, clip max, near/far cull (1: z not clamped, transform_ab.hpp)
     vec4 fog_params;
     vec4 inline_v[16];
     vec4 c[192];
@@ -214,7 +214,7 @@ void main() {
     if (!(abs(p.w) >= 1e-20)) p.w = p.w < 0.0 ? -1e-20 : 1e-20;
     if (isinf(p.w)) p.w = p.w < 0.0 ? -3.4e38 : 3.4e38;
     float sw = vs.viewport.x, sh = vs.viewport.y, zr = vs.viewport.z;
-    gl_Position = vec4((2.0 * p.x - sw) / sw * p.w, (2.0 * p.y - sh) / sh * p.w, clamp(p.z / zr, 0.0, 1.0) * p.w, p.w);
+    gl_Position = vec4((2.0 * p.x - sw) / sw * p.w, (2.0 * p.y - sh) / sh * p.w, (vs.viewport.w != 0.0 ? p.z / zr : clamp(p.z / zr, 0.0, 1.0)) * p.w, p.w);
     vec4 d0 = O[3];
     vec4 d1 = (vs.hdr.y & 2) != 0 ? O[4] : vec4(0.0, 0.0, 0.0, 1.0);
     ngb_v0 = vec4(c01(d0.x), c01(d0.y), c01(d0.z), c01(d0.w));
