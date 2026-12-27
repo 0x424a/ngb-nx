@@ -10,7 +10,7 @@
 
 namespace ngb::settings {
 
-constexpr int kConfigVersion = 19;
+constexpr int kConfigVersion = 20;
 
 enum class OperationMode { Handheld, Docked };
 enum class ProfileSelect { Auto, Handheld, Docked };  // Auto follows the console's operation mode
@@ -25,9 +25,9 @@ enum class MsaaMode { Off = 0, X2 = 1, X4 = 2 };  // ADR 0002 section 4 "Anti-al
 // The Xbox XC_LANGUAGE set the game reads at boot (ExQueryNonVolatileSetting index 7; nxdk xboxkrnl.h, xboxdevwiki
 // "EEPROM"). Values after Auto equal the Xbox ids (1 English .. 9 Portuguese). The disc may offer only some of them; the game
 // falls back to its own default for the rest (docs/architecture/SETTINGS.md section 9).
-// v18 (RC13): the GPU backend the game renders with (file key renderer). Vulkan (NXVK) ships as the default; deko3d is the
-// native Switch backend (EXPERIMENTAL until it passes parity on a console). Read once at launch: a change needs a restart. A
-// deko3d that fails to start, or crashes before the first game frame, puts this back to Vulkan (docs/architecture/SETTINGS.md).
+// v18 (RC13): the GPU backend the game renders with (file key renderer). Read once at launch: a change needs a restart.
+// v20 (RC16, founder decision): deko3d (the native Switch backend) is the default; Vulkan (NXVK) is the fallback. A deko3d
+// that fails to start, or crashes before the first game frame, puts this to Vulkan (docs/architecture/SETTINGS.md).
 enum class RendererBackend { Vulkan = 0, Deko3d = 1 };
 enum class GameLanguage { Auto = 0, English, Japanese, German, French, Spanish, Italian, Korean, ChineseTrad, Portuguese };
 // v7 (ADR2-Q6, founder 2026-12-16): the opt-in Overclock setting. Off is stock clocks and the default; Mild and Boosted are small
@@ -123,7 +123,12 @@ struct General {
     // restart: the game reads XC_LANGUAGE once at boot. `language` above is only the overlay's own text language.
     GameLanguage game_language = GameLanguage::Auto;
     // v18: the renderer backend (file key renderer); NGB_GFX_BACKEND in ngb-env.txt overrides it. Needs a restart.
-    RendererBackend renderer = RendererBackend::Vulkan;
+    // v20: deko3d by default.
+    RendererBackend renderer = RendererBackend::Deko3d;
+    // v20: whether `renderer` was chosen (the menu, a fallback, or the key in the file) rather than left at the default.
+    // Not a key of its own: the file carries the renderer key only when this is set, so a later default change reaches
+    // everyone who never chose (an older file always wrote renderer, chosen or not: migrate_19_to_20).
+    bool renderer_explicit = false;
     // v9 (rc4): the boot shows a plain black screen. show_boot_details draws the full boot screen (steps, bar, elapsed) from
     // the start; boot_text_after_s is how long to wait for the first game frame before a one-line "Loading game data" shows.
     bool show_boot_details = false;
@@ -206,6 +211,9 @@ struct Diagnostics {
     int file_version = 0;               // 0 when absent
     bool migrated = false;
     bool newer_than_supported = false;  // file written by a newer build; caller should not overwrite
+    // v20 renderer migration (for the boot line; empty when none ran): "v19->v20 renderer vulkan->default (implicit)", or
+    // "v19->v20 renderer vulkan kept (fallback evidence)" (load_from_file: the .bak beside it still said deko3d).
+    std::string renderer_migration;
     bool ok() const { return error.empty(); }
 };
 

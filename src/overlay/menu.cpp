@@ -73,7 +73,7 @@ const FieldRow kFieldRows[] = {
     {Field::CameraSens, ItemKind::Number, 25, 200, 5, Str::CameraSens, Str::HelpCameraSens, "="},
     {Field::InvertY, ItemKind::Toggle, 0, 1, 1, Str::InvertY, Str::HelpInvertY, "="},
     {Field::FrameHud, ItemKind::Toggle, 0, 1, 1, Str::FrameHud, Str::HelpFrameHud, "="},
-    {Field::Renderer, ItemKind::Choice, 0, 1, 1, Str::Renderer, Str::HelpRenderer, "EXP"},
+    {Field::Renderer, ItemKind::Choice, 0, 1, 1, Str::Renderer, Str::HelpRenderer, ""},
     {Field::CheatsMaster, ItemKind::Toggle, 0, 1, 1, Str::CheatsMaster, Str::HelpCheatsMaster, ""},
     {Field::CheatsBlockSaves, ItemKind::Toggle, 0, 1, 1, Str::CheatsBlockSaves, Str::HelpCheatsBlockSaves, ""},
     {Field::Profiler, ItemKind::Toggle, 0, 1, 1, Str::Profiler, Str::HelpProfiler, "-CPU"},
@@ -222,7 +222,7 @@ const std::vector<Experiment>& experiments() {
         {"NGB_PUSHER_PARK", Str::ExpPusherPark, Str::HelpExpPusherPark, {"", "1"}, false},
         // RC13: the renderer for a test run, same key as the Renderer row's override. It wins over Settings > Graphics > Renderer
         // and skips the crash-loop guard; "Default" removes the line and the setting decides again. Read at launch.
-        {"NGB_GFX_BACKEND", Str::ExpGfxBackend, Str::HelpExpGfxBackend, {"", "vulkan", "deko3d"}, false},
+        {"NGB_GFX_BACKEND", Str::ExpGfxBackend, Str::HelpExpGfxBackend, {"", "deko3d", "vulkan"}, false},
         // RC13 Ryu A/B (console visit): Off removes the lines; Guard clip = NGB_PGRAPH_GUARD_CLIP=8 (guard-band clip on the CPU);
         // CPU path control = NGB_PGRAPH_CPU_FF=1 + NGB_PGRAPH_GPU_VP=0 (every draw transformed on the CPU, no clip). Read at launch.
         {"GUARD_CLIP / CPU_FF+GPU_VP", Str::ExpRyuAb, Str::HelpExpRyuAb, {"", "Guard clip", "CPU path control"}, false},
@@ -393,7 +393,8 @@ int Menu::get(const Settings& s, Slot sl) const {
             return -1;
         }
         case Field::GameLanguage: return static_cast<int>(s.general.game_language);
-        case Field::Renderer: return static_cast<int>(s.general.renderer);
+        // RC16: deko3d first (index 0, the default), Vulkan (fallback) second.
+        case Field::Renderer: return s.general.renderer == ngb::settings::RendererBackend::Deko3d ? 0 : 1;
         case Field::CheatsBlockSaves: return s.cheats.block_saves ? 1 : 0;
         case Field::ProfileSelect: return static_cast<int>(s.general.profile_select);
         case Field::PerfOverlay: return s.general.performance_overlay;
@@ -448,7 +449,10 @@ void Menu::put(Settings& s, Slot sl, int v) const {
             if (v >= 0 && v < static_cast<int>(caps.languages.size())) s.general.language = caps.languages[v];
             break;
         case Field::GameLanguage: s.general.game_language = static_cast<ngb::settings::GameLanguage>(v); break;
-        case Field::Renderer: s.general.renderer = static_cast<ngb::settings::RendererBackend>(v); break;
+        case Field::Renderer:
+            s.general.renderer = v == 0 ? ngb::settings::RendererBackend::Deko3d : ngb::settings::RendererBackend::Vulkan;
+            s.general.renderer_explicit = true;   // chosen: the file keeps the key from now on
+            break;
         case Field::CheatsBlockSaves: s.cheats.block_saves = v != 0; break;
         case Field::ProfileSelect: s.general.profile_select = static_cast<ProfileSelect>(v); break;
         case Field::PerfOverlay: s.general.performance_overlay = v != 0; break;
@@ -941,7 +945,7 @@ std::vector<ItemView> Menu::items(Page p) const {
                 break;
             }
             case Field::Renderer:
-                v.value = tr(L, cur == 1 ? Str::RendererDeko3d : Str::RendererVulkan);
+                v.value = tr(L, cur == 0 ? Str::RendererDeko3d : Str::RendererVulkan);
                 v.can_dec = v.can_inc = true;
                 break;
             case Field::GameLanguage:

@@ -53,6 +53,8 @@ public:
 
     // Creates the device, the queue, the memory blocks and the two shaders. False (error() says why) leaves nothing
     // open, so the caller can start the Vulkan renderer instead.
+    // RC16: the longest a fence wait may take before the GPU counts as hung (a device error, R-06 fallback).
+    static constexpr std::int64_t kFenceTimeoutNs = 3'000'000'000;
     bool open();
     void close();
     // The probe NRO: a swapchain on `native_window` (libnx NWindow*), w x h, and a blit of a surface into it.

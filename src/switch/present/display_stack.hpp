@@ -74,9 +74,15 @@ public:
     present::Presenter* open_deko3d(DkNvRenderer& r, void* nwindow, present::OutputMode mode, const Sink& sink);
     // The compositor made with that presenter, handed over once (null: none, the present loop reads frames back instead).
     std::unique_ptr<pgraph::Compositor> take_deko3d_compositor() { return std::move(dk_comp_); }
+    // RC16 black-screen diag (ngb-remote SCREENSHOT, the present check): a copy of the last image the deko3d presenter
+    // queued for display, RGBA8 tightly packed. Any thread. False with `err` when the deko3d presenter is not the one in use.
+    bool read_presented(present::Image* out, std::string* err);
     // Stops the deko3d consumer (before the renderer stops: no presented image may still be read). The presenter stays until the
     // stack goes (the exit path closes it). Idempotent; does nothing when open_deko3d was not used.
     void release_deko3d();
+    // RC16 black-screen guard: leaves the deko3d presenter (its picture is the broken part) for the framebuffer one, to show
+    // a notice before the run exits. Returns the presenter now in use (the framebuffer one, or null when it does not open).
+    present::Presenter* notice_on_framebuffer(present::OutputMode mode);
     // R-06: Vulkan failed mid-run (device lost, out of memory). Releases the swapchain and surface (the NWindow is
     // free again), keeps the device alive for a renderer that may still hold objects on it, and opens the framebuffer
     // backend at `mode`. Returns the new presenter, or nullptr when the framebuffer does not open either.

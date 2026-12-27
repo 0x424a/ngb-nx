@@ -257,6 +257,11 @@ private:
     // R4 transform A/B (transform_ab.hpp, opt-in): NGB_PGRAPH_CPU_SKIN and NGB_PGRAPH_W_MIN, read once.
     bool cpu_skin_ = cpu_skin_from_env();
     float w_min_ = w_min_from_env();
+    // Near/far z cull (transform_ab.hpp, NGB_PGRAPH_ZCULL kill switch), read once; zminmax_ctl_ = SET_ZMIN_MAX_CONTROL
+    // (0 after reset: the clamp, as before, until the title asks for the cull).
+    bool zcull_ = zcull_from_env();
+    std::uint32_t zminmax_ctl_ = 0;
+    bool z_cull() const { return zcull_ && zminmax_culls(zminmax_ctl_); }
     // G5a (shadow_pcf_size.hpp, opt-in): NGB_PGRAPH_SHADOW_PCF_MIN_PX, read once; 0 = off. pcf_ds_ holds the marked copy.
     double shadow_pcf_min_px_ = shadow_pcf_min_px_from_env();
     NvDrawState pcf_ds_;

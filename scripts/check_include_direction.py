@@ -25,6 +25,7 @@ CORE, PLAT, XBOX, GAME = "lex-core", "platform-switch", "xbox-hw", "game-ngb"
 LAYER_RULES = [
     ("src/sched/", CORE), ("src/kshim/", CORE), ("src/core/", CORE), ("src/settings/", CORE), ("src/glue/", CORE),
     ("src/perf/", CORE), ("src/recomp_rt/", CORE), ("src/platform/", CORE), ("src/devices/", CORE),
+    ("src/remote/", CORE),   # ngb-remote: the protocol and a POSIX TCP server, no platform headers (src/switch/remote wires it)
     ("src/switch/", PLAT), ("src/present/", PLAT), ("src/overlay/", PLAT),
     ("src/pgraph/", XBOX), ("src/gfx/", XBOX),
     ("src/platform/perf_config.", PLAT), ("src/platform/overclock.", PLAT), ("src/platform/applet_state.", PLAT),

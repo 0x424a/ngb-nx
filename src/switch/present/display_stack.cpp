@@ -99,15 +99,20 @@ present::Presenter* DisplayStack::open_deko3d(DkNvRenderer& r, void* nwindow, pr
 #if NGB_HAVE_DEKO3D
     if (active_ != &fb_p_ || dk_p_) return active_;   // only from the framebuffer presenter, once
     std::unique_ptr<present::Backend> b = make_dk_backend(r, nwindow);
-    std::unique_ptr<pgraph::Compositor> c = b ? make_dk_compositor(r) : nullptr;
-    if (!b || !c) {
+    if (!b) {
         sink("PRESENT_DK", "factory=unavailable keeping=framebuffer");
         return active_;   // nothing was touched
     }
+    // RC16 fix: the presenter (backend queue + swapchain) opens first; the compositor needs the backend's queue. Until
+    // RC15 the compositor was asked for before the backend was open, always refused, and deko3d never presented
+    // zero-copy (PRESENT_DK factory=unavailable, the readback path instead).
     fb_p_.close();   // the NWindow goes to the deko3d swapchain
     dk_b_ = std::move(b);
     dk_p_ = std::make_unique<present::Presenter>(*dk_b_);
-    if (dk_p_->open(mode) && set_dk_consumer_active(r, true)) {
+    std::unique_ptr<pgraph::Compositor> c;
+    const bool p_ok = dk_p_->open(mode);
+    if (p_ok) c = make_dk_compositor(r);
+    if (p_ok && c && set_dk_consumer_active(r, true)) {
         dk_comp_ = std::move(c);
         dk_r_ = &r;
         active_ = dk_p_.get();
@@ -115,7 +120,7 @@ present::Presenter* DisplayStack::open_deko3d(DkNvRenderer& r, void* nwindow, pr
         sink("PRESENT_DK", "presenter=deko3d zero-copy=1");
         return active_;
     }
-    sink("PRESENT_DK", "open=fail keeping=framebuffer");
+    sink("PRESENT_DK", std::string("open=fail step=") + (!p_ok ? "swapchain" : !c ? "compositor" : "consumer") + " keeping=framebuffer");
     c.reset();
     dk_p_.reset();
     dk_b_.reset();
@@ -128,6 +133,31 @@ present::Presenter* DisplayStack::open_deko3d(DkNvRenderer& r, void* nwindow, pr
     (void)r; (void)nwindow; (void)mode; (void)sink;
     return active_;
 #endif
+}
+
+bool DisplayStack::read_presented(present::Image* out, std::string* err) {
+#if NGB_HAVE_DEKO3D
+    if (dk_r_ && active_ == dk_p_.get()) return dk_read_presented(*dk_r_, out, err);
+#endif
+    (void)out;
+    if (err) *err = "deko3d presenter not active (framebuffer or Vulkan presenter in use)";
+    return false;
+}
+
+present::Presenter* DisplayStack::notice_on_framebuffer(present::OutputMode mode) {
+#if NGB_HAVE_DEKO3D
+    if (dk_p_ && active_ == dk_p_.get()) {
+        release_deko3d();   // no presented image is read any more
+        dk_p_->close();     // the NWindow goes back to the framebuffer
+    }
+#endif
+    if (active_ == &fb_p_) return active_;   // already the framebuffer (the readback path)
+    active_ = &fb_p_;
+    if (!fb_p_.open(mode)) {
+        active_ = nullptr;
+        return nullptr;
+    }
+    return active_;
 }
 
 void DisplayStack::release_deko3d() {

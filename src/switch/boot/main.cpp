@@ -30,6 +30,7 @@
 #include <atomic>
 #include <functional>
 #include <mutex>
+#include <condition_variable>
 #include <chrono>
 #include <cstdio>
 #include <memory>
@@ -57,6 +58,7 @@
 #include "../../pgraph/gpu_backend.hpp"
 #include "../../pgraph/pgraph_tap.hpp"
 #if NGB_HAVE_DEKO3D
+#include "../gfx_dk/dk_present.hpp"
 #include "../gfx_dk/dk_renderer.hpp"
 #include "../dktest/dk_selftest.hpp"
 #endif
@@ -98,6 +100,10 @@
 #include "selftest_stdio.hpp"
 #include "env_edit.hpp"
 #include "log_bundle.hpp"
+#include "remote_service.hpp"   // ngb-remote (RC16 B1): off unless sdmc:/switch/ngb-switch/remote.txt exists
+#include "remote_toml.hpp"
+#include "png.hpp"   // overlay::encode_png: the ngb-remote SCREENSHOT of the presented image
+#include "../../gfx/image.hpp"
 #include <ctime>
 #include "xbox_pad_bridge.hpp"
 #if NGB_HAVE_PGRAPH_VK
@@ -494,6 +500,8 @@ struct GpuLoad {
 
 // Boot progress (boot_progress.h): what the stall watchdog appends under a STALL line in boot-ui.log. Set by main().
 std::atomic<boot::GameFrames*> g_frames{nullptr};
+// ngb-remote (RC16 B1): set only while the LAN remote control runs (remote.txt present); the pad poll merges its input.
+std::atomic<sw::RemoteService*> g_remote{nullptr};
 std::atomic<u64> g_used_peak{0};
 u64 used_memory();
 
@@ -993,7 +1001,12 @@ int main(int argc, char** argv) {
     static sw::PadBackend pad;
     pad.init();
     static platform::InputPump pump(
-        pad_bridge, [](platform::SwitchPadState& s) { pad.poll(s); return pad.connected(); }, &now_ns);
+        pad_bridge, [](platform::SwitchPadState& s) {
+            pad.poll(s);
+            // ngb-remote: its buttons and sticks join the real pad here, so the game and the overlay both see them.
+            if (sw::RemoteService* r = g_remote.load(std::memory_order_acquire)) r->merge_pad(s);
+            return pad.connected();
+        }, &now_ns);
     // NV2A pusher thread (ADR 0033; the default since ASYNC-2, ADR 0041 amendment 3; NGB_PUSHER=sync turns it off):
     // the render core (never the guest's, platform::pusher_core), priority 0x2C, one above the renderer.
     ngb_boot_set_pusher_thread_hook([](void*) {
@@ -1187,6 +1200,13 @@ int main(int argc, char** argv) {
         }, &st_session);
     std::unique_ptr<pgraph::GpuBackend> native_gpu;
 #if NGB_HAVE_DEKO3D
+    sw::DkNvRenderer* dk_diag = nullptr;   // RC16 DK_STATUS: the deko3d renderer (owned by GameFrames once it starts)
+#endif
+    // RC16 safety net: deko3d that starts but shows nothing falls back to Vulkan like a crash (renderer_guard.hpp).
+    platform::BlackScreenGuard black_guard;
+    u64 black_t0 = 0, black_next = 0;
+    bool black_restart = false;
+#if NGB_HAVE_DEKO3D
     const bool dk_built = true;
 #else
     const bool dk_built = false;
@@ -1205,11 +1225,42 @@ int main(int argc, char** argv) {
         if (!settings::fall_back_to_vulkan(root + "/settings.toml", &err)) milestone("GFX_BACKEND", "settings not rewritten: " + err);
         milestone("GFX_BACKEND", "requested=deko3d fallback=vulkan reason=\"" + why + "\" source=settings");
     };
+    std::string renderer_info = "vulkan";   // the Info page's Renderer row (RC16)
     {
-        const bool settings_deko3d =
-            settings::load_from_file(root + "/settings.toml").settings.general.renderer == settings::RendererBackend::Deko3d;
+        const settings::LoadResult rs = settings::load_from_file(root + "/settings.toml");
+        // RC16: the last deko3d run ended through the black-screen guard (it rewrote the setting and left this note): this
+        // start says so (notice, Info, boot line). One launch: the note is consumed.
+        bool black_note = false;
+        if (std::FILE* nf = std::fopen((root + "/settings.toml.renderer-fallback").c_str(), "rb")) {
+            char why[200] = {};
+            std::fgets(why, sizeof why, nf);
+            std::fclose(nf);
+            std::remove((root + "/settings.toml.renderer-fallback").c_str());
+            black_note = true;
+            renderer_fell_back = true;
+            milestone("GFX_BACKEND", std::string("last run fell back to vulkan: ") + why);
+        }
+        const bool settings_deko3d = rs.settings.general.renderer == settings::RendererBackend::Deko3d;
+        if (!rs.diag.renderer_migration.empty()) milestone("RENDERER", "settings: " + rs.diag.renderer_migration);
+        // RC16 one-launch recovery (renderer_guard.hpp): L+R held now, or a force-vulkan file (consumed) next to the NRO or in
+        // the root folder. Vulkan this launch, no setting changed.
+        bool force_chord = false;
+        {
+            PadState rp;
+            padInitializeDefault(&rp);
+            padUpdate(&rp);
+            const u64 held = padGetButtons(&rp);
+            force_chord = platform::force_vulkan_chord((held & HidNpadButton_L) != 0, (held & HidNpadButton_R) != 0,
+                                                       (held & HidNpadButton_Minus) != 0);
+        }
+        const std::size_t nro_slash = argv0.rfind('/');
+        const bool force_file = platform::consume_force_vulkan({nro_slash == std::string::npos ? std::string() : argv0.substr(0, nro_slash), root});
+        if (force_chord) milestone("RENDERER_RECOVERY", "L+R held at boot: Vulkan for this launch");
+        if (force_file) milestone("RENDERER_RECOVERY", "force-vulkan file found (removed): Vulkan for this launch");
         // The crash-loop guard covers deko3d however it was asked for (setting or the NGB_GFX_BACKEND override): see decide_renderer.
-        const platform::RendererDecision rd = platform::decide_renderer(env_backend, settings_deko3d, renderer_guard.marker_present());
+        platform::RendererDecision rd = platform::decide_renderer(env_backend, settings_deko3d, renderer_guard.marker_present());
+        const bool wanted_deko3d = rd.deko3d || rd.fell_back;
+        if (force_chord || force_file) rd.deko3d = rd.guarded = false;   // the marker bookkeeping above stays as decided
         if (rd.consume_marker) renderer_guard.previous_launch_crashed();
         if (rd.fell_back) {
             if (rd.env_ignored) {
@@ -1220,7 +1271,9 @@ int main(int argc, char** argv) {
                 renderer_fall_back("the last deko3d launch ended before the first game frame");
         }
         const pgraph::GpuBackendChoice choice =
-            pgraph::choose_gpu_backend(rd.deko3d ? "deko3d" : (backend_forced && !rd.env_ignored && !rd.fell_back) ? env_backend : nullptr, dk_built);
+            pgraph::choose_gpu_backend(rd.deko3d ? "deko3d"
+                                       : (force_chord || force_file) ? "vulkan"
+                                       : (backend_forced && !rd.env_ignored && !rd.fell_back) ? env_backend : "vulkan", dk_built);
         if (rd.guarded && choice.kind == pgraph::GpuBackendKind::Deko3d) renderer_guard.arm();
         const char* ff = std::getenv("NGB_GFX_DEKO3D_FAIL");
         // Lab "deko3d forced fallback test" is one launch: its two lines leave ngb-env.txt as soon as this start has read them.
@@ -1250,10 +1303,19 @@ int main(int argc, char** argv) {
 #endif
         }, &line);
         if (!line.empty()) milestone("GFX_BACKEND", line);
+        bool dk_failed = false;
         if (rd.guarded && !native_gpu) {   // not built in, or the open failed (open_native_backend already fell back at runtime)
             renderer_guard.disarm();
-            renderer_fall_back("deko3d did not start");
+            if (dk_built) renderer_fall_back("deko3d did not start");
+            dk_failed = dk_built;
         }
+        const bool dk_open = native_gpu != nullptr;
+        const platform::RendererSource rsrc = platform::renderer_source(
+            dk_open, force_file, force_chord, rd.fell_back || dk_failed || (black_note && !dk_open), backend_forced && !rd.env_ignored,
+            rs.settings.general.renderer_explicit, wanted_deko3d, dk_built);
+        const char* rline = platform::renderer_boot_line(dk_open, rsrc);
+        milestone("RENDERER", rline);
+        renderer_info = rline + 9;   // "deko3d(default)", "vulkan(fallback)", ...
         if (st_on) st_session.on_backend(line);   // M0 checks the fallback with it (also when the line is empty)
     }
     present::Presenter* active =
@@ -1271,9 +1333,21 @@ int main(int argc, char** argv) {
     // snapshot path is chosen with the consumer active.
     if (native_gpu) {
         if (present::Presenter* dk = display.open_deko3d(static_cast<sw::DkNvRenderer&>(*native_gpu), nwindowGetDefault(), mode,
-                                                         [&](const char* n, const std::string& d) { milestone(n, d); }))
+                                                         [&](const char* n, const std::string& d) { milestone(n, d); })) {
             pres = dk;
-        else {
+            // RC16 black-screen diag (deko3d only): the state at boot, then one known pattern through the real present path,
+            // read back and compared (DK_PRESENT_CHECK PASS/FAIL; FAIL names the reason, e.g. the framebuffer presenter).
+            auto& dkr = static_cast<sw::DkNvRenderer&>(*native_gpu);
+            dk_diag = &dkr;
+            milestone("DK_STATUS", sw::dk_status_line(dkr).substr(10));
+            std::string pc;
+            const bool pc_ok = sw::dk_present_check(dkr, *pres, &pc);
+            milestone("DK_PRESENT_CHECK", pc.substr(17));
+            const std::size_t rp = pc.find("reason=\"");
+            black_guard.present_check(pc_ok || pc.find("not active") != std::string::npos,   // framebuffer presenter: no verdict
+                                      rp == std::string::npos ? pc : pc.substr(rp + 8, pc.find('"', rp + 8) - rp - 8));
+            black_t0 = now_ms();
+        } else {
             milestone(ms::kFail, "display-open after deko3d, console fallback");
             ml.close();
             return console_fallback(argc, argv, version, threaded ? &job : nullptr);
@@ -1842,7 +1916,10 @@ int main(int argc, char** argv) {
                   " dock=" + present::mode_name(pres->mode()) + " preset=" + preset_label + " overclock=" + oc_name() +
                   " relaunch=" + std::to_string(relaunches));
         diag_note("MEM_BUDGET " + budget_how);
-        diag_note(std::string("RENDERER ") + boot::GameFrames::kind_name(frames.kind()) + " backend=" + pres->backend_name());
+        // kind_name says "vulkan" for any GPU renderer (GameFrames::Kind); gpu= names the backend really drawing (RC16: the RC15
+        // diag read "vulkan backend=nwindow-fb" on a deko3d run, i.e. deko3d drawing, presented by the framebuffer).
+        diag_note(std::string("RENDERER ") + boot::GameFrames::kind_name(frames.kind()) + " backend=" + pres->backend_name() +
+                  " gpu=" + frames.gpu_backend_name() + " " + renderer_info);
         diag_log.flush();
     }
     session.on_apply = [&](const settings::Settings& st, const settings::ResolvedGraphics& g) {
@@ -2162,7 +2239,7 @@ int main(int argc, char** argv) {
                     diag_note(l);
         }
         {
-            char ic[96] = {};
+            char ic[768] = {};
             if (ngb_boot_icall_summary(ic, sizeof ic)) diag_note(std::string("ICALL ") + ic);
         }
         {
@@ -2257,6 +2334,11 @@ int main(int argc, char** argv) {
                           "device_wait_timeouts=%lld hold_releases=%lld",
                           gc[0], gcpu >= 0 ? (long long)(gcpu / 1000000) : -1LL, gc[1], gc[2], gc[3], gc[4], gc[5]);
             diag_note(b);
+#if NGB_HAVE_DEKO3D
+            // RC16 black-screen diag, deko3d only: the renderer and presenter state at the same cadence.
+            // GameFrames owns it; after an R-06 fallback to the CPU renderer it may be gone, so only while it still draws.
+            if (dk_diag && frames.kind() != boot::GameFrames::Kind::Cpu) diag_note(sw::dk_status_line(*dk_diag));
+#endif
             {   // RC13 C2: device_wait_ms above split by what the pusher was doing (same cadence, cumulative, log only)
                 long long dw[NGB_BOOT_DEV_WAIT] = {};
                 ngb_boot_dev_wait(dw);
@@ -2362,6 +2444,7 @@ int main(int argc, char** argv) {
         std::snprintf(b, sizeof b, "%dx%d at %d,%d", e.picture.w(), e.picture.h(), e.picture.x0, e.picture.y0);
         add("Picture", b + std::string(e.widescreen_booted ? " (16:9)" : " (4:3 bars)") + (e.widescreen_restart ? " restart pending" : ""));
         add("Frame-rate lock", std::to_string(e.fps_cap) + " fps (" + settings::to_string(e.fps_mode) + ")");
+        add("Renderer", renderer_info);
         add("Preset", settings::to_string(e.preset));
         add("Anti-aliasing", e.msaa > 1 ? std::to_string(e.msaa) + "x MSAA" : std::string("off"));
         add("Anisotropy", std::to_string(e.aniso) + "x");
@@ -2455,7 +2538,143 @@ int main(int argc, char** argv) {
             boot_progress_set(BootStage::Done, b);
         }
     };
+    // ngb-remote (RC16 B1, src/remote + src/switch/remote): the LAN remote control, only with sdmc:/switch/ngb-switch/remote.txt
+    // (first line = token). Without the file nothing starts (no socket service, no thread): identity-neutral.
+    std::unique_ptr<sw::RemoteService> remote_svc;
+    {
+        sw::RemoteHooks rh;
+        rh.status = [&]() {
+            std::string b = version;
+            for (char& c : b)
+                if (c == ' ') c = '_';
+            boot::GameFrames* gf = g_frames.load(std::memory_order_acquire);
+            const char* rend = gf ? gf->gpu_backend_name() : "none";
+            const char* src = backend_forced ? "env" : renderer_fell_back ? "fallback" : "settings";
+            std::string scene = "?";
+            if (ngb::prof::g_prof_active.load(std::memory_order_relaxed))
+                scene = ngb::prof::scene_class_name(static_cast<int>(ngb::prof::g_scene_closed.load(std::memory_order_relaxed) & 15u));
+            char fps[32];
+            std::snprintf(fps, sizeof fps, "%.1f", guest_rate.rate_fps());
+            return "build=" + b + " renderer=" + rend + "(" + src + ") scene=" + scene + " fps=" + fps +
+                   " uptime_s=" + std::to_string((now_ms() - overlap_t0) / 1000) + " menu=" + (session.menu().is_open() ? "open" : "closed") +
+                   " shot=" + (gf && std::string(rend) == "deko3d" ? "presented" : "renderer-target");
+        };
+        rh.menu = [&](bool open, std::string* why) {
+            if (open) {
+                session.menu().open();
+                return true;
+            }
+            if (!session.menu().close()) return *why = "the menu is asking to keep or revert a change", false;
+            return true;
+        };
+        rh.lab = [&](const std::string& key, const std::string& value, std::string* why) {
+            // Same writes as picking the row in Settings > Lab (overlay::experiment_writes), through the same hook.
+            for (const overlay::Experiment& e : overlay::experiments()) {
+                if (key != e.key) continue;
+                const std::string want = (value == "default" || value == "Default") ? std::string() : value;
+                for (std::size_t i = 0; i < e.choices.size(); ++i) {
+                    if (want != e.choices[i]) continue;
+                    for (const auto& kv : overlay::experiment_writes(e, static_cast<int>(i)))
+                        if (!session.menu().hooks.experiment || !session.menu().hooks.experiment(kv.first, kv.second, e.live, why)) return false;
+                    return true;
+                }
+                std::string c;
+                for (const char* ch : e.choices) c += std::string(c.empty() ? "" : "|") + (*ch ? ch : "default");
+                return *why = "value not offered by the row: " + c, false;
+            }
+            return *why = "no Lab row with key " + key, false;
+        };
+        const std::string settings_path = root + "/settings.toml";
+        rh.setting_get = [settings_path](const std::string& key, std::string* v, std::string* why) {
+            std::vector<std::uint8_t> bytes;
+            platform::PosixFileOps fs;
+            if (!fs.read_file(settings_path, bytes)) return *why = "settings.toml not readable", false;
+            if (!remote::toml_get(std::string(bytes.begin(), bytes.end()), key, v)) return *why = "no key " + key, false;
+            return true;
+        };
+        rh.setting_set = [settings_path](const std::string& key, const std::string& value, std::string* why) {
+            // Text edit, checked by the real loader (no new warning, no parse error) before the atomic write. Applies at the
+            // next launch; a later save from the menu writes the menu's own values.
+            std::vector<std::uint8_t> bytes;
+            platform::PosixFileOps fs;
+            if (!fs.read_file(settings_path, bytes)) return *why = "settings.toml not readable", false;
+            const std::string old_text(bytes.begin(), bytes.end());
+            std::string text;
+            if (!remote::toml_set(old_text, key, remote::toml_value_literal(value), &text)) return *why = "bad key", false;
+            const settings::LoadResult before = settings::load_from_string(old_text), after = settings::load_from_string(text);
+            if (!after.diag.ok()) return *why = "rejected: " + after.diag.error, false;
+            if (after.diag.warnings.size() > before.diag.warnings.size())
+                return *why = "rejected: " + after.diag.warnings.back(), false;
+            if (platform::save_atomic(fs, settings_path, reinterpret_cast<const std::uint8_t*>(text.data()), text.size()) != platform::SaveResult::Ok)
+                return *why = "write failed", false;
+            return true;
+        };
+        rh.export_logs = [&](std::string* where, std::string* why) {
+            std::string r;
+            const bool ok = session.menu().hooks.export_logs && session.menu().hooks.export_logs(&r);
+            *(ok ? where : why) = r;
+            return ok;
+        };
+        rh.quit = [&]() { milestone("REMOTE", "quit"); session.request_exit(); };
+        rh.restart = [&]() -> std::string {
+            if (envHasNextLoad()) {   // NRO under the homebrew loader: chain-load ourselves after the normal exit
+                restart_wanted = true;
+                session.request_exit();
+                return "restarting (nro)";
+            }
+            session.request_exit();
+            return "exiting (installed title: start it again from HOME)";
+        };
+        rh.screenshot = [&display](std::vector<std::uint8_t>* png, std::string* why) {
+            // 1. The image the deko3d presenter queued for display (#554: a copy of the swapchain image, any thread). Its
+            //    errors ("nothing presented yet", "queue in error state: ...") are the black-screen answer: returned as they are.
+            present::Image pi;
+            std::string perr;
+            if (display.read_presented(&pi, &perr)) {
+                *png = overlay::encode_png(pi);
+                return true;
+            }
+            if (!sw::screenshot_falls_back(perr)) return *why = "deko3d presented image: " + perr, false;
+            // 2. Vulkan or framebuffer presenter: the frame the renderer drew (the game surface, no overlay), read on the
+            //    render thread at the next flip.
+            boot::GameFrames* gf = g_frames.load(std::memory_order_acquire);
+            if (!gf) return *why = "no renderer yet", false;
+            struct Shot {
+                std::mutex m;
+                std::condition_variable cv;
+                bool done = false, ok = false;
+                gfx::Image img;
+                std::string why;
+            };
+            auto shot = std::make_shared<Shot>();
+            if (!gf->request_shot([shot](bool ok, gfx::Image&& img, const std::string& w) {
+                    std::lock_guard<std::mutex> g(shot->m);
+                    shot->ok = ok;
+                    shot->img = std::move(img);
+                    shot->why = w;
+                    shot->done = true;
+                    shot->cv.notify_all();
+                }))
+                return *why = "a screenshot is already pending", false;
+            std::unique_lock<std::mutex> lk(shot->m);
+            if (!shot->cv.wait_for(lk, std::chrono::seconds(3), [&] { return shot->done; }))
+                return *why = "no flip within 3 s (the game is not presenting frames)", false;
+            if (!shot->ok) return *why = shot->why, false;
+            *png = gfx::encode_png(shot->img);
+            return true;
+        };
+        rh.log_files = {root + "/boot-ui.log", diag_log.path()};
+        std::string why;
+        remote_svc = sw::RemoteService::start_if_enabled(root, std::move(rh), &why);
+        if (remote_svc) {
+            g_remote.store(remote_svc.get(), std::memory_order_release);
+            milestone("REMOTE", "on port=" + std::to_string(remote_svc->port()) + " (LAN only, token from remote.txt)");
+        } else if (!why.empty()) {
+            milestone("REMOTE", "off: " + why);
+        }
+    }
     while (appletMainLoop()) {
+        if (remote_svc) remote_svc->run_main_tasks();   // ngb-remote: menu, Lab, export, quit requests (main thread)
         // Vsync lock (ADR 0031): start the frame right after a display vsync, on every swap-interval-th one, so the
         // newest guest frame and the newest pad state go into a frame that waits at most one vsync in the queue.
         // A timeout (no vsync for 50 ms) presents anyway; PresentPacer::kVsyncSilentLimit timeouts in a row mean the
@@ -2803,9 +3022,59 @@ int main(int argc, char** argv) {
         }
         // Quitting is deliberate (quit_policy.hpp): the menu's Exit entry, '+' and '-' held 3 s, or '+' held 2 s on a stalled or
         // detailed boot before the first game frame. A short '+' is the game's Start and never gets here.
-        if (exit_sm.update(session.quit_reason() != platform::QuitReason::None, now_ms())) {
+#if NGB_HAVE_DEKO3D
+        // RC16 black-screen guard, once a second while deko3d presents and the verdict is open: the presented image is
+        // read back (zero-copy presenter only) and checked. Tripped: settings to Vulkan, and the run ends and restarts.
+        if (dk_diag && black_t0 && black_guard.verdict() == platform::BlackScreenGuard::Verdict::Watching && now_ms() >= black_next) {
+            black_next = now_ms() + 1000;
+            const sw::DkPresentStatus ps = sw::dk_present_status(*dk_diag);
+            platform::BlackScreenGuard::Verdict v;
+            if (ps.backend_open) {   // zero-copy: the presented swapchain image itself
+                present::Image shot;
+                std::string serr;
+                const bool sampled = display.read_presented(&shot, &serr);
+                const bool black = sampled && platform::image_is_black(shot.rgba.data(), shot.w, shot.h);
+                v = black_guard.feed(static_cast<double>(now_ms() - black_t0), ps.presents, ps.gpu_frames, sampled, black);
+            } else {   // readback path (framebuffer presenter): the game frame read back from deko3d is what gets shown
+                const bool sampled = have_game_frame && game_frame.w > 0;
+                const bool black = sampled && platform::image_is_black(game_frame.rgba.data(), game_frame.w, game_frame.h);
+                v = black_guard.feed(static_cast<double>(now_ms() - black_t0), pres->stats().frames, have_game_frame ? 1 : 0, sampled, black);
+            }
+            if (v == platform::BlackScreenGuard::Verdict::Clear) milestone("RENDERER", "black-screen guard: picture seen, clear");
+        }
+        if (black_guard.verdict() == platform::BlackScreenGuard::Verdict::Tripped && !black_restart) {
+            black_restart = true;
+            renderer_fall_back("deko3d shows no picture: " + black_guard.reason());
+            if (std::FILE* nf = std::fopen((root + "/settings.toml.renderer-fallback").c_str(), "wb")) {
+                std::fprintf(nf, "deko3d shows no picture: %s\n", black_guard.reason().c_str());
+                std::fclose(nf);
+            }
+            // Homebrew launch: chain-load into Vulkan after the exit; installed title (NSP, no next load): close, and the
+            // notice says to start it again. The notice goes through the framebuffer presenter (deko3d's picture is broken).
+            const platform::BlackFallbackExit bx = platform::black_fallback_exit(envHasNextLoad());
+            milestone("RENDERER", "black-screen guard tripped (" + black_guard.reason() + "): " +
+                                      (bx == platform::BlackFallbackExit::ChainLoad ? "restarting with Vulkan" : "closing, Vulkan next start"));
+            restart_wanted = bx == platform::BlackFallbackExit::ChainLoad;
+            if (present::Presenter* np = display.notice_on_framebuffer(pres->mode())) {
+                pres = np;
+                present::BootInfo notice;
+                notice.banner = platform::black_fallback_notice(bx);
+                overlay::DrawList ndl;
+                const u64 shown0 = now_ms();
+                while (appletMainLoop() && now_ms() - shown0 < static_cast<u64>(platform::kBlackNoticeMs)) {
+                    ndl.clear();
+                    present::build_boot_view(ndl, pres->extent(), notice, present::BootView::Notice);
+                    if (!pres->present(ndl, present::kBootClear)) break;
+                    svcSleepThread(16'000'000);
+                }
+            } else {
+                milestone("RENDERER", "black-screen guard: no framebuffer for the notice");
+            }
+        }
+#endif
+        if (exit_sm.update(session.quit_reason() != platform::QuitReason::None || black_restart, now_ms())) {
             exit_stage = bi.stage;
-            exit_reason = session.quit_reason();
+            exit_reason = black_restart ? platform::QuitReason::MenuExit : session.quit_reason();
             milestone(ms::kExitRequested, std::string("reason=") + platform::quit_reason_name(exit_reason));
             milestone("EXIT", boot::ExitMachine::log_detail(platform::quit_reason_name(exit_reason), present::splash_stage_name(exit_stage)));
             break;
@@ -3263,6 +3532,8 @@ int main(int argc, char** argv) {
         return ok;
     };
     renderer_guard.disarm();
+    g_remote.store(nullptr, std::memory_order_release);   // ngb-remote: the pad poll stops merging, then the thread ends
+    remote_svc.reset();
     session.mark_clean_exit();                         // the loop ended by a planned path: not a crash, even if a shutdown step hangs
     {   // rc10.1: nothing of ours outlives the process (quit, HOME close, setup restart, a failed present): the CPU boost back to
         // Normal, the official configuration asked again, then every clock off its documented rate written back (OC_RESTORE where=exit).

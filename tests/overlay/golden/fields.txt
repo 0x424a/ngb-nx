@@ -14,7 +14,7 @@
 13 k=2 25..200/5 |Camera sensitivity|Right-stick camera speed, 25 to 200 percent.|=
 14 k=0 0..1/1 |Invert camera Y|Flips the vertical camera axis.|=
 15 k=0 0..1/1 |Frame-time readout|Frame-time graph and over-budget warning. Display only.|=
-16 k=1 0..1/1 |Renderer|Vulkan is proven. deko3d is native and experimental. Restart.|EXP
+16 k=1 0..1/1 |Renderer|deko3d is the native default. Vulkan is the fallback. Restart.|
 17 k=0 0..1/1 |Enable cheats|Turns every cheat on or off at once. Off at every start.|
 18 k=0 0..1/1 |Block game saves while cheats are on|Refuses the game's save writes once a cheat was used.|
 19 k=0 0..1/1 |ngb-switch settings|-|
@@ -72,7 +72,7 @@
 71 k=1 0..0/1 |ngb-switch settings|Audio resampler quality: sinc, cubic or linear. Restart.|EXP
 72 k=1 0..0/1 |ngb-switch settings|Frame pacing grace window, 2 to 8 ms. Restart.|EXP
 73 k=1 0..0/1 |ngb-switch settings|Idle pusher spins, then parks. Restart.|EXP
-74 k=1 0..0/1 |ngb-switch settings|Test override of the renderer: vulkan or deko3d. Restart.|EXP
+74 k=1 0..0/1 |ngb-switch settings|Test override: deko3d (default) or vulkan (fallback). Restart.|EXP
 75 k=1 0..0/1 |ngb-switch settings|Ryu test: guard clip, or CPU path control. Restart.|EXP
 76 k=1 0..0/1 |ngb-switch settings|Runs the built-in self-test chain on the next starts. Restart.|EXP
 77 k=1 0..0/1 |ngb-switch settings|Next start: deko3d forced to fail, must fall back. Restart.|EXP

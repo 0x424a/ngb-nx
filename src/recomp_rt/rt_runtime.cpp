@@ -412,13 +412,87 @@ void ngb_rt_icall_sites_reset(const char* path) {
     }
 }
 
+namespace {
+// Distinct missed targets per kind (0 = no translated function, 1 = outside the code range), for the diagnostics
+// ICALL line (ngb_rt_icall_miss_summary): the first kIcallMissSlots targets with their counts and the guest stack top
+// of the first miss. Under g_mu; misses are rare (each one is already a logged, skipped call).
+constexpr int kIcallMissSlots = 8;
+struct IcallMiss {
+    uint32_t target, esp, top;
+    uint64_t count;
+};
+IcallMiss g_icall_miss[2][kIcallMissSlots];
+int g_icall_miss_used[2] = {0, 0};
+uint64_t g_icall_miss_other[2] = {0, 0};  // misses of targets beyond the table
+
+// Counts one miss of `va`; returns the target's new count (0 when the table is full and `va` is not in it).
+uint64_t icall_miss_note(int kind, uint32_t va, uint32_t esp, uint32_t top) {
+    for (int i = 0; i < g_icall_miss_used[kind]; ++i)
+        if (g_icall_miss[kind][i].target == va) return ++g_icall_miss[kind][i].count;
+    if (g_icall_miss_used[kind] < kIcallMissSlots) {
+        g_icall_miss[kind][g_icall_miss_used[kind]++] = {va, esp, top, 1};
+        return 1;
+    }
+    ++g_icall_miss_other[kind];
+    return 0;
+}
+
+// Rate-limited repeat: the first miss of a target is logged by ngb_rt_log_once; this adds one line when its count
+// reaches 10, 100, 1000, ... so a hot miss shows up without flooding the log.
+void icall_miss_repeat_log(const char* kind, uint32_t va, uint64_t n) {
+    if (n < 10) return;
+    for (uint64_t p = 10; p <= n; p *= 10)
+        if (p == n) {
+            char msg[96];
+            std::snprintf(msg, sizeof msg, "%s now missed %llu times", hex32(va).c_str(), (unsigned long long)n);
+            emit((std::string("[ngb-rt] ") + kind + "-repeat: " + msg).c_str());
+            return;
+        }
+}
+
+uint32_t guest_word(uint32_t va) {
+    const uint8_t* p = guest_ptr(va, 4);
+    if (!p) return 0;
+    uint32_t v;
+    std::memcpy(&v, p, 4);
+    return v;
+}
+}  // namespace
+
+extern "C" int ngb_rt_icall_miss_summary(char* out, size_t size) {
+    if (!out || !size) return 0;
+    std::lock_guard<std::mutex> lk(g_mu);
+    std::string s;
+    static const char* const kNames[2] = {"miss_targets", "not_code_targets"};
+    for (int k = 0; k < 2; ++k) {
+        if (!g_icall_miss_used[k]) continue;
+        s += s.empty() ? "" : " ";
+        s += kNames[k];
+        s += '=';
+        for (int i = 0; i < g_icall_miss_used[k]; ++i) {
+            const IcallMiss& m = g_icall_miss[k][i];
+            char b[64];
+            std::snprintf(b, sizeof b, "%s0x%08X*%llu@esp=0x%08X,top=0x%08X", i ? "," : "", m.target,
+                          (unsigned long long)m.count, m.esp, m.top);
+            s += b;
+        }
+        if (g_icall_miss_other[k]) s += ",other*" + std::to_string(g_icall_miss_other[k]);
+    }
+    std::snprintf(out, size, "%s", s.c_str());
+    return s.empty() ? 0 : 1;
+}
+
 void recomp_icall_fail_log(uint32_t va) {
+    uint32_t r[4];
+    ngb_rt_regs_snapshot(r);
+    const uint32_t top = guest_word(r[3]);
+    uint64_t n;
     {
         std::lock_guard<std::mutex> lk(g_mu);
         ++g_stats.icall_fail;
+        n = icall_miss_note(0, va, r[3], top);
     }
-    uint32_t r[4];
-    ngb_rt_regs_snapshot(r);
+    icall_miss_repeat_log("icall-miss", va, n);
     std::string msg = "no translated function at " + hex32(va) + " (esp " + hex32(r[3]) +
                       "); call skipped, eax = 0. Feed the address to annotations/<id>/icall_targets.json";
     ngb_rt_log_once("icall-miss", va, msg.c_str());
@@ -427,8 +501,16 @@ void recomp_icall_fail_log(uint32_t va) {
 
 void recomp_icall_not_code_log(uint32_t va) {
     {
-        std::lock_guard<std::mutex> lk(g_mu);
-        ++g_stats.icall_not_code;
+        uint32_t r[4];
+        ngb_rt_regs_snapshot(r);
+        const uint32_t top = guest_word(r[3]);
+        uint64_t n;
+        {
+            std::lock_guard<std::mutex> lk(g_mu);
+            ++g_stats.icall_not_code;
+            n = icall_miss_note(1, va, r[3], top);
+        }
+        icall_miss_repeat_log("icall-not-code", va, n);
     }
     std::string msg = "indirect call to " + hex32(va) + " outside the title's code range; skipped";
     const int first = ngb_rt_log_once("icall-not-code", va, msg.c_str());
