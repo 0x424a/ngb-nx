@@ -61,11 +61,14 @@ class Report:
 
 
 def clean_path(p: str, suffixes=None) -> str:
-    """Absolute, symlink-resolved path from a command-line value: no NUL, optional suffix whitelist. The result always
-    starts with a path separator, so it can never be read as an option by a child process."""
+    """Absolute, symlink-resolved path from a command-line value. It must lie under the user's home, the temp folder,
+    the working directory or /Volumes (external disks), contain no NUL and, with `suffixes`, end in one of them."""
     if not isinstance(p, str) or not p or "\0" in p:
         raise ValueError("bad path")
     r = os.path.realpath(os.path.abspath(p))
+    roots = [os.path.realpath(x) for x in (os.path.expanduser("~"), tempfile.gettempdir(), os.getcwd(), "/Volumes")]
+    if not any(r == x or r.startswith(x + os.sep) for x in roots):
+        raise ValueError("path outside the allowed folders: %s" % os.path.basename(r))
     if suffixes and not r.endswith(tuple(suffixes)):
         raise ValueError("unexpected file type: %s" % os.path.basename(r))
     return r
@@ -79,7 +82,10 @@ def load_shim(path=None):
     srcs = [os.path.join(HERE, "nvtex_shim.cpp"), os.path.join(REPO, "src", "gfx", "nv_texture.cpp"),
             os.path.join(REPO, "src", "platform", "adpcm_xbox.cpp")]
     if not os.path.exists(path) or os.path.getmtime(path) < max(os.path.getmtime(s) for s in srcs):
-        subprocess.check_call([shutil.which("c++") or "c++", "-std=c++17", "-O2", "-shared", "-fPIC", "-o", path] + srcs)
+        with tempfile.TemporaryDirectory() as td:
+            out = os.path.join(td, "shim.lib")
+            subprocess.check_call([shutil.which("c++") or "c++", "-std=c++17", "-O2", "-shared", "-fPIC", "-o", out] + srcs)
+            shutil.copyfile(out, path)
     lib = ctypes.CDLL(path)
     u64, i32, u32, vp = ctypes.c_uint64, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p
     lib.nvt_info.argtypes = [u32] + [ctypes.POINTER(i32)] * 4
@@ -445,7 +451,8 @@ KEYS = {"alpha_icw": (0x0260, 8), "alpha_ocw": (0x0AA0, 8), "color_icw": (0x0AC0
 def read_capture(path: str):
     path = clean_path(path, (".ngbcap", ".zst"))
     if path.endswith(".zst"):
-        raw = subprocess.run(["zstd", "-dc", "--", path], check=True, capture_output=True).stdout
+        with open(path, "rb") as fh:     # the file goes in on stdin: no path on the command line
+            raw = subprocess.run(["zstd", "-dc"], stdin=fh, check=True, capture_output=True).stdout
     else:
         with open(path, "rb") as fh:
             raw = fh.read()
