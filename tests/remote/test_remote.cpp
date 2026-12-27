@@ -313,3 +313,11 @@ TEST(toml_get_and_set) {
     CHECK(toml_value_literal("1.5") == "1.5" && toml_value_literal("true") == "true" &&
           toml_value_literal("a\"b") == "\"a\\\"b\"" && toml_value_literal("\"q\"") == "\"q\"");
 }
+
+TEST(screenshot_source_order) {
+    // Not the deko3d presenter: the renderer's surface is the fallback. Any other presented-image failure is the reply.
+    CHECK(ngb::sw::screenshot_falls_back("deko3d presenter not active (framebuffer or Vulkan presenter in use)"));
+    CHECK(!ngb::sw::screenshot_falls_back("nothing presented yet"));
+    CHECK(!ngb::sw::screenshot_falls_back("queue in error state: DkResult 4"));
+    CHECK(!ngb::sw::screenshot_falls_back(""));
+}
