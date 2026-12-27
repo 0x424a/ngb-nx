@@ -118,6 +118,23 @@ TEST(texture_swizzle_and_dxt1) {
     CHECK(out[0] == 255 && out[3] == 10 && out[7] == 20);
 }
 
+// SZ_R6G5B5 (0x27): swizzled 16-bit texels, R in bits 10-15, G 5-9, B 0-4, opaque; 2x4 image exercises the Morton order.
+TEST(texture_r6g5b5) {
+    CHECK(nv_tex_format_info(0x27).known && nv_tex_format_info(0x27).swizzled);
+    CHECK_EQ(nv_tex_bytes(0x27, 2, 4, 0), std::size_t(16));
+    std::uint16_t src[8] = {};
+    src[nv_swizzle_offset(1, 2, 2, 4)] = 0xFC00;   // R = 63
+    src[nv_swizzle_offset(0, 3, 2, 4)] = 0x03E0;   // G = 31
+    src[nv_swizzle_offset(0, 0, 2, 4)] = 0x001F;   // B = 31
+    std::vector<std::uint8_t> out;
+    CHECK(nv_tex_decode(0x27, reinterpret_cast<const std::uint8_t*>(src), sizeof src, 2, 4, 0, &out));
+    auto px = [&](int x, int y) { return &out[(static_cast<std::size_t>(y) * 2 + x) * 4]; };
+    CHECK(px(1, 2)[0] == 255 && px(1, 2)[1] == 0 && px(1, 2)[2] == 0 && px(1, 2)[3] == 255);
+    CHECK(px(0, 3)[0] == 0 && px(0, 3)[1] == 255 && px(0, 3)[2] == 0);
+    CHECK(px(0, 0)[0] == 0 && px(0, 0)[1] == 0 && px(0, 0)[2] == 255);
+    CHECK(!nv_tex_decode(0x27, reinterpret_cast<const std::uint8_t*>(src), 15, 2, 4, 0, &out));   // short input
+}
+
 TEST(combiner_registers_decode) {
     NvCpuRenderer r;
     Kelvin k(r, nullptr);
