@@ -17,6 +17,7 @@
 //   - Present: read() (CPU readback, for the framebuffer presenter) or present_surface() into a DkSwapchain this
 //     class owns (the probe NRO). snapshot_frame() (zero-copy into the game's compositor) is not implemented.
 #pragma once
+#include "../../gfx/shader_miss_log.hpp"
 #include <deko3d.h>
 
 #include <array>
@@ -132,6 +133,7 @@ public:
     pgraph::GpuPrewarmPhase prewarm_phase() override { return {}; }
     void end_prewarm_phase(bool) override {}
     pgraph::GpuPipelineStats pipeline_stats() const override { return pstats_; }
+    std::vector<std::string> shader_miss_lines() override { return miss_log_.new_lines("deko3d"); }
     // Any thread: the copy published at the last presented frame (end_frame), e.g. uber/spec draw counts for the diag.
     pgraph::GpuPipelineStats pipeline_stats_published() const override {
         std::lock_guard<std::mutex> g(pub_mu_);
@@ -339,6 +341,7 @@ private:
     // Shadow maps (stage_info.hpp): written on the render thread, read by Kelvin's decoding thread.
     std::atomic<bool> shadow_maps_{false};
     int shadow_env_ = -1;
+    gfx::ShaderMissLog miss_log_;   // RC16 L3: combiner configurations the pack lacks (drawn on the uber program)
     gfx::ShadowPcfBudget shadow_pcf_budget_;
     Img* shadow_source(const gfx::NvShadowSource& zs);
     // Movie streams: per NvTexture::movie, slots chosen by pgraph::movie::pick. Images live in movie_pool_ (bump

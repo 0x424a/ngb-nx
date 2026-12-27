@@ -896,6 +896,9 @@ std::string HostFrames::summary() const {
         // rc12: frames drawn with the shadow PCF shed (gfx/shadow_pcf_budget.hpp), for the budget's threshold checks.
         std::snprintf(t, sizeof t, "\npgraph: shadow_pcf shed_frames=%llu", (unsigned long long)w.shadow_pcf_shed_frames);
         out += t;
+        // RC16 L3: shader keys a draw needed before they were ready (the console prints the same SHADER_MISS lines).
+        for (std::vector<std::string> ml; !(ml = impl_->gb.shader_miss_lines()).empty();)
+            for (const std::string& m : ml) out += "\npgraph: " + m;
         // G5a (NGB_PGRAPH_SHADOW_PCF_MIN_PX): shadow-map draws taken to one compare, against all shadow-map stages.
         {
             const gfx::KelvinStats& ks = impl_->kelvin->stats();

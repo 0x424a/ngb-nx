@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See dk_renderer.hpp. Untested on hardware: every statement about deko3d behaviour below is from its headers and
 // documentation, not from a run.
+#include "../../gfx/hash.hpp"
 #include "dk_renderer.hpp"
 
 #include <algorithm>
@@ -1340,6 +1341,7 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
         spec_key_.assign(reinterpret_cast<const char*>(sc.data()), sizeof sc);
         auto it = spec_.find(spec_key_);
         if (it != spec_.end()) fs = &it->second;
+        else miss_log_.record(gfx::fnv1a64(spec_key_.data(), spec_key_.size()), "pack");   // RC16 L3: not in the combiner pack
     }
     if (fs == &fs_ || fs == &bump_fs_) ++pstats_.uber_draws;
     else ++pstats_.spec_draws;

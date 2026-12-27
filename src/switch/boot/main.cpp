@@ -2343,6 +2343,8 @@ int main(int argc, char** argv) {
             // GameFrames owns it; after an R-06 fallback to the CPU renderer it may be gone, so only while it still draws.
             if (dk_diag && frames.kind() != boot::GameFrames::Kind::Cpu) diag_note(sw::dk_status_line(*dk_diag));
 #endif
+            // RC16 L3: shader keys a draw needed before they were ready (recipes / pack coverage), new ones only.
+            for (const std::string& ml : frames.shader_miss_lines()) diag_note(ml);
             {   // RC13 C2: device_wait_ms above split by what the pusher was doing (same cadence, cumulative, log only)
                 long long dw[NGB_BOOT_DEV_WAIT] = {};
                 ngb_boot_dev_wait(dw);
