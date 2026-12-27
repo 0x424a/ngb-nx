@@ -896,9 +896,6 @@ std::string HostFrames::summary() const {
         // rc12: frames drawn with the shadow PCF shed (gfx/shadow_pcf_budget.hpp), for the budget's threshold checks.
         std::snprintf(t, sizeof t, "\npgraph: shadow_pcf shed_frames=%llu", (unsigned long long)w.shadow_pcf_shed_frames);
         out += t;
-        // RC16 L3: shader keys a draw needed before they were ready (the console prints the same SHADER_MISS lines).
-        for (std::vector<std::string> ml; !(ml = impl_->gb.shader_miss_lines()).empty();)
-            for (const std::string& m : ml) out += "\npgraph: " + m;
         // G5a (NGB_PGRAPH_SHADOW_PCF_MIN_PX): shadow-map draws taken to one compare, against all shadow-map stages.
         {
             const gfx::KelvinStats& ks = impl_->kelvin->stats();
@@ -907,6 +904,9 @@ std::string HostFrames::summary() const {
                           ks.flips ? double(ks.shadow_pcf_small) / double(ks.flips) : 0.0, (unsigned long long)ks.shadow_stages);
             out += t;
         }
+        // RC16 L3: shader keys a draw needed before they were ready (the console prints the same SHADER_MISS lines).
+        for (std::vector<std::string> ml; !(ml = impl_->gb.shader_miss_lines()).empty();)
+            for (const std::string& m : ml) out += "\npgraph: " + m;
         // rc11 P5: state commands the draws recorded and skipped; set and sampler lookups the draw path skipped.
         std::snprintf(t, sizeof t,
                       "\npgraph: binds pipeline=%llu set=%llu push=%llu dynamic=%llu skipped=%llu desc_fast=%llu "
