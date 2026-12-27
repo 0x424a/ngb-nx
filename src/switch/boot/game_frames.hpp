@@ -215,6 +215,9 @@ public:
         std::uint64_t busy_us = 0, flip_wait_us = 0, full_wait_us = 0;      // tap: consumer busy; producer waits
         std::uint64_t transform_ns = 0, state_ns = 0, tex_hash_ns = 0, renderer_ns = 0;   // Kelvin
         std::uint64_t draw_ns = 0, tex_ns = 0, pipe_ns = 0, desc_ns = 0, fence_ns = 0, snap_ns = 0;   // VkNvRenderer
+        std::uint64_t submit_ns = 0;   // inside the queue submit call (GpuWorkCounters::ns_submit)
+        // Render split record thread (RenderSplit::Counters): busy, and its time by command kind.
+        std::uint64_t rec_busy_us = 0, rec_draw_us = 0, rec_clear_us = 0, rec_call_us = 0, rec_flip_us = 0;
         std::uint64_t submits = 0, ring_flushes = 0, draws = 0, vertex_bytes = 0, flips = 0;
         // GFX-12 (ADR 0028 amendment 4): transform-program draws on the GPU, vertices the CPU interpreter ran, and the
         // renderer's GPU time (timestamp queries; 0 when the device has none).

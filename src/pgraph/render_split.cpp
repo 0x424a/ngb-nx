@@ -730,10 +730,23 @@ void RenderSplit::run() {
         Cmd& c = ring_[t & mask_];
         const bool flip = c.is_flip;
         if (flip) close_span();   // the flip's present reads the counters (frame log): they cover the frame's draws
-        const std::int64_t x0 = flip ? now_us() : 0;
+        const std::int64_t x0 = now_us();
+        const Cmd::Kind kind = c.kind;
         {
             ngb::prof::RenderScope phase(c.kind == Cmd::kCall ? ngb::prof::kSubmit : ngb::prof::kRecord);
             exec(c);
+        }
+        {   // per-kind record time (counters only)
+            const std::uint64_t dt = static_cast<std::uint64_t>(now_us() - x0);
+            if (flip) add(c_rec_flip_us_, dt);
+            else if (kind == Cmd::kDraw || kind == Cmd::kDrawIndexed || kind == Cmd::kDrawFf || kind == Cmd::kDrawVp) {
+                add(c_rec_draw_us_, dt);
+                add(c_rec_draws_, 1);
+            } else if (kind == Cmd::kClear || kind == Cmd::kClearZs) add(c_rec_clear_us_, dt);
+            else if (kind == Cmd::kCall) {
+                add(c_rec_call_us_, dt);
+                add(c_rec_calls_, 1);
+            }
         }
         refresh_caps();
         if (c.ring_end) {   // the GPU reads these ring bytes until the submit the draw went into completes
@@ -818,6 +831,12 @@ RenderSplit::Counters RenderSplit::counters() const {
     c.record_busy_us = ld(c_busy_us_);
     c.record_cpu_us = ld(c_cpu_us_);
     c.record_idle_us = ld(c_idle_us_);
+    c.rec_draw_us = ld(c_rec_draw_us_);
+    c.rec_clear_us = ld(c_rec_clear_us_);
+    c.rec_call_us = ld(c_rec_call_us_);
+    c.rec_flip_us = ld(c_rec_flip_us_);
+    c.rec_draws = ld(c_rec_draws_);
+    c.rec_calls = ld(c_rec_calls_);
     c.lag_us_sum = ld(c_lag_sum_);
     c.lag_us_max = ld(c_lag_max_);
     c.lag_queue_us_max = ld(c_lag_queue_max_);

@@ -98,6 +98,10 @@ public:
         std::uint64_t parse_full_waits = 0, parse_full_us = 0, parse_flip_waits = 0, parse_flip_us = 0, parse_drain_us = 0;
         // Record thread: time executing commands (wall and thread CPU; CPU is 0 without a per-thread clock), time idle.
         std::uint64_t record_busy_us = 0, record_cpu_us = 0, record_idle_us = 0;
+        // Record-thread time by command kind (steady clock around each command; counters only): draws (all four draw
+        // kinds), clears (colour and zeta), calls (queued closures other than flips: readbacks, submits, frame logs) and
+        // flips (the present closure). busy minus their sum is the queue bookkeeping and ring retirement.
+        std::uint64_t rec_draw_us = 0, rec_clear_us = 0, rec_call_us = 0, rec_flip_us = 0, rec_draws = 0, rec_calls = 0;
         // Flip lag: from the parse thread posting a flip to the record thread finishing it (the latency the split adds).
         std::uint64_t lag_us_sum = 0, lag_us_max = 0;
         // The flip lag in two parts: queue wait (posted until the record thread starts the flip: the frame's draws still
@@ -233,6 +237,7 @@ private:
     std::atomic<std::uint64_t> flips_done_{0};
     std::atomic<std::uint64_t> c_cmds_{0}, c_drains_{0}, c_depth_max_{0}, c_bytes_max_{0}, c_depth_sum_{0}, c_depth_samples_{0},
         c_copy_bytes_{0}, c_state_bytes_{0}, c_full_waits_{0}, c_full_us_{0}, c_flip_waits_{0}, c_flip_us_{0}, c_drain_us_{0},
+        c_rec_draw_us_{0}, c_rec_clear_us_{0}, c_rec_call_us_{0}, c_rec_flip_us_{0}, c_rec_draws_{0}, c_rec_calls_{0},
         c_busy_us_{0}, c_cpu_us_{0}, c_idle_us_{0}, c_lag_sum_{0}, c_lag_max_{0}, c_lag_queue_max_{0}, c_flip_exec_sum_{0},
         c_flip_exec_max_{0}, c_lag_prev_sum_{0}, c_lag_prev_max_{0}, c_lag_prev_flips_{0}, c_ahead_max_{0}, c_fallbacks_{0},
         c_ring_bytes_{0}, c_ring_misses_{0};

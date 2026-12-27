@@ -951,9 +951,12 @@ bool DkNvRenderer::flush() {
     if (!ok_) return false;
     if (recorded_) {
         dkCmdBufReportCounter(cmd_, DkCounter_Timestamp, ts_addr(cur_, 1));
+        const auto s0 = std::chrono::steady_clock::now();
         dkQueueSubmitCommands(queue_, dkCmdBufFinishList(cmd_));
         Ctx& c = ctx_[cur_];
         dkQueueSignalFence(queue_, &c.fence, true);
+        work_.ns_submit += static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - s0).count());
         ++submits_;
         ++work_.submits;
         c.serial = submits_;

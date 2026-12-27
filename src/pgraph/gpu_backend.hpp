@@ -166,6 +166,9 @@ struct GpuWorkCounters {
     // off): the whole draw path, and inside it texture lookup and upload, pipeline selection, descriptor sets;
     // fence waits in flush(); the flip's snapshot. Submits counted alongside.
     std::uint64_t ns_draw = 0, ns_tex = 0, ns_pipe = 0, ns_desc = 0, ns_fence = 0, ns_snap = 0, submits = 0;
+    // Time inside the queue submit call itself (vkQueueSubmit / dkQueueSubmitCommands + fence signal): the driver's share
+    // of a flush, apart from the fence wait (ns_fence). Steady clock, counters only.
+    std::uint64_t ns_submit = 0;
     // rc11 P5: state commands recorded by draws (pipeline binds, descriptor-set binds, push constants, dynamic state
     // calls) and those the bound-state shadows skipped; draws whose descriptor set and samplers came from the
     // previous draw's (no set or sampler lookup).
