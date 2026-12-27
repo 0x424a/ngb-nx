@@ -49,6 +49,8 @@ class RuleTests(unittest.TestCase):
     def test_unresolved_stub_lines_and_icall_field(self):
         r = rules("[ngb-rt] RECOMP_STUB: unresolved stub 0x00401000 called; returned 0\n")
         self.assertEqual(r["unresolved-stub"].severity, "critical")
+        r = rules("[STUB] unresolved 0x00ABCDEF reached, return 0x00000001 esp 0x00020000\n[STUB] unresolved 0x00ABCDF0 reached, return 0x00000001 esp 0x00020000\n")
+        self.assertEqual((r["unresolved-stub"].severity, r["unresolved-stub"].count), ("critical", 2))
         r = rules(block(60, "ICALL misses=0 not_code=0 stubs=3 top=0x1000:2\n"))
         self.assertEqual((r["unresolved-stub"].count, r["unresolved-stub"].severity), (3, "critical"))
         self.assertEqual(rules(block(60, "ICALL misses=0 not_code=0 stubs=0\n")), {})

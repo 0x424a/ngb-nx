@@ -227,7 +227,8 @@ class Scan:
         if "icall-not-code" in line:
             self.hit("icall-not-code", no, detail=line.split("] ", 1)[-1][:120])
             return
-        if re.search(r"RECOMP_STUB|recomp[_ ]stub|unresolved[ _-]stub", line, re.I) and "stubs=" not in line:
+        if (re.search(r"\[STUB\] unresolved 0x[0-9A-Fa-f]{8} reached", line)
+                or re.search(r"RECOMP_STUB|recomp[_ ]stub|unresolved[ _-]stub", line, re.I)) and "stubs=" not in line:
             self.hit("unresolved-stub", no, detail=line.split("] ", 1)[-1][:120])
             return
         if re.search(r"\bicall-stray\b|\bstray (?:call|access)", line):
