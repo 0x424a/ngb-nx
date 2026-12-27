@@ -1373,7 +1373,7 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
             return s == "NGB_GFX_BACKEND" ? "deko3d" : s == "NGB_GFX_DEKO3D_FAIL" ? "1" : nullptr;
         };
         CHECK(experiment_launch_value(experiments()[15], dk) == "One launch");
-        CHECK(experiments().size() == 25 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
+        CHECK(experiments().size() == 27 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
     }
     {   // Replay / Probe checks: hidden without a hook, run and report PASS / FAIL on the row and in the status
         Menu c = make();
@@ -1515,6 +1515,31 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
         CHECK(on.size() == 2 && on[0].first == "NGB_PRESENT_SCHED" && on[0].second == "1" && on[1].first == "NGB_PRESENT_NEW_ONLY" &&
               on[1].second == "1");
         CHECK(off.size() == 2 && off[0].second.empty() && off[1].second.empty());
+    }
+    {   // Audio capture (test) and Sound hold cap (test)
+        const auto ac_items = m.items();
+        const ItemView* ac = find_item(ac_items, Field::Exp25);
+        const ItemView* ah = find_item(ac_items, Field::Exp26);
+        CHECK(ac && ac->label == "Audio capture (test) (NGB_AUDIO_CAPTURE)" && ac->value == "Default" && ac->policy == ApplyPolicy::Later);
+        CHECK(ah && ah->label == "Sound hold cap (test) (NGB_APU_HOLD_MS)" && ah->value == "Default" && ah->policy == ApplyPolicy::Later);
+        calls.clear();
+        m.set_value(Field::Exp25, 1);
+        CHECK(calls.size() == 1 && calls[0].key == "NGB_AUDIO_CAPTURE" && calls[0].value == "1" && m.experiment_value(25) == "On");
+        m.set_value(Field::Exp26, 1);
+        CHECK(calls.size() == 2 && calls[1].key == "NGB_APU_HOLD_MS" && calls[1].value == "500" && m.experiment_value(26) == "500 ms");
+        m.set_value(Field::Exp26, 2);
+        CHECK(calls.size() == 3 && calls[2].value == "200" && m.experiments_restart_count() == 2);
+        m.set_value(Field::Exp25, 0);
+        m.set_value(Field::Exp26, 0);
+        CHECK(calls.size() == 5 && calls[3].value.empty() && calls[4].value.empty() && m.experiments_restart_count() == 0);
+        auto env = [](const char* k0, const char* v0) {
+            return std::function<const char*(const char*)>([k0, v0](const char* k) -> const char* { return std::string(k) == k0 ? v0 : nullptr; });
+        };
+        CHECK(experiment_launch_value(experiments()[25], env("NGB_AUDIO_CAPTURE", "1")) == "On" &&
+              experiment_launch_value(experiments()[25], env("NGB_AUDIO_CAPTURE", "0")).empty());
+        CHECK(experiment_launch_value(experiments()[26], env("NGB_APU_HOLD_MS", "500")) == "500 ms" &&
+              experiment_launch_value(experiments()[26], env("NGB_APU_HOLD_MS", "200")) == "200 ms" &&
+              experiment_launch_value(experiments()[26], env("NGB_APU_HOLD_MS", "3000")).empty());
     }
     calls.clear();
     {   // launch values come from the three environment variables
