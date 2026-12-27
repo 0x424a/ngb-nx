@@ -65,6 +65,14 @@ if [ "${NGB_CONSOLE_MEM:-0}" = 1 ]; then
   RT_CFLAGS="$RT_CFLAGS -DNGB_CONSOLE_MEM=1"
   echo "host-boot: console memory layout (NGB_CONSOLE_MEM=1)"
 fi
+# NGB_COVERAGE=1 (local measurement, off by default): RECOMP_ENTRY records which lifted functions run and the runtime
+# writes them to NGB_COVERAGE_OUT at the end of the run (ngb_gen_prelude.h, tools/perf/coverage). Like
+# NGB_CONSOLE_MEM it must reach both the lifted objects and the runtime: use a separate NGB_HOST_OUT.
+if [ "${NGB_COVERAGE:-0}" = 1 ]; then
+  prelude="$prelude -DNGB_COVERAGE=1"
+  RT_CFLAGS="$RT_CFLAGS -DNGB_COVERAGE=1"
+  echo "host-boot: function coverage (NGB_COVERAGE=1)"
+fi
 export CC GEN_OPT geninc out prelude
 # (GNU xargs runs the command once on empty input, so the step is skipped when nothing changed.)
 [ "$n" -gt 0 ] && tr '\n' '\0' < "$out/gen.todo" | xargs -0 -n1 -P "$JOBS" sh -c \

@@ -22,6 +22,11 @@
  * A/B knobs (measurement only): -DNGB_ENTRY_TOOLKIT=1 keeps the toolkit's out-of-line RECOMP_ENTRY,
  * -DNGB_SPIN_MASK=1023u the toolkit's spin interval (NGB_PERF_SPIN_MASK is accepted as an alias).
  *
+ * Function coverage (NGB_COVERAGE=1, local measurement only; off by default and compiled out, so a default build's
+ * lifted code is unchanged): RECOMP_ENTRY also sets the function's bit in ngb_cov_bits (one bit per guest byte
+ * address below NGB_COV_LIMIT; va is a constant, so it is one load, or and store). The runtime writes the set bits
+ * to NGB_COVERAGE_OUT at the end of the run (rt_runtime.cpp); tools/perf/coverage reads them.
+ *
  * Local perf counters (NGB_PERF, ngb_perf.h; off by default and compiled out):
  *   level 1  RECOMP_ENTRY counts lifted calls, RECOMP_SPIN every back edge.
  *   level 2  g_xbox_mem_offset becomes a counting call, so every MEMn/PUSH32/POP32/XMM access through XBOX_PTR is
@@ -88,6 +93,18 @@ ptrdiff_t ngb_perf_mem_off(void);
 #else
 #define NGB_GEN_COUNT_ENTRY() ((void)0)
 #define NGB_GEN_COUNT_SPIN() ((void)0)
+#endif
+
+#if defined(NGB_COVERAGE) && NGB_COVERAGE
+#ifndef NGB_COV_LIMIT
+#define NGB_COV_LIMIT 0x01000000u
+#endif
+extern unsigned char ngb_cov_bits[NGB_COV_LIMIT / 8u];
+/* A statement with its semicolon; nothing at all when off, so a default build's lifted code stays token-identical. */
+#define NGB_GEN_COVER(va) if ((uint32_t)(va) < NGB_COV_LIMIT) \
+    ngb_cov_bits[(uint32_t)(va) >> 3] |= (unsigned char)(1u << ((uint32_t)(va) & 7u));
+#else
+#define NGB_GEN_COVER(va)
 #endif
 
 /* Guest base in a local (ADR 0041 R1, NGB_BASE_LOCAL, default 1). Every guest access adds g_xbox_mem_offset, a global.
@@ -481,10 +498,10 @@ void recomp_spin_pause(uint32_t loop_va);
 #undef RECOMP_ENTRY
 #if defined(NGB_ENTRY_TOOLKIT) && NGB_ENTRY_TOOLKIT
 /* The toolkit's shape (an out-of-line call per entry while armed), for A/B only. */
-#define RECOMP_ENTRY(va) NGB_BASE_DECL() do { NGB_GEN_COUNT_ENTRY(); \
+#define RECOMP_ENTRY(va) NGB_BASE_DECL() do { NGB_GEN_COUNT_ENTRY(); NGB_GEN_COVER(va) \
         if (__builtin_expect(g_recomp_capture_va != 0, 0) && recomp_capture_entry(va)) return; } while (0)
 #else
-#define RECOMP_ENTRY(va) NGB_BASE_DECL() do { NGB_GEN_COUNT_ENTRY(); \
+#define RECOMP_ENTRY(va) NGB_BASE_DECL() do { NGB_GEN_COUNT_ENTRY(); NGB_GEN_COVER(va) \
         if (__builtin_expect(--ngb_rt_entry_left <= 0, 0)) ngb_rt_entry_slow(va); } while (0)
 #endif
 

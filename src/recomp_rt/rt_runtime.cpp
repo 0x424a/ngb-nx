@@ -412,6 +412,68 @@ void ngb_rt_icall_sites_reset(const char* path) {
     }
 }
 
+#if defined(NGB_COVERAGE) && NGB_COVERAGE
+// ---- function coverage (local measurement builds only: -DNGB_COVERAGE=1 for the lifted code and the runtime) ----
+// RECOMP_ENTRY sets one bit per lifted function entered (ngb_gen_prelude.h, NGB_GEN_COVER). With
+// NGB_COVERAGE_OUT=<file> the set entry addresses are written there at the end of the run (ngb_rt_cov_flush, also at
+// exit), one hex address per line under a "# ngb-coverage 1" header; tools/perf/coverage turns them into a report.
+// The file names game code addresses: local output, never committed; a path inside a git work tree is refused. One
+// host thread runs guest code (ADR 0009 B4), so the bitmap needs no atomics. Not built by default, so default builds
+// are unchanged.
+unsigned char ngb_cov_bits[NGB_COV_LIMIT / 8u];
+
+namespace {
+std::string g_cov_path;
+int cov_init() {
+    const char* p = std::getenv("NGB_COVERAGE_OUT");
+    if (!p || !*p) return 0;
+    std::string path = p;
+    if (path[0] != '/') {
+        char cwd[4096];
+        if (!::getcwd(cwd, sizeof cwd)) return 0;
+        path = std::string(cwd) + "/" + path;
+    }
+    if (inside_git_worktree(path)) {
+        std::fprintf(stderr, "NGB_COVERAGE_OUT: refusing %s: it is inside a git work tree; the file names game code "
+                     "addresses and must stay outside any repository (e.g. under ~/ngb-local)\n", path.c_str());
+        return 0;
+    }
+    g_cov_path = path;
+    std::atexit([] { ngb_rt_cov_flush(); });
+    return 1;
+}
+const int g_cov_on = cov_init();
+}  // namespace
+
+extern "C" int ngb_rt_cov_count(void) {
+    int n = 0;
+    for (unsigned char b : ngb_cov_bits) n += __builtin_popcount(b);
+    return n;
+}
+
+extern "C" int ngb_rt_cov_flush(void) {
+    if (!g_cov_on || g_cov_path.empty()) return -1;
+    const std::string tmp = g_cov_path + ".tmp";
+    std::FILE* f = std::fopen(tmp.c_str(), "w");
+    if (!f) return -1;
+    std::fprintf(f, "# ngb-coverage 1\n# Lifted function entries recorded by the ngb-switch runtime from your own run; "
+                 "names game code addresses. Local only: never commit or share.\n");
+    int n = 0;
+    for (uint32_t i = 0; i < NGB_COV_LIMIT / 8u; ++i) {
+        if (!ngb_cov_bits[i]) continue;
+        for (uint32_t k = 0; k < 8u; ++k)
+            if (ngb_cov_bits[i] & (1u << k)) {
+                std::fprintf(f, "%08x\n", (i << 3) | k);
+                ++n;
+            }
+    }
+    const bool ok = std::fclose(f) == 0;
+    if (!ok || std::rename(tmp.c_str(), g_cov_path.c_str()) != 0) return -1;
+    ::chmod(g_cov_path.c_str(), 0600);
+    return n;
+}
+#endif
+
 namespace {
 // Distinct missed targets per kind (0 = no translated function, 1 = outside the code range), for the diagnostics
 // ICALL line (ngb_rt_icall_miss_summary): the first kIcallMissSlots targets with their counts and the guest stack top

@@ -1125,6 +1125,13 @@ int run(const BootOptions& opt, BootReport& rep) {
     rep.console_alias = ngb_rt_console_alias;
     rep.console_stray = ngb_rt_console_stray;
     write_fault_sites(rt->fault_log);
+#if defined(NGB_COVERAGE) && NGB_COVERAGE
+    {  // NGB_COVERAGE builds only (ngb_rt.h): the count always, the file when NGB_COVERAGE_OUT names one
+        const int rows = ngb_rt_cov_flush();
+        rt->log("[boot] coverage: " + std::to_string(ngb_rt_cov_count()) + " lifted functions entered" +
+                (rows >= 0 ? " (written to NGB_COVERAGE_OUT)" : ""));
+    }
+#endif
     if (ngb_rt_icall_recording) {
         const int rows = ngb_rt_icall_sites_flush();
         rt->log(rows >= 0 ? "[boot] indirect-call target sets written (NGB_ICALL_SITES_OUT), " + std::to_string(rows) + " rows"
