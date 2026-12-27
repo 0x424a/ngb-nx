@@ -1835,6 +1835,9 @@ int main(int argc, char** argv) {
     // Not proven on the console: PRESENT_SCHED lines carry what one run needs to judge it (see the doc).
     const int sched_env = [] { const char* e = std::getenv("NGB_PRESENT_SCHED"); return e && e[0] == '1' ? 1 : e && e[0] == '0' ? 0 : -1; }();
     bool sched_on = false;   // decided in apply_pacing (the env, else the profile's even30)
+    // RC16 L2, opt-in (NGB_PRESENT_NEW_ONLY=1): no present without something new (present::PresentGate).
+    present::PresentGate present_gate(present::PresentGate::enabled_from_env(std::getenv("NGB_PRESENT_NEW_ONLY")));
+    if (present_gate.on()) milestone("PRESENT_NEW_ONLY", "on (NGB_PRESENT_NEW_ONLY=1): repeats of the held frame with nothing on top are skipped");
     present::PresentScheduler sched;
     struct SchedLoop {
         bool active = false, fresh = true;        // this cycle was decided by the scheduler; it allows a new game frame
@@ -2047,6 +2050,7 @@ int main(int argc, char** argv) {
     // path only, cumulative; dup_run_max is the longest run of repeats, in presents. Counters only.
     struct PresentCount {
         unsigned long long total = 0, unique = 0, dup = 0, dup_run = 0, dup_run_max = 0, runs_ge3 = 0;
+        unsigned long long skipped = 0;   // RC16 L2: repeats not presented at all (NGB_PRESENT_NEW_ONLY)
     } present_count;
     auto hitch_frame = [&](double ms) {
         const boot::GameFrames::PipeCounters pc = frames.pipe_counters();
@@ -2339,6 +2343,8 @@ int main(int argc, char** argv) {
             // GameFrames owns it; after an R-06 fallback to the CPU renderer it may be gone, so only while it still draws.
             if (dk_diag && frames.kind() != boot::GameFrames::Kind::Cpu) diag_note(sw::dk_status_line(*dk_diag));
 #endif
+            // RC16 L3: shader keys a draw needed before they were ready (recipes / pack coverage), new ones only.
+            for (const std::string& ml : frames.shader_miss_lines()) diag_note(ml);
             {   // RC13 C2: device_wait_ms above split by what the pusher was doing (same cadence, cumulative, log only)
                 long long dw[NGB_BOOT_DEV_WAIT] = {};
                 ngb_boot_dev_wait(dw);
@@ -2383,7 +2389,7 @@ int main(int argc, char** argv) {
                               present_count.total, present_count.unique, present_count.dup,
                               100.0 * static_cast<double>(present_count.unique) / static_cast<double>(present_count.total),
                               present_count.dup_run_max, present_count.runs_ge3);
-                diag_note(b);
+                diag_note(std::string(b) + (present_gate.on() ? " skipped=" + std::to_string(present_count.skipped) : std::string()));
             }
             // rc11: UNDER30 per scene class (src/gfx/under30.hpp, docs/perf/UNDER30.md), cumulative since boot.
             if (pgraph::PgraphTap* tap = frames.tap()) {
@@ -3305,6 +3311,17 @@ int main(int argc, char** argv) {
                 present::build_shader_progress(dl, pres->extent(), shader_progress.shown_left());
         }
         session.draw(dl);
+#if NGB_HAVE_PGRAPH_VK
+        // RC16 L2 (opt-in): a repeat of the held frame with nothing drawn on top is not presented; the display keeps the
+        // image and the loop waits for the next vsync. It was counted as a dup above: counted as skipped instead.
+        if (present_gate.skip(vsync_woke, gpu_path && have_gpu_frame, took_gpu, !dl.cmds.empty() || session.menu().is_open())) {
+            if (present_count.total) --present_count.total;
+            if (present_count.dup) --present_count.dup;
+            if (present_count.dup_run) --present_count.dup_run;
+            ++present_count.skipped;
+            continue;
+        }
+#endif
         // Software hold only when the display cannot hold frames itself (no swap interval): never present earlier than
         // the previous present plus the cadence (PresentPacer). With FIFO interval N the display does it.
         if (const std::int64_t w = pacer.wait_before_present(now_ns())) svcSleepThread(w);

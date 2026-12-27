@@ -835,6 +835,14 @@ int main(int argc, char** argv) {
         check(mb.valid && mb.cmd > 0 && mb.data > 0 && mb.cmd + mb.data == dk.ring_bytes(), "memory_blocks: command and data blocks",
               "cmd " + std::to_string(mb.cmd) + " data " + std::to_string(mb.data));
     }
+    {   // RC16 L2 audit: why the renderer flushed or waited (the console prints the same in DK_STATUS sync=).
+        using W = ngb::sw::DkNvRenderer;
+        std::printf("  sync (all scenes): frame %llu ring %llu cmd %llu upload %llu movie %llu read %llu drop %llu\n",
+                    (unsigned long long)dk.sync_count(W::kSyncFrame), (unsigned long long)dk.sync_count(W::kSyncRingFull),
+                    (unsigned long long)dk.sync_count(W::kSyncCmdFull), (unsigned long long)dk.sync_count(W::kSyncUploadRing),
+                    (unsigned long long)dk.sync_count(W::kSyncMovie), (unsigned long long)dk.sync_count(W::kSyncRead),
+                    (unsigned long long)dk.sync_count(W::kSyncDrop));
+    }
     const dks::Stats st = dks::stats();
     check(!dk.fatal() && st.errors == 0, "no stand-in errors from the renderer", st.last_error);
     check(st.hazards == 0, "no draw samples a target written since the last image barrier", std::to_string(st.hazards));

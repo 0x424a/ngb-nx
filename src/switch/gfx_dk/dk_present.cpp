@@ -722,10 +722,18 @@ std::string dk_status_line(DkNvRenderer& r) {
                   (unsigned long long)(r.gpu_next() - 1), (unsigned long long)r.gpu_done(), r.fatal() ? 1 : 0,
                   ps.queue_error ? 1 : 0, r.combiner_programs(), r.scratch_per_warp(), (unsigned long long)(r.queue_bytes() >> 10),
                   (unsigned long long)(r.device_bytes() >> 10), static_cast<unsigned>(DkNvRenderer::kCmdBytes >> 10));
+    // RC16 L2 audit: flushes and GPU waits by reason (frame = the one per frame; the others are mid-frame).
+    char sy[200];
+    using W = DkNvRenderer;
+    std::snprintf(sy, sizeof sy, " sync=frame:%llu,ring:%llu,cmd:%llu,upload:%llu,movie:%llu,read:%llu,drop:%llu",
+                  (unsigned long long)r.sync_count(W::kSyncFrame), (unsigned long long)r.sync_count(W::kSyncRingFull),
+                  (unsigned long long)r.sync_count(W::kSyncCmdFull), (unsigned long long)r.sync_count(W::kSyncUploadRing),
+                  (unsigned long long)r.sync_count(W::kSyncMovie), (unsigned long long)r.sync_count(W::kSyncRead),
+                  (unsigned long long)r.sync_count(W::kSyncDrop));
     std::string e = r.error();
     for (char& c : e)
         if (c == '"' || c == '\n') c = '\'';
-    return std::string(b) + " error=\"" + e + "\"";
+    return std::string(b) + sy + " error=\"" + e + "\"";
 }
 
 bool dk_present_check(DkNvRenderer& r, present::Presenter& p, std::string* line) {

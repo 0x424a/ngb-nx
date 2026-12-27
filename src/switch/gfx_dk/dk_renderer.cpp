@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // See dk_renderer.hpp. Untested on hardware: every statement about deko3d behaviour below is from its headers and
 // documentation, not from a run.
+#include "../../gfx/hash.hpp"
 #include "dk_renderer.hpp"
 
 #include <algorithm>
@@ -568,7 +569,7 @@ void DkNvRenderer::drop_targets() {
     zetas_.clear();
     mstargets_.clear();
     bound_color_ = bound_z_ = nullptr;
-    wait_idle();   // reap() frees them
+    ++sync_[kSyncDrop], wait_idle();   // reap() frees them
 }
 
 std::uint32_t DkNvRenderer::alloc_desc() {
@@ -643,7 +644,7 @@ void DkNvRenderer::set_quality(const gfx::NvQuality& q) {
 // Last resort (descriptors exhausted, or the texture pool fragmented past twice the budget): every texture goes after a
 // wait for the GPU, and the pool keeps only the chunk holding the dummy texture.
 void DkNvRenderer::drop_textures() {
-    wait_idle();   // nothing in flight may still read what goes
+    ++sync_[kSyncDrop], wait_idle();   // nothing in flight may still read what goes
     reap();
     for (Retired& r : graveyard_)   // not completed (no submit since): the descriptor waits, the range goes with its chunk
         r.tex_chunk = -1;
@@ -833,7 +834,7 @@ std::uint8_t* DkNvRenderer::ring(std::uint32_t bytes, std::uint32_t align, DkGpu
     std::uint32_t at = align_up(data_used_, align);
     if (at + bytes > kDataRegion) {
         ++work_.ring_flushes;
-        if (!flush()) return nullptr;
+        if (++sync_[kSyncRingFull], !flush()) return nullptr;
         at = 0;
     }
     data_used_ = at + bytes;
@@ -1082,7 +1083,7 @@ std::uint32_t DkNvRenderer::raw_bytes(const pgraph::raw::Ranges& rr, bool ff, bo
 gfx::NvUploadRing DkNvRenderer::upload_ring(std::size_t bytes) {
     // Handed again (a new producer starts at its beginning): the GPU finishes every draw that named it first.
     if (upload_mem_) {
-        if (!wait_idle()) return {};
+        if (++sync_[kSyncUploadRing], !wait_idle()) return {};
         return gfx::NvUploadRing{static_cast<std::uint8_t*>(dkMemBlockGetCpuAddr(upload_mem_)), upload_bytes_};
     }
     if (!ok_ || bytes == 0 || bytes > 0x40000000u) return {};
@@ -1299,7 +1300,7 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
     if (align_up(data_used_, DK_UNIFORM_BUF_ALIGNMENT) + total > kDataRegion) {
         // The uploads recorded above stay valid: flush() submits them before the ring restarts.
         ++work_.ring_flushes;
-        if (!flush()) return;
+        if (++sync_[kSyncCmdFull], !flush()) return;
     }
     DkGpuAddr va = 0, ia = 0, ua = 0, ta = 0;
     std::uint8_t* vmap = rawa ? nullptr : ring(vbytes, 4, &va);
@@ -1340,6 +1341,7 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
         spec_key_.assign(reinterpret_cast<const char*>(sc.data()), sizeof sc);
         auto it = spec_.find(spec_key_);
         if (it != spec_.end()) fs = &it->second;
+        else miss_log_.record(gfx::fnv1a64(spec_key_.data(), spec_key_.size()), "pack");   // RC16 L3: not in the combiner pack
     }
     if (fs == &fs_ || fs == &bump_fs_) ++pstats_.uber_draws;
     else ++pstats_.spec_draws;
@@ -1466,7 +1468,7 @@ DkNvRenderer::Img* DkNvRenderer::movie_texture(const gfx::NvTexture& t) {
     if (mp.retire) {
         // The GPU may still read it (a draw recorded or in flight names its descriptor): wait first. Then the same size
         // is rewritten in place; another size gets a new image (these bytes stay until drop_movies).
-        if (!wait_idle()) return nullptr;
+        if (++sync_[kSyncMovie], !wait_idle()) return nullptr;
         if (sl->im.w != t.w || sl->im.h != t.h) {
             free_desc_.push_back(sl->im.desc);
             sl->live = false;
@@ -1591,7 +1593,7 @@ DkNvRenderer::Img* DkNvRenderer::movie_fsr(MovieSlot& sl, const gfx::NvTexture& 
     // A new size: new images (the old bytes stay in the movie pool until drop_movies). Flushed first: a recorded draw
     // may still name the old descriptors.
     if ((sl.up_live && (sl.up.w != ow || sl.up.h != oh)) || (fsr_mid_live_ && (fsr_mid_.w != ow || fsr_mid_.h != oh))) {
-        if (!wait_idle()) return nullptr;
+        if (++sync_[kSyncMovie], !wait_idle()) return nullptr;
         if (sl.up_live && (sl.up.w != ow || sl.up.h != oh)) {
             free_desc_.push_back(sl.up.desc);
             sl.up_live = false;
@@ -1619,7 +1621,7 @@ DkNvRenderer::Img* DkNvRenderer::movie_fsr(MovieSlot& sl, const gfx::NvTexture& 
 }
 
 void DkNvRenderer::drop_movies() {
-    wait_idle();   // nothing in flight may still read what goes
+    ++sync_[kSyncDrop], wait_idle();   // nothing in flight may still read what goes
     for (auto& kv : movies_)
         for (MovieSlot& sl : kv.second.slot) {
             if (sl.live) free_desc_.push_back(sl.im.desc);
@@ -1671,7 +1673,7 @@ bool DkNvRenderer::read(const NvSurface& s, gfx::Image* out) {
     dkCmdBufCopyImageToBuffer(cmd_, &v, &r, &dst, 0);
     recorded_ = true;
     const std::uint32_t at = static_cast<std::uint32_t>(a - dkMemBlockGetGpuAddr(data_mem_));
-    if (!wait_idle()) return false;   // waits for the copy; the region's bytes stay until the context comes round again
+    if (++sync_[kSyncRead], !wait_idle()) return false;   // waits for the copy; the region's bytes stay until the context comes round again
     p = static_cast<std::uint8_t*>(dkMemBlockGetCpuAddr(data_mem_)) + at;
     out->w = im.w;
     out->h = im.h;
@@ -1729,7 +1731,7 @@ bool DkNvRenderer::snapshot_frame(const NvSurface& s, pgraph::GpuFrameHandle* ou
     gpu_mark(pgraph::GpuSeg::Copy, &src);
     dkCmdBufCopyImage(cmd_, &sv, &r, &dv, &r, 0);
     recorded_ = true;
-    if (!flush()) {
+    if (++sync_[kSyncFrame], !flush()) {
         pslots_.release(i);
         return false;
     }
@@ -1777,7 +1779,7 @@ bool DkNvRenderer::present_surface(const NvSurface& s) {
     gpu_mark(pgraph::GpuSeg::Copy, &it->second);
     dkCmdBufBlitImage(cmd_, &src, &sr, &dst, &dr, DkBlitFlag_FilterLinear, 0);
     recorded_ = true;
-    if (!flush()) return false;
+    if (++sync_[kSyncFrame], !flush()) return false;
     dkQueuePresentImage(queue_, swap_, slot);
     ++work_.present_swaps;
     return ok_;

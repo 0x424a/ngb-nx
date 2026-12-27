@@ -23,6 +23,7 @@
 #include "../../src/glue/vblank_anchor.hpp"
 #include "../../src/platform/input_pump.hpp"
 #include "../../src/present/frame_pacing.hpp"
+#include "../../src/present/present_scheduler.hpp"
 
 using namespace ngb;
 using clk = std::chrono::steady_clock;
@@ -47,6 +48,9 @@ struct Config {
     bool phase_lock = false;          // present::PhaseLock steering the anchor (opt-in, NGB_PACE_PHASE_LOCK=1)
     std::int64_t phase = -1;          // guest vblank phase against the display (-1: random from the seed)
     int flip_every = 1;               // guest flips every Nth vblank (2: the title's 2-tick mode at the 30 lock)
+    bool new_only = false;            // RC16 L2: present::PresentGate (NGB_PRESENT_NEW_ONLY=1): no present without a new frame
+    bool sched = false;               // RC16 L2: present::PresentScheduler decides each vsync (NGB_PRESENT_SCHED=1 / Even 30)
+    bool rephase = true;              // ... with its 30-grid re-phase
 };
 
 struct Frame {
@@ -60,6 +64,8 @@ struct Result {
     present::FrameTimeStats present_stats;
     std::uint64_t shown = 0, repeats = 0, max_queued = 0, drops = 0;   // drops: guest frames never shown
     std::uint64_t guest_vblanks = 0, reanchors = 0;
+    std::uint64_t queued = 0, skipped = 0;   // presents queued; presents the gate skipped (new_only)
+    std::uint64_t held[6] = {};   // new frames shown by the display vsyncs the previous new frame stayed: [1]..[4], [5] = 5+
 };
 
 Result run(const Config& cfg) {
@@ -210,7 +216,12 @@ Result run(const Config& cfg) {
     pacer.set_vsync_locked(cfg.vsync_lock);
     std::thread presenter([&] {
         Frame cur;
-        std::uint64_t seen = 0;
+        std::uint64_t seen = 0, last_queued_id = ~0ull;
+        present::PresentGate gate(cfg.new_only);
+        present::PresentSchedulerConfig sc;
+        sc.profile_interval = cfg.interval;
+        sc.rephase = cfg.rephase;
+        present::PresentScheduler sched(sc);
         while (!stop.load()) {
             std::int64_t t = now_ns();
             if (cfg.vsync_lock) {   // wait for the display's vsync event; build a frame on every Nth one
@@ -223,20 +234,38 @@ Result run(const Config& cfg) {
                 }
                 if (!pacer.on_vsync(t)) continue;
             }
+            bool take_new = true;
+            if (cfg.sched && cfg.vsync_lock) {   // one decision per vsync: Skip (not a slot), or Present fresh / repeat
+                std::uint64_t done;
+                {
+                    std::lock_guard<std::mutex> g(rmu);
+                    done = have_newest ? newest.id : 0;
+                }
+                const present::PresentDecision sd = sched.on_vsync(t, done);
+                if (sd.act == present::PresentDecision::Act::Skip) continue;
+                take_new = sd.fresh;
+            }
             pump.latest(cfg.late_input ? 20'000'000 : 0);   // late mode: only when stale; old mode: every iteration
             {
                 std::lock_guard<std::mutex> g(rmu);
-                if (have_newest) {
+                if (have_newest && take_new) {
                     if (cfg.phase_lock && newest.id != cur.id) nudge.fetch_add(lock.on_frame(newest.ready_ns, t));
                     cur = newest;
                 }
             }
+            // No overlay in the harness: the gate skips exactly the presents that would repeat the frame already queued.
+            if (gate.skip(cfg.vsync_lock, last_queued_id != ~0ull, cur.id != last_queued_id, false)) {
+                ++res.skipped;
+                continue;
+            }
+            last_queued_id = cur.id;
             busy_ns(cfg.compose_work);
             {
                 std::unique_lock<std::mutex> lk(dmu);   // acquire: wait for a free image
                 dcv.wait(lk, [&] { return queue.size() < kMaxQueued || stop.load(); });
                 if (stop.load()) break;
                 queue.push_back({cur, now_ns()});
+                ++res.queued;
                 res.max_queued = std::max<std::uint64_t>(res.max_queued, queue.size());
             }
             pacer.on_presented(now_ns());
@@ -258,6 +287,18 @@ Result run(const Config& cfg) {
                 break;
             }
         }
+    }
+    // Cadence: for each new frame shown, how many display vsyncs the previous new frame stayed (after a 2 s settle).
+    std::int64_t last_new_t = -1;
+    std::uint64_t last_id = ~0ull;
+    for (const auto& s : shown) {
+        if (s.second.id == last_id) continue;
+        if (last_new_t >= 0 && s.first > t0 + 2'000'000'000) {
+            const long vb = std::lround(static_cast<double>(s.first - last_new_t) / static_cast<double>(period));
+            ++res.held[std::min<long>(std::max<long>(vb, 1), 5)];
+        }
+        last_new_t = s.first;
+        last_id = s.second.id;
     }
     res.present_stats = pacer.stats();
     return res;
@@ -289,6 +330,49 @@ int main(int argc, char** argv) {
                 secs, load[0]);
     std::printf("%-8s %-14s %-12s %6s %9s %9s %9s %10s %10s %9s %7s %7s %8s\n", "fps", "input", "present", "events", "lat_mean",
                 "lat_p95", "lat_max", "present_ms", "sd_ms", "p99_ms", "repeat", "maxq", "reanch");
+    if (argc > 2 && argv[2][0] == 's') {   // RC16 L2: today's loop vs PresentScheduler (with / without re-phase) and the gate
+        std::printf("%-11s %-16s %7s %7s %8s %6s  held(vsyncs) 1/2/3/4/5+    %9s %9s\n", "game", "path", "queued", "repeat", "skipped",
+                    "drops", "lat_mean", "lat_p95");
+        struct P { const char* name; bool sched, rephase, gate; };
+        for (int fe : {2, 1})
+            for (const P p : {P{"today", false, false, false}, P{"sched", true, true, false}, P{"sched-norephase", true, false, false},
+                              P{"sched+new-only", true, true, true}}) {
+                Config c;
+                c.interval = 1;
+                c.seconds = secs;
+                c.flip_every = fe;
+                c.render_jitter = 3'000'000;
+                c.sched = p.sched;
+                c.rephase = p.rephase;
+                c.new_only = p.gate;
+                const Result r = run(c);
+                std::printf("%-11s %-16s %7llu %7llu %8llu %6llu  %4llu/%4llu/%4llu/%4llu/%4llu  %9.2f %9.2f\n", fe == 1 ? "60" : "30 (2-tick)",
+                            p.name, (unsigned long long)r.queued, (unsigned long long)r.repeats, (unsigned long long)r.skipped,
+                            (unsigned long long)r.drops, (unsigned long long)r.held[1], (unsigned long long)r.held[2],
+                            (unsigned long long)r.held[3], (unsigned long long)r.held[4], (unsigned long long)r.held[5],
+                            mean(r.latency_frames), pct(r.latency_frames, 95));
+            }
+        return 0;
+    }
+    if (argc > 2 && argv[2][0] == 'n') {   // RC16 L2: present only on a new frame, off / on (60 target; game at 60 and at 30)
+        std::printf("%-10s %-6s %7s %7s %7s %8s %8s %9s %9s %7s\n", "game", "gate", "queued", "shown", "repeat", "skipped", "drops",
+                    "lat_mean", "lat_p95", "sd_ms");
+        for (int fe : {1, 2})
+            for (bool on : {false, true}) {
+                Config c;
+                c.interval = 1;
+                c.seconds = secs;
+                c.flip_every = fe;
+                c.render_jitter = 2'000'000;
+                c.new_only = on;
+                const Result r = run(c);
+                std::printf("%-10s %-6s %7llu %7llu %7llu %8llu %8llu %9.2f %9.2f %7.3f\n", fe == 1 ? "60" : "30 (2-tick)", on ? "on" : "off",
+                            (unsigned long long)r.queued, (unsigned long long)r.shown, (unsigned long long)r.repeats,
+                            (unsigned long long)r.skipped, (unsigned long long)r.drops, mean(r.latency_frames),
+                            pct(r.latency_frames, 95), r.present_stats.stddev());
+            }
+        return 0;
+    }
     if (argc > 2) {   // rc6 pacing review: phase lock off/on at fixed phases, render work 5 ms +- 2 ms
         std::printf("%-8s %-6s %-5s %6s %9s %9s %7s %7s %7s\n", "fps", "phase", "lock", "shown", "lat_mean", "lat_p95",
                     "repeat", "drops", "reanch");

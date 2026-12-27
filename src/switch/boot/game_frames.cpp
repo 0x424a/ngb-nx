@@ -537,6 +537,11 @@ bool GameFrames::start_gpu(std::unique_ptr<pgraph::GpuBackend> gpu, const Option
     return true;
 }
 
+std::vector<std::string> GameFrames::shader_miss_lines() {
+    if (kind() != Kind::Vulkan || !impl_->renderer) return {};
+    return impl_->gpu_backend()->shader_miss_lines();
+}
+
 const char* GameFrames::gpu_backend_name() const {
     return kind() == Kind::Vulkan ? impl_->backend_name : "none";
 }
