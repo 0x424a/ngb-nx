@@ -341,6 +341,14 @@ private:
     // Shadow maps (stage_info.hpp): written on the render thread, read by Kelvin's decoding thread.
     std::atomic<bool> shadow_maps_{false};
     int shadow_env_ = -1;
+    // RC16 L2 audit (DK_STATUS sync=): why the renderer flushed or waited for the GPU. One flush per frame (frame) is the
+    // target; ring/cmd are mid-frame flushes when a buffer filled, the rest wait for the GPU to go idle.
+public:
+    enum SyncWhy { kSyncFrame, kSyncRingFull, kSyncCmdFull, kSyncUploadRing, kSyncMovie, kSyncRead, kSyncDrop, kSyncWhyCount };
+    std::uint64_t sync_count(SyncWhy w) const { return sync_[w]; }
+
+private:
+    std::uint64_t sync_[kSyncWhyCount] = {};
     gfx::ShaderMissLog miss_log_;   // RC16 L3: combiner configurations the pack lacks (drawn on the uber program)
     gfx::ShadowPcfBudget shadow_pcf_budget_;
     Img* shadow_source(const gfx::NvShadowSource& zs);
