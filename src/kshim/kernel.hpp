@@ -65,7 +65,8 @@ struct KernelConfig {
     // ExQueryNonVolatileSetting(xc::ALL): XAPI's non-roamable XCalculateSignature reads the whole EEPROM when
     // XboxHDKey is zero (always here) and keys the signature with 16 bytes of it. false (default, the console today) =
     // the query fails and those bytes are whatever the title's stack buffer held; true = an all-zero 256-byte image,
-    // so non-roamable save signatures are deterministic and the same on every build and host (NGB_EEPROM_FIXED).
+    // so non-roamable save signatures are deterministic and the same on every build and host (host-boot
+    // NGB_EEPROM_FIXED=1 only; it changes the title's settings-save path, so it is not identity-neutral).
     bool eeprom_fixed = false;
     // Host memory backing the guest window (GuestMemory's `external`); null = an owned buffer (tests).
     uint8_t* host_window = nullptr;

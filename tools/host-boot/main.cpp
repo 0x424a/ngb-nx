@@ -650,9 +650,10 @@ int main(int argc, char** argv) {
     const int relaunches = std::getenv("NGB_RELAUNCH") ? std::atoi(std::getenv("NGB_RELAUNCH")) : 0;
     const auto open_mode = relaunches ? std::ios::app : std::ios::trunc;
     ngb::boot::BootOptions o;
-    // Deterministic non-roamable save signatures on the harness (KernelConfig::eeprom_fixed); NGB_EEPROM_FIXED=0 gives
-    // the console's behaviour (the 0xFFFF EEPROM query fails).
-    o.eeprom_fixed = !(std::getenv("NGB_EEPROM_FIXED") && std::getenv("NGB_EEPROM_FIXED")[0] == '0');
+    // NGB_EEPROM_FIXED=1: deterministic non-roamable save signatures (KernelConfig::eeprom_fixed), for forged-save
+    // runs. Off by default like the console: with it on the title's settings-save round trip takes another path, so
+    // the identity routes change (V6 measurement on card: frames differ from ~29 s).
+    o.eeprom_fixed = std::getenv("NGB_EEPROM_FIXED") && std::getenv("NGB_EEPROM_FIXED")[0] == '1';
     bool crash_handler = std::getenv("NGB_CRASH_HANDLER") && std::strcmp(std::getenv("NGB_CRASH_HANDLER"), "0") != 0;
     std::string log_path;
     std::string audio_wav;      // --audio-wav <file>: the mixed output as a WAV (local only, ADR 0027)

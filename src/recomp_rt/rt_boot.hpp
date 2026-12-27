@@ -43,8 +43,8 @@ struct BootOptions {
     // Reserve the 4 GiB guest space when the platform supports it (ADR 0023). false = the console layout on any host:
     // kshim's own window only, as on Horizon where GuestSpace::supported() is false (host-boot --console-memory).
     bool guest_space = true;
-    // KernelConfig::eeprom_fixed: the all-zero EEPROM image for ExQueryNonVolatileSetting(0xFFFF). The host harness
-    // turns it on (tools/host-boot, NGB_EEPROM_FIXED=0 turns it off); the console build leaves it off.
+    // KernelConfig::eeprom_fixed: the all-zero EEPROM image for ExQueryNonVolatileSetting(0xFFFF). Off everywhere by
+    // default; the host harness turns it on with NGB_EEPROM_FIXED=1 (tools/host-boot). The console never sets it.
     bool eeprom_fixed = false;
     bool entry_checkpoints = true;           // guest time and preemption at lifted function entries (ngb_rt.h)
     std::function<void(const std::string&)> log;  // detailed local log (default: stderr)
