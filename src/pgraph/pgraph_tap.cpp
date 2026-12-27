@@ -204,6 +204,32 @@ void PgraphTap::methods(const dev::Nv2aMethod* m, std::size_t n) {
     for (std::size_t i = 0; i < n; ++i) method(m[i]);
 }
 
+void PgraphTap::methods_rec(const dev::Nv2aRun& r) {
+    if (!running_.load(std::memory_order_acquire)) return;
+    const std::size_t n = r.n;
+    const std::uint64_t h = head_.load(std::memory_order_relaxed);
+    if (h - tail_.load(std::memory_order_acquire) + n <= mask_ + 1) {
+        // As methods(): one pass, nothing published until head_ moves; a flip in the run takes the per-method path.
+        overflowing_ = false;
+        bool flip = false;
+        if (r.non_inc) {
+            for (std::size_t i = 0; i < n; ++i) ring_[(h + i) & mask_] = Rec{r.first_method, r.params[i], r.grclass};
+            flip = n > 0 && r.grclass == 0x97 && r.first_method == kFlipIncrementWrite;
+        } else {
+            for (std::uint32_t i = 0; i < n; ++i) {
+                const std::uint32_t m = r.method_at(i);
+                ring_[(h + i) & mask_] = Rec{m, r.params[i], r.grclass};
+                flip |= r.grclass == 0x97 && m == kFlipIncrementWrite;
+            }
+        }
+        if (!flip) {
+            head_.store(h + n, std::memory_order_release);
+            return;
+        }
+    }
+    for (std::uint32_t i = 0; i < n; ++i) method(r.at(i));
+}
+
 void PgraphTap::start(Consumer* c) {
     stop();
     consumer_ = c;

@@ -93,6 +93,8 @@ Result run(Row row, const std::vector<uint32_t>& pb, uint32_t end) {
     n.set_method_sink(&rec);
     // NGB_PUSHER_FAST=1: runs of plain methods (RC13 C1); compare with the same rows without it.
     if (const char* e = std::getenv("NGB_PUSHER_FAST")) n.set_fast_pull(e[0] == '1' && e[1] == '\0');
+    // NGB_PUSHER_SPAN=1 (L4): runs by reference (methods_rec); only with FAST.
+    if (const char* e = std::getenv("NGB_PUSHER_SPAN")) n.set_span_rec(e[0] == '1' && e[1] == '\0');
     w(n, PFIFO_RAMHT, (kRamht >> 12) << 4);
     w(n, kPramin + kObj, kKelvin);
     uint32_t h = 0;

@@ -185,6 +185,20 @@ struct Nv2aMethod {
     bool non_inc;
 };
 
+// One method header's run of data words, handed over by reference (NGB_PUSHER_SPAN, L4; c2-span-api.md): `params`
+// points at the words in the mapped push buffer, valid only during the call. One subchannel and class throughout; the
+// method is `first_method` for every word of a non-increasing header, else it steps by 4 (wrapping in 0x0000-0x1FFC).
+struct Nv2aRun {
+    uint32_t subchannel;
+    uint32_t grclass;
+    uint32_t first_method;
+    bool non_inc;
+    uint32_t n;
+    const uint32_t* params;
+    uint32_t method_at(uint32_t i) const { return non_inc ? first_method : (first_method + 4 * i) & 0x1FFC; }
+    Nv2aMethod at(uint32_t i) const { return Nv2aMethod{subchannel, grclass, method_at(i), params[i], non_inc}; }
+};
+
 // Receives every method the puller executes (puller built-ins included). Called from the MMIO callback: no
 // blocking, no allocation. The planned gfx consumer records and hands work to the render thread.
 class MethodSink {
@@ -195,6 +209,18 @@ public:
     // behave exactly like method() on each in turn; the default does that.
     virtual void methods(const Nv2aMethod* m, std::size_t n) {
         for (std::size_t i = 0; i < n; ++i) method(m[i]);
+    }
+    // The same run by reference (NGB_PUSHER_SPAN). Must behave exactly like methods() on the expanded run; the default
+    // expands it (at most kExpand at a time; pull_run_l hands at most 64) and calls methods().
+    static constexpr uint32_t kExpand = 64;
+    virtual void methods_rec(const Nv2aRun& r) {
+        Nv2aMethod m[kExpand];
+        for (uint32_t i = 0; i < r.n;) {
+            const uint32_t k = r.n - i < kExpand ? r.n - i : kExpand;
+            for (uint32_t j = 0; j < k; ++j) m[j] = r.at(i + j);
+            methods(m, k);
+            i += k;
+        }
     }
 };
 
@@ -220,6 +246,24 @@ public:
         for (unsigned s = 0; s < 8; ++s) per_subch_[s] += sub[s];
         kelvin_ += kel;
         total_ += n;
+    }
+    // methods() on the expanded run, without expanding it: one subchannel and class, the method a constant or a step.
+    void methods_rec(const Nv2aRun& r) override {
+        if (r.n == 0) return;
+        const uint32_t first = r.n > kRing ? r.n - kRing : 0;
+        for (uint32_t i = first; i < r.n; ++i) ring_[(total_ + i) % kRing] = r.at(i);
+        if (r.non_inc) {
+            const uint32_t k = (r.first_method >> 2) & 0x7FF;
+            seen_[k >> 5] |= 1u << (k & 31);
+        } else {
+            for (uint32_t i = 0; i < r.n; ++i) {
+                const uint32_t k = (r.method_at(i) >> 2) & 0x7FF;
+                seen_[k >> 5] |= 1u << (k & 31);
+            }
+        }
+        per_subch_[r.subchannel & 7] += r.n;
+        if (r.grclass == nv2a::kKelvin) kelvin_ += r.n;
+        total_ += r.n;
     }
     uint64_t total() const { return total_; }
     uint64_t kelvin() const { return kelvin_; }
@@ -345,6 +389,10 @@ public:
     // NGB_PUSHER_FAST (RC13 C1): data words of one method header that need nothing from the stub PGRAPH (plain engine
     // methods, see pull_run_l) are pulled as one run and handed to the sink and the tap in one call each. Same registers,
     // counters and method order as the per-word path; off = the per-word path only. Set with the model quiet.
+    // NGB_PUSHER_SPAN (L4, default off; only with fast_pull): pull_run_l hands its runs to the sink and the tap by
+    // reference (MethodSink::methods_rec) instead of staging them as Nv2aMethod; same runs, same order, same state.
+    void set_span_rec(bool on) { span_rec_ = on; }
+    bool span_rec() const { return span_rec_; }
     void set_fast_pull(bool on) { fast_pull_ = on; }
     bool fast_pull() const { return fast_pull_; }
 
@@ -515,6 +563,7 @@ private:
     uint32_t kelvin_sem_dma_ = 0;            // NV097_SET_CONTEXT_DMA_SEMAPHORE (instance offset)
     bool waiting_nop_ = false, waiting_ctx_ = false, waiting_flip_ = false, running_ = false;
     bool fast_pull_ = false;  // NGB_PUSHER_FAST (set_fast_pull)
+    bool span_rec_ = false;   // NGB_PUSHER_SPAN (set_span_rec)
     uint64_t methods_run_ = 0;  // methods pulled in the current pusher run (added to methods_ at its end)
     uint64_t fast_run_ = 0;     // of those, pulled by pull_run_l (added to fast_words_)
     // ADR 0033. mu_ guards the model; the atomics below are readable without it.

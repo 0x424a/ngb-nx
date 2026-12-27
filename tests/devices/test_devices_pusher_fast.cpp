@@ -25,6 +25,7 @@ constexpr uint32_t kRamht = 0x10000, kObjK = 0x20000, kObjP = 0x20100, kObjO = 0
 constexpr uint32_t kPbPhys = 0x40000, kSemPhys = 0xC0000, kPbLimit = 0x7FFFF;
 constexpr uint32_t kHandleKelvin = 0x97, kHandlePattern = 0x44, kHandleOther = 0x62, kHandleSem = 0x15E;
 constexpr int64_t kSec = 1'000'000'000;
+bool g_span = false;   // NGB_PUSHER_SPAN (L4): the fast rig also hands its runs by reference (methods_rec)
 
 uint32_t hdr(uint32_t subch, uint32_t method, uint32_t count, bool ni = false) {
     return (ni ? 0x40000000u : 0u) | (count << 18) | (subch << 13) | method;
@@ -76,6 +77,7 @@ struct Rig {
         n.set_ram(RamView{&ram, &Rig::map}, uint32_t(ram.size()));
         n.set_method_sink(&rec);
         n.set_fast_pull(fast);
+        n.set_span_rec(fast && g_span);
         n.set_irq_sink(&irq);
         w(PMC_INTR_EN_0, 1);
         w(PGRAPH_INTR_EN, PGRAPH_INTR_ERROR | PGRAPH_INTR_CONTEXT_SWITCH);
@@ -323,12 +325,56 @@ TEST(recorder_bulk_update_equals_per_method) {
     }
 }
 
+// NGB_PUSHER_SPAN (L4): the differential tests above again, the fast rig handing its runs by reference
+// (MethodSink::methods_rec: the recorder's own override, the test tap's default expansion).
+TEST(span_rec_matches_the_per_word_path) {
+    g_span = true;
+    for (uint32_t seed = 1; seed <= 12; ++seed) {
+        std::vector<uint32_t> puts;
+        { Rig probe(false); random_stream(probe, seed, &puts); }
+        std::vector<uint32_t> fwd;
+        for (uint32_t p : puts) if (fwd.empty() || p > fwd.back()) fwd.push_back(p);
+        differential([&](Rig& r) { random_stream(r, seed, nullptr); }, fwd);
+        if (seed <= 4) differential([&](Rig& r) { random_stream(r, seed, nullptr); }, fwd, true, 37 + seed);
+    }
+    g_span = false;
+}
+
+// MethodRecorder::methods_rec against methods() on the expanded run: every accessor and the whole ring, for
+// increasing runs (including the wrap at 0x1FFC) and non-increasing ones, of every length up to past the ring.
+TEST(recorder_methods_rec_equals_methods) {
+    std::mt19937 rng(0xFACE);
+    MethodRecorder byref, expanded;
+    for (int round = 0; round < 80; ++round) {
+        const uint32_t n = round == 0 ? 0 : 1 + rng() % 600;
+        std::vector<uint32_t> params(n + 1);
+        for (uint32_t& p : params) p = rng();
+        const Nv2aRun r{uint32_t(rng() & 7), (rng() & 1) ? 0x97u : 0x44u, round % 5 == 1 ? 0x1FF0u : uint32_t(rng() & 0x1FFC),
+                        bool(rng() & 1), n, params.data()};
+        std::vector<Nv2aMethod> m(n);
+        for (uint32_t i = 0; i < n; ++i) m[i] = r.at(i);
+        byref.methods_rec(r);
+        expanded.methods(m.data(), n);
+        CHECK(byref.total() == expanded.total());
+        CHECK(byref.kelvin() == expanded.kelvin());
+        for (unsigned s = 0; s < 8; ++s) CHECK(byref.subchannel(s) == expanded.subchannel(s));
+        CHECK(byref.distinct_methods() == expanded.distinct_methods());
+        const uint64_t k = expanded.total() < MethodRecorder::kRing ? expanded.total() : MethodRecorder::kRing;
+        for (unsigned i = 0; i < k; ++i) {
+            const Nv2aMethod &a = byref.recent(i), &b = expanded.recent(i);
+            CHECK(a.subchannel == b.subchannel && a.grclass == b.grclass && a.method == b.method && a.param == b.param &&
+                  a.non_inc == b.non_inc);
+        }
+    }
+}
+
 // The flag is off unless set.
 TEST(fast_pull_is_off_by_default) {
     Nv2a n;
     CHECK(!n.fast_pull());
     n.set_fast_pull(true);
     CHECK(n.fast_pull());
+    CHECK(!n.span_rec());
 }
 
 }  // namespace
