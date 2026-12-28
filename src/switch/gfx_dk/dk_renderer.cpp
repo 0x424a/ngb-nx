@@ -42,9 +42,8 @@ constexpr std::uint32_t kTexInfoBinding = 15;   // glsl_vk_to_dk.py --pc-binding
 // pgraph_attr.glsl / pgraph_ff.vert / pgraph_vp.vert: the vertex ring (storage), the attribute block, FF state or VP
 // program, VP state (uniform), all in the vertex stage.
 constexpr std::uint32_t kVtxRingBinding = 5, kAttrBinding = 6, kFfOrProgBinding = 7, kVpStateBinding = 8;
-constexpr std::uint32_t kUboAlign = DK_UNIFORM_BUF_ALIGNMENT;
-// Storage buffers start at the same alignment as uniform ones (deko3d documents no separate one).
-constexpr std::uint32_t kSsboAlign = DK_UNIFORM_BUF_ALIGNMENT;
+// Uniform and storage blocks in the data ring: DkNvRenderer::ubo_align_ (deko3d's DK_UNIFORM_BUF_ALIGNMENT unless
+// NGB_DK_UBO_ALIGN raises it). Storage buffers start at the same alignment (deko3d documents no separate one).
 
 std::uint32_t align_up(std::uint32_t v, std::uint32_t a) { return (v + a - 1) & ~(a - 1); }
 std::uint64_t surface_key(std::uint32_t offset, int w, int h) {
@@ -93,7 +92,44 @@ DkWrapMode wrap_mode(gfx::NvWrap w) {
     }
 }
 
+const char* fmt_name(DkImageFormat f) {
+    switch (f) {
+    case DkImageFormat_RGBA8_Unorm: return "RGBA8";
+    case DkImageFormat_RGBA8_Snorm: return "RGBA8s";
+    case DkImageFormat_BGRA8_Unorm: return "BGRA8";
+    case DkImageFormat_RGBA_BC1: return "BC1";
+    case DkImageFormat_RGBA_BC2: return "BC2";
+    case DkImageFormat_RGBA_BC3: return "BC3";
+    case DkImageFormat_Z16: return "Z16";
+    case DkImageFormat_Z24S8: return "Z24S8";
+    default: return "fmt?";
+    }
+}
+
+std::string hex16(std::uint64_t v) {
+    char b[20];
+    std::snprintf(b, sizeof b, "%016llx", static_cast<unsigned long long>(v));
+    return b;
+}
+
 }  // namespace
+
+std::string DkNvRenderer::img_desc(const Img* im) const {
+    if (!im) return "none";
+    return std::to_string(im->w) + "x" + std::to_string(im->h) + ":" + fmt_name(im->format) + ":s" + std::to_string(im->samples);
+}
+
+void DkNvRenderer::bisect_note(const char* kind, const std::string& fields) {
+    if (!bisect_on()) return;
+    pending_op_.op = bisect_ops_.load(std::memory_order_relaxed) + 1;
+    pending_op_.text = std::string("kind=") + kind + (fields.empty() ? "" : " ") + fields;
+}
+
+void DkNvRenderer::bisect_op(const char* kind, const std::string& fields) {
+    if (!bisect_on() || !ok_) return;
+    bisect_note(kind, fields);
+    flush();   // nctx_ is 1 with BISECT: flush() waits for this very submit (wait_ctx books it, or names it on a timeout)
+}
 
 bool DkNvRenderer::fail(const char* step) {
     if (err_.empty()) err_ = std::string("deko3d: ") + step;
@@ -108,6 +144,11 @@ void DkNvRenderer::debug_cb(void* user, const char* context, DkResult result, co
     char t[256];
     std::snprintf(t, sizeof t, "deko3d: %s: result %d: %s", context ? context : "?", static_cast<int>(result), message ? message : "");
     if (self->err_.empty()) self->err_ = t;
+    self->dk_msgs_.fetch_add(1, std::memory_order_relaxed);
+    {
+        std::lock_guard<std::mutex> g(self->log_mu_);
+        self->dk_last_ = t;
+    }
     self->fatal_ = true;
     self->ok_ = false;
 }
@@ -138,11 +179,11 @@ void DkNvRenderer::free_cb(void* user, void* mem) {
 
 bool DkNvRenderer::load_shader(const unsigned char* dksh, std::size_t size, DkShader* out) {
     // A program needing more scratch than the queue has would run past the queue's scratch buffer: never loaded.
-    return dk_load_shader(code_mem_, kCodeBytes, &code_used_, dksh, size, scratch_per_warp_, out);
+    return dk_load_shader(code_mem_, kCodeBytes, &code_used_, dksh, size, scratch_per_warp_, out, code_align_);
 }
 
 std::size_t DkNvRenderer::load_combiner_pack(const char* path) {
-    if (!ok_ || !path) return 0;
+    if (!ok_ || !path || exp_.nopack) return 0;   // NGB_DK_NOPACK: the uber combiner draws everything
     std::FILE* f = std::fopen(path, "rb");
     if (!f) return 0;
     std::vector<unsigned char> data;
@@ -187,6 +228,29 @@ bool DkNvRenderer::open() {
     close();
     err_.clear();
     fatal_ = false;
+    exp_ = dk_experiments_from_env();
+    ubo_align_ = std::max<std::uint32_t>(DK_UNIFORM_BUF_ALIGNMENT, exp_.ubo_align);
+    code_align_ = std::max<std::uint32_t>(DK_SHADER_CODE_ALIGNMENT, exp_.code_align);
+    cmd_slice_ = exp_.cmd_slice_kb ? exp_.cmd_slice_kb << 10 : kCmdSlice;
+    if (cmd_slice_ > kCmdRegion / 4) cmd_slice_ = kCmdRegion / 4;
+    for (int i = 0; i < kMaxCtx && cmd_slices_[i].slice_bytes() != cmd_slice_; ++i)   // NGB_DK_CMD_SLICE_KB only
+        cmd_slices_[i] = CmdMemSlices(kCmdRegion, cmd_slice_, (kCmdRegion / cmd_slice_) * 3 / 4, static_cast<std::uint32_t>(i) * kCmdRegion);
+    fence_timeout_ns_ = exp_.bisect ? static_cast<std::int64_t>(exp_.bisect_ms) * 1000000 : kFenceTimeoutNs;
+    bisect_ops_.store(0);
+    bisect_last_ok_.store(-1);
+    probe_queue_error_.store(-1);
+    gpu_progress_.store(0);
+    dk_msgs_.store(0);
+    {
+        std::lock_guard<std::mutex> g(log_mu_);
+        log_lines_.clear();
+        hang_line_.clear();
+        dk_last_.clear();
+    }
+    op_ring_n_ = 0;
+    pending_op_ = OpRec{};
+    frame_draws_ = limited_draws_ = 0;
+    upload_since_draw_ = false;
     DkDeviceMaker dm;
     dkDeviceMakerDefaults(&dm);
     dm.userData = this;
@@ -211,11 +275,16 @@ bool DkNvRenderer::open() {
         if (!info.ok) return close(), fail("shader (DKSH) header");
         need = std::max(need, info.scratch);
     }
-    scratch_per_warp_ = dksh::queue_scratch(need);
+    // NGB_DK_SCRATCH_KB: another size (programs that need more than it still do not load).
+    scratch_per_warp_ = dksh::queue_scratch(exp_.scratch_kb ? exp_.scratch_kb << 10 : need);
     DkQueueMaker qm;
     dkQueueMakerDefaults(&qm, dev_);
     qm.flags = DkQueueFlags_Graphics;
     qm.perWarpScratchMemorySize = scratch_per_warp_;
+    if (exp_.queue_kb) {   // NGB_DK_QUEUE_CMD_KB: the queue's own command memory (deko3d: a multiple of the block alignment)
+        qm.commandMemorySize = align_up(exp_.queue_kb << 10, DK_MEMBLOCK_ALIGNMENT);
+        qm.flushThreshold = std::max<std::uint32_t>(qm.commandMemorySize / 8, DK_MEMBLOCK_ALIGNMENT);
+    }
     const std::uint64_t before_queue = device_bytes_;
     queue_ = dkQueueCreate(&qm);
     queue_bytes_ = device_bytes_ - before_queue;   // measured: the work buffer (scratch for every warp) and the queue
@@ -227,16 +296,17 @@ bool DkNvRenderer::open() {
         return dkMemBlockCreate(&mm);
     };
     const std::uint32_t cpu_gpu = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
-    code_mem_ = block(kCodeBytes, cpu_gpu | DkMemBlockFlags_Code);
+    const std::uint32_t uncached = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuUncached;   // NGB_DK_*_FLAGS=gpu_uncached
+    code_mem_ = block(kCodeBytes, (exp_.code_mem ? uncached : cpu_gpu) | DkMemBlockFlags_Code);
     cmd_mem_ = block(kCmdBytes, cpu_gpu);
-    data_mem_ = block(kDataBytes, cpu_gpu);
+    data_mem_ = block(kDataBytes, exp_.data_mem ? uncached : cpu_gpu);
     // The descriptor sets, then per context two timestamp reports (start and end of its command list) and, with
     // NGB_PGRAPH_GPU_PASSES=1, one report per segment start (gpu_pass_prof.hpp).
     {
         const char* pe = std::getenv("NGB_PGRAPH_GPU_PASSES");
         pass_marks_ = pe && pe[0] == '1' ? kPassMarks : 0;
     }
-    desc_mem_ = block(kTsOffset + kMaxCtx * (2 + pass_marks_) * dkts::kReportBytes, cpu_gpu);
+    desc_mem_ = block(kTsOffset + kMaxCtx * (2 + pass_marks_) * dkts::kReportBytes, exp_.desc_mem ? uncached : cpu_gpu);
     if (!code_mem_ || !cmd_mem_ || !data_mem_ || !desc_mem_ || !ok_) return close(), fail("dkMemBlockCreate");
     DkCmdBufMaker cm;
     dkCmdBufMakerDefaults(&cm, dev_);
@@ -244,12 +314,12 @@ bool DkNvRenderer::open() {
     cm.cbAddMem = add_mem_cb;
     cmd_ = dkCmdBufCreate(&cm);
     if (!cmd_ || !ok_) return close(), fail("dkCmdBufCreate");
-    if (std::getenv("NGB_DK_WAIT_IDLE")) nctx_ = 1;
+    if (std::getenv("NGB_DK_WAIT_IDLE") || exp_.bisect) nctx_ = 1;   // BISECT: every flush waits for its own submit
     else nctx_ = nctx_ <= 1 ? 1 : pgraph::submit::contexts_from_env(nctx_);
     cur_ = 0;
     completed_ = 0;
     for (Ctx& c : ctx_) c = Ctx{};
-    dkCmdBufAddMemory(cmd_, cmd_mem_, cmd_slices_[0].base(), kCmdSlice);
+    dkCmdBufAddMemory(cmd_, cmd_mem_, cmd_slices_[0].base(), cmd_slice_);
     cmd_slices_[0].reset();
     stamp_start();
     if (!load_shader(kPgraphVertDksh, sizeof kPgraphVertDksh, &vs_) || !load_shader(kPgraphFragDksh, sizeof kPgraphFragDksh, &fs_) ||
@@ -285,6 +355,19 @@ bool DkNvRenderer::open() {
         const DkImageRect r{0, 0, 0, 1, 1, 1};
         dkCmdBufCopyBufferToImage(cmd_, &src, &v, &r, 0);
         recorded_ = true;
+    }
+    if (exp_.bisect) {
+        bisect_log("DK_BISECT on ops=" + std::to_string(exp_.bisect) + " timeout_ms=" + std::to_string(exp_.bisect_ms) +
+                   " probe_ms=" + std::to_string(exp_.hang_probe_ms) + exp_.line());
+        bisect_note("upload", "what=open-dummy");
+        const auto t0 = std::chrono::steady_clock::now();
+        const bool sub = flush();   // nctx_ 1: waits for it at once
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        char b[96];
+        std::snprintf(b, sizeof b, "DK_BISECT first_submit=%s ms=%.1f", sub ? "ok" : "timeout", ms);
+        bisect_log(b);
+        if (!sub) return close(), fail("first submit (bisect)");
+        return ok_;
     }
     if (!flush()) return close(), fail("first submit");
     return ok_;
@@ -466,7 +549,7 @@ DkNvRenderer::Img* DkNvRenderer::target(const NvSurface& s) {
 }
 
 DkNvRenderer::Img* DkNvRenderer::zeta(const NvSurface& s) {
-    if (!s.has_zeta()) return nullptr;
+    if (!s.has_zeta() || exp_.nodepth) return nullptr;   // NGB_DK_NODEPTH: no depth/stencil target at all
     const std::uint64_t k = surface_key(s.zeta_offset, s.w, s.h) ^ (static_cast<std::uint64_t>(s.zeta_format) << 60);
     // At the colour target's size and sample count (the draw binds them together).
     const int tw = pgraph::scale::scaled(s.w, quality_.scale), th = pgraph::scale::scaled(s.h, quality_.scale);
@@ -526,7 +609,10 @@ DkNvRenderer::Img* DkNvRenderer::draw_target(const NvSurface& s) {
     }
     if (it == mstargets_.end()) {
         Img im;
-        if (!make_image(one->w, one->h, DkImageFormat_RGBA8_Unorm, DkImageFlags_UsageRender, 1, nullptr, &im, samples_))
+        // Usage2DEngine: dkCmdBufResolveImage is a 2D-engine blit, and deko3d checks that flag only in debug builds
+        // (dk-hang-plan.md suspect 3). The flag gates checks, not the layout.
+        if (!make_image(one->w, one->h, DkImageFormat_RGBA8_Unorm, DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine, 1, nullptr, &im,
+                        samples_))
             return nullptr;
         target_bytes_ += im.bytes;
         it = mstargets_.emplace(k, im).first;
@@ -540,6 +626,7 @@ DkNvRenderer::Img* DkNvRenderer::draw_target(const NvSurface& s) {
         dkCmdBufSetScissors(cmd_, 0, &all, 1);
         dkCmdBufClearColorFloat(cmd_, 0, DkColorMask_RGBA, 0.0f, 0.0f, 0.0f, 1.0f);
         recorded_ = true;
+        bisect_op("clear", "what=msaa-twin tgt=" + img_desc(&it->second));
     }
     return &it->second;
 }
@@ -556,9 +643,11 @@ void DkNvRenderer::resolve(std::uint32_t color_offset, int w, int h) {
     dkCmdBufBarrier(cmd_, DkBarrier_Fragments, 0);
     dkCmdBufResolveImage(cmd_, &src, &dst);
     dkCmdBufBarrier(cmd_, DkBarrier_Full, DkInvalidateFlags_Image);
+    if (exp_.barrier == DkExperiments::kBarrierFull) exp_barrier();
     recorded_ = true;
     ms->second.ms_dirty = false;
     one->second.drawn = submits_ + 1;
+    bisect_op("resolve", "src=" + img_desc(&ms->second) + " tgt=" + img_desc(&one->second));
 }
 
 void DkNvRenderer::drop_targets() {
@@ -634,7 +723,10 @@ void DkNvRenderer::evict_targets() {
 }
 
 void DkNvRenderer::set_quality(const gfx::NvQuality& q) {
-    const gfx::NvQuality n = pgraph::scale::normalize(q);
+    gfx::NvQuality n = pgraph::scale::normalize(q);
+    if (exp_.msaa1) n.msaa = 1;           // NGB_DK_MSAA1
+    if (exp_.scale1) n.scale = 1.0;       // NGB_DK_SCALE1
+    if (exp_.nofsr) n.movie_fsr = false;  // NGB_DK_NOFSR
     // Targets follow at their next use, one by one (target(), zeta(), draw_target() compare sizes and samples).
     quality_ = n;
     samples_ = n.msaa;
@@ -780,8 +872,11 @@ DkNvRenderer::Img* DkNvRenderer::texture(const std::shared_ptr<const gfx::NvText
         const DkImageRect r{0, 0, 0, lw, lh, 1};   // texels; deko3d converts to blocks for BC formats
         upload_mark();
         dkCmdBufCopyBufferToImage(cmd_, &src, &v, &r, 0);
+        after_copy();
         recorded_ = true;
         work_.upload_bytes += lbytes;
+        if (bisect_on())
+            bisect_op("upload", "what=texture tex=" + img_desc(p) + ":l" + std::to_string(l) + " bytes=" + std::to_string(lbytes));
     }
     DkImageView v;
     dkImageViewDefaults(&v, &p->image);
@@ -850,8 +945,8 @@ std::uint8_t* DkNvRenderer::ring(std::uint32_t bytes, std::uint32_t align, DkGpu
 void DkNvRenderer::add_mem_cb(void* user, DkCmdBuf cmdbuf, std::size_t min_bytes) {
     auto* self = static_cast<DkNvRenderer*>(user);
     std::uint32_t off = 0;
-    if (min_bytes <= kCmdSlice && self->cmd_slices_[self->cur_].next(static_cast<std::uint32_t>(min_bytes), &off))
-        dkCmdBufAddMemory(cmdbuf, self->cmd_mem_, off, kCmdSlice);
+    if (min_bytes <= self->cmd_slice_ && self->cmd_slices_[self->cur_].next(static_cast<std::uint32_t>(min_bytes), &off))
+        dkCmdBufAddMemory(cmdbuf, self->cmd_mem_, off, self->cmd_slice_);
 }
 
 // The start report of the next command list (it is not a recorded draw: an empty list is still never submitted), and
@@ -916,11 +1011,53 @@ bool DkNvRenderer::wait_ctx(int i) {
     // RC16: bounded (the RC15 console run: no flip ever completed and the pusher held its lock for 6 s, consistent with a
     // GPU that never signalled). A hang becomes a device error: GameFrames falls back to the CPU renderer (R-06), the
     // DK_STATUS line shows it, and the next start goes to Vulkan through the renderer guards.
-    const DkResult wr = dkFenceWait(&c.fence, kFenceTimeoutNs);
+    DkResult wr = dkFenceWait(&c.fence, fence_timeout_ns_);
     if (wr == DkResult_Timeout) {
-        fatal_ = true;
-        ok_ = false;
-        return fail("GPU fence wait timed out (3000 ms): the GPU stopped (queue hang)");
+        if (!exp_.bisect && !exp_.hang_probe_ms) {
+            fatal_ = true;
+            ok_ = false;
+            return fail("GPU fence wait timed out (3000 ms): the GPU stopped (queue hang)");
+        }
+        // NGB_DK_HANG_PROBE_MS: did the queue report an error later (a fault after all), or did the fence come late?
+        int qerr = dkQueueIsInErrorState(queue_) ? 1 : 0, late = 0;
+        std::uint32_t waited = 0;
+        for (; waited < exp_.hang_probe_ms && !qerr && !late; waited += 50) {
+            if (dkFenceWait(&c.fence, 50'000'000) == DkResult_Success) late = 1;
+            qerr = dkQueueIsInErrorState(queue_) ? 1 : 0;
+        }
+        probe_queue_error_.store(qerr, std::memory_order_relaxed);
+        const long long total_ms = fence_timeout_ns_ / 1000000 + waited;
+        if (exp_.bisect && late && !qerr) {
+            // A slow op, not a stopped GPU: named, then booked as completed below, and the bisect goes on.
+            bisect_log("DK_BISECT slow op=" + (pending_op_.op ? std::to_string(pending_op_.op) : std::string("?")) + " ms=" +
+                       std::to_string(total_ms) + " " + (pending_op_.op ? pending_op_.text : std::string("kind=unattributed")));
+            wr = DkResult_Success;
+        } else {
+            fatal_ = true;
+            ok_ = false;
+            char why[200];
+            std::snprintf(why, sizeof why,
+                          "GPU fence wait timed out (%lld ms): the GPU stopped (queue hang) queue_error=%d late=%d total_ms=%lld probe_ms=%u",
+                          static_cast<long long>(fence_timeout_ns_ / 1000000), qerr, late, total_ms, exp_.hang_probe_ms);
+            std::string msg = why;
+            if (exp_.bisect) {   // never silent: an op recorded without a bisect point is named as unattributed
+                const std::string what = pending_op_.op ? std::to_string(pending_op_.op) + " " + pending_op_.text
+                                                        : "? kind=unattributed last_ok=" + std::to_string(bisect_last_ok_.load());
+                const std::string hang = "DK_BISECT hang op=" + what + " queue_error=" + std::to_string(qerr) + " late=" + std::to_string(late) +
+                                         " total_ms=" + std::to_string(total_ms);
+                bisect_log(hang);
+                for (std::size_t k = op_ring_n_ > kOpRing ? op_ring_n_ - kOpRing : 0; k < op_ring_n_; ++k) {
+                    const OpRec& r = op_ring_[k % kOpRing];
+                    bisect_log("DK_BISECT prev op=" + std::to_string(r.op) + " " + r.text);
+                }
+                {
+                    std::lock_guard<std::mutex> g(log_mu_);
+                    hang_line_ = hang;
+                }
+                msg += " at op=" + what;
+            }
+            return fail(msg.c_str());
+        }
     }
     if (wr != DkResult_Success || dkQueueIsInErrorState(queue_)) {
         fatal_ = true;
@@ -928,6 +1065,19 @@ bool DkNvRenderer::wait_ctx(int i) {
     }
     c.pending = false;
     completed_ = std::max(completed_, c.serial);
+    gpu_progress_.fetch_add(1, std::memory_order_relaxed);
+    if (pending_op_.op) {   // NGB_DK_BISECT: the op of this submit completed
+        const std::uint64_t n = pending_op_.op;
+        op_ring_[op_ring_n_++ % kOpRing] = pending_op_;
+        pending_op_ = OpRec{};
+        bisect_ops_.store(n, std::memory_order_relaxed);
+        bisect_last_ok_.store(static_cast<std::int64_t>(n), std::memory_order_relaxed);
+        if (n % 250 == 0) bisect_log("DK_BISECT ok ops=" + std::to_string(n));
+        if (n >= exp_.bisect) {
+            bisect_log("DK_BISECT done ops=" + std::to_string(n) + " (no hang in the bisected ops; normal fence timeout from here)");
+            fence_timeout_ns_ = kFenceTimeoutNs;
+        }
+    }
     reap();   // retired targets whose last submit is done
     // The list's GPU time: both its reports are written once its fence signalled.
     const auto* ts = static_cast<const std::uint8_t*>(dkMemBlockGetCpuAddr(desc_mem_)) + kTsOffset +
@@ -974,7 +1124,7 @@ bool DkNvRenderer::flush() {
         work_.fence_wait_max_ms = std::max(work_.fence_wait_max_ms, w);
     }
     dkCmdBufClear(cmd_);
-    dkCmdBufAddMemory(cmd_, cmd_mem_, cmd_slices_[cur_].base(), kCmdSlice);   // the context's slice 0
+    dkCmdBufAddMemory(cmd_, cmd_mem_, cmd_slices_[cur_].base(), cmd_slice_);   // the context's slice 0
     cmd_slices_[cur_].reset();
     stamp_start();
     data_used_ = 0;
@@ -1035,6 +1185,9 @@ void DkNvRenderer::clear(const NvSurface& s, const IRect& rect, const gfx::Vec4&
     tgt->drawn = submits_ + 1;
     recorded_ = true;
     if (x0 == 0 && y0 == 0 && x1 == s.w && y1 == s.h) ++work_.full_clears;
+    if (bisect_on())
+        bisect_op("clear", "tgt=" + img_desc(tgt) + " z=" + img_desc(bound_z_) + " rect=" + std::to_string(x0) + "," + std::to_string(y0) +
+                               "," + std::to_string(x1 - x0) + "," + std::to_string(y1 - y0));
 }
 
 void DkNvRenderer::clear_zs(const NvSurface& s, const IRect& rect, bool depth, float d, bool stencil, std::uint8_t st) {
@@ -1049,6 +1202,9 @@ void DkNvRenderer::clear_zs(const NvSurface& s, const IRect& rect, bool depth, f
     if (pgraph::GpuSegMeta* g = gpu_seg()) ++g->att_clears;
     dkCmdBufClearDepthStencil(cmd_, depth, std::clamp(d, 0.0f, 1.0f), stencil && s.has_stencil() ? 0xFF : 0x00, st);
     recorded_ = true;
+    if (bisect_on())
+        bisect_op("clear_zs", "tgt=" + img_desc(tgt) + " z=" + img_desc(z) + " depth=" + std::to_string(depth ? 1 : 0) +
+                                  " stencil=" + std::to_string(stencil ? 1 : 0));
 }
 
 void DkNvRenderer::draw(const NvSurface& s, const gfx::NvDrawState& st, const std::vector<NvVertex>& tris) {
@@ -1071,7 +1227,8 @@ void DkNvRenderer::draw_vp(const NvSurface& s, const gfx::NvDrawState& st, const
     draw_internal(s, st, nullptr, 0, d.idx ? d.idx->data() : nullptr, d.idx ? d.idx->size() : 0, nullptr, &d);
 }
 
-std::uint32_t DkNvRenderer::raw_bytes(const pgraph::raw::Ranges& rr, bool ff, bool vp, bool in_ring) {
+std::uint32_t DkNvRenderer::raw_bytes(const pgraph::raw::Ranges& rr, bool ff, bool vp, bool in_ring) const {
+    const std::uint32_t kUboAlign = ubo_align_, kSsboAlign = ubo_align_;
     // Each piece is aligned on its own: one alignment of slack per piece. Attributes in the upload ring take none.
     std::uint32_t b = in_ring ? 0 : static_cast<std::uint32_t>(pgraph::raw::copy_bytes(rr)) + kSsboAlign;
     b += align_up(static_cast<std::uint32_t>(pgraph::raw::kDrawBytes), kUboAlign) + kUboAlign;
@@ -1092,7 +1249,7 @@ gfx::NvUploadRing DkNvRenderer::upload_ring(std::size_t bytes) {
     if (!ok_ || bytes == 0 || bytes > 0x40000000u) return {};
     DkMemBlockMaker mm;
     dkMemBlockMakerDefaults(&mm, dev_, align_up(static_cast<std::uint32_t>(bytes), DK_MEMBLOCK_ALIGNMENT));
-    mm.flags = DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached;
+    mm.flags = DkMemBlockFlags_CpuUncached | (exp_.data_mem ? DkMemBlockFlags_GpuUncached : DkMemBlockFlags_GpuCached);
     upload_mem_ = dkMemBlockCreate(&mm);
     if (!upload_mem_ || !ok_) {
         if (upload_mem_) dkMemBlockDestroy(upload_mem_);
@@ -1115,6 +1272,7 @@ bool DkNvRenderer::in_upload_ring(const pgraph::raw::Ranges& rr) const {
 
 bool DkNvRenderer::bind_raw(const std::array<gfx::NvFfAttr, 16>& attr, const gfx::NvFfDraw* ff, const gfx::NvVpDraw* vp, bool in_ring) {
     namespace raw = pgraph::raw;
+    const std::uint32_t kUboAlign = ubo_align_, kSsboAlign = ubo_align_;
     // The attribute ranges, each at its guest address alignment (raw::place), as the Vulkan renderer packs them; in the
     // upload ring they are where the producer put them (the same packing) and the ring itself is bound.
     const raw::Ranges rr = raw::ranges(attr);
@@ -1212,6 +1370,10 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
     const bool seq = pgraph::raw::sequential(gen, ring_idx != nullptr);
     if (gen) ni = gen->count;
     if (!ok_ || (rawa ? ni == 0 : nv == 0) || s.w <= 0 || s.h <= 0) return;
+    if (exp_.draw_limit && frame_draws_ >= exp_.draw_limit) {   // NGB_DK_DRAW_LIMIT: the rest of this frame is skipped
+        ++limited_draws_;
+        return;
+    }
     if (!flush_if_cmd_full()) return;   // room for this draw's commands
     Img* one = target(s);                 // the 1x target (what readers and render-to-texture stages see)
     Img* tgt = one ? draw_target(s) : nullptr;
@@ -1296,11 +1458,11 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
     const std::uint32_t vbytes = static_cast<std::uint32_t>(nv * sizeof(NvVertex));
     const bool indexed = idx || (gen && !seq);
     const std::uint32_t ibytes = indexed && !ring_idx ? static_cast<std::uint32_t>(ni * sizeof(std::uint32_t)) : 0;
-    const std::uint32_t ubo_a = align_up(any_bump ? kBumpUboBytes : kUberBytes, DK_UNIFORM_BUF_ALIGNMENT), ubo_b = align_up(sizeof info, DK_UNIFORM_BUF_ALIGNMENT);
-    std::uint32_t total = align_up(vbytes, 4) + align_up(ibytes, DK_UNIFORM_BUF_ALIGNMENT) + ubo_a + ubo_b + 2 * DK_UNIFORM_BUF_ALIGNMENT;
+    const std::uint32_t ubo_a = align_up(any_bump ? kBumpUboBytes : kUberBytes, ubo_align_), ubo_b = align_up(sizeof info, ubo_align_);
+    std::uint32_t total = align_up(vbytes, 4) + align_up(ibytes, ubo_align_) + ubo_a + ubo_b + 2 * ubo_align_;
     if (rawa) total += raw_bytes(rr_all, ff != nullptr, vp != nullptr, in_ring);
     if (nv > 0x1000000u || ni > 0x1000000u || total > kDataRegion) return;
-    if (align_up(data_used_, DK_UNIFORM_BUF_ALIGNMENT) + total > kDataRegion) {
+    if (align_up(data_used_, ubo_align_) + total > kDataRegion) {
         // The uploads recorded above stay valid: flush() submits them before the ring restarts.
         ++work_.ring_flushes;
         if (++sync_[kSyncCmdFull], !flush()) return;
@@ -1311,8 +1473,8 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
     if (ring_idx)
         ia = dkMemBlockGetGpuAddr(upload_mem_) +
              (reinterpret_cast<std::uintptr_t>(ring_idx) - reinterpret_cast<std::uintptr_t>(dkMemBlockGetCpuAddr(upload_mem_)));
-    std::uint8_t* up = ring(ubo_a, DK_UNIFORM_BUF_ALIGNMENT, &ua);
-    std::uint8_t* tp = ring(ubo_b, DK_UNIFORM_BUF_ALIGNMENT, &ta);
+    std::uint8_t* up = ring(ubo_a, ubo_align_, &ua);
+    std::uint8_t* tp = ring(ubo_b, ubo_align_, &ta);
     if ((!rawa && !vmap) || (indexed && !ring_idx && !ip) || !up || !tp) return;
     if (vmap) std::memcpy(vmap, v, vbytes);
     if (idx) std::memcpy(ip, idx, ibytes);
@@ -1326,6 +1488,9 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
     if (!rawa) work_.vertex_bytes += vbytes;
 
     if (samples_target) dkCmdBufBarrier(cmd_, DkBarrier_Full, DkInvalidateFlags_Image);   // a target drawn earlier, now a texture
+    // NGB_DK_BARRIER=full: every draw; =upload: after an upload since the last draw. Every cache invalidated.
+    if (exp_.barrier == DkExperiments::kBarrierFull || (exp_.barrier == DkExperiments::kBarrierUpload && upload_since_draw_)) exp_barrier();
+    upload_since_draw_ = false;
     bind_targets(tgt, zt);
     if (desc_dirty_) {
         // New descriptors were written into the CPU-visible sets: drop the GPU's cached copies before they are read.
@@ -1444,6 +1609,26 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
     }
     if (ff) ++work_.ff_draws;
     if (vp) ++work_.vp_draws;
+    ++frame_draws_;
+    if (bisect_on()) {   // NGB_DK_BISECT: this draw alone, described (dk-hang-plan.md format)
+        std::string f = std::string("vs=") + (ff ? "ff" : vp ? "vp" : "pass") + " fs=";
+        if (fs == &fs_) f += "uber";
+        else if (fs == &bump_fs_) f += "bump";
+        else f += "spec:" + hex16(gfx::fnv1a64(spec_key_.data(), spec_key_.size()));
+        std::uint64_t sh = gfx::fnv1a64(words_.data(), words_.size() * 4);
+        for (const auto& [ptr, len] : {std::pair<const void*, std::size_t>{&rs, sizeof rs}, {&cs, sizeof cs}, {&bs, sizeof bs},
+                                       {&cw, sizeof cw}, {&ds, sizeof ds}})
+            sh = gfx::fnv1a64(ptr, len, sh);
+        f += " state=" + hex16(sh) + " tgt=" + img_desc(tgt) + " z=" + img_desc(zt) + " prim=tri n=" + std::to_string(rawa ? ni : indexed ? ni : nv) +
+             " indexed=" + (indexed ? "1" : "0") + " ring=" + (in_ring ? "1" : "0") + (ring_idx ? "+idx" : "") + " tex=";
+        for (int i = 0; i < 4; ++i) {
+            if (i) f += ",";
+            f += tex[i] == &dummy_ ? std::string("-") : img_desc(tex[i]) + ":l" + std::to_string(tex[i]->levels);
+        }
+        f += " scissor=" + std::to_string(sc.x0) + "," + std::to_string(sc.y0) + "," + std::to_string(sc.x1 - sc.x0) + "," +
+             std::to_string(sc.y1 - sc.y0) + " blend=" + (st.blend.enable ? "1" : "0") + " bump=" + (any_bump ? "1" : "0");
+        bisect_op("draw", f);
+    }
 }
 
 DkNvRenderer::Img* DkNvRenderer::movie_texture(const gfx::NvTexture& t) {
@@ -1505,9 +1690,11 @@ DkNvRenderer::Img* DkNvRenderer::movie_texture(const gfx::NvTexture& t) {
     const DkImageRect r{0, 0, 0, static_cast<std::uint32_t>(t.w), static_cast<std::uint32_t>(t.h), 1};
     upload_mark();
     dkCmdBufCopyBufferToImage(cmd_, &src, &v, &r, 0);
+    after_copy();
     recorded_ = true;
     work_.upload_bytes += bytes;
     ++work_.movie_uploads;
+    if (bisect_on()) bisect_op("upload", "what=movie tex=" + img_desc(&sl->im) + " bytes=" + std::to_string(bytes));
     sl->hash = t.hash;
     sl->serial = submits_ + 1;
     if (Img* up = movie_fsr(*sl, t)) return up;
@@ -1560,13 +1747,13 @@ void DkNvRenderer::fsr_pass(Img* dst, const DkShader* fs, const Img* src, const 
     dkCmdBufBindVtxAttribState(cmd_, nullptr, 0);
     dkCmdBufBindVtxBufferState(cmd_, nullptr, 0);
     DkGpuAddr ua = 0;
-    std::uint8_t* up = ring(DK_UNIFORM_BUF_ALIGNMENT, DK_UNIFORM_BUF_ALIGNMENT, &ua);
+    std::uint8_t* up = ring(ubo_align_, ubo_align_, &ua);
     if (!up) return;
-    std::memset(up, 0, DK_UNIFORM_BUF_ALIGNMENT);
+    std::memset(up, 0, ubo_align_);
     std::memcpy(up, &p, sizeof p);
     const DkShader* shaders[2] = {&fsr_vs_, fs};
     dkCmdBufBindShaders(cmd_, DkStageFlag_Vertex | DkStageFlag_Fragment, shaders, 2);
-    dkCmdBufBindUniformBuffer(cmd_, DkStage_Fragment, kTexInfoBinding, ua, DK_UNIFORM_BUF_ALIGNMENT);
+    dkCmdBufBindUniformBuffer(cmd_, DkStage_Fragment, kTexInfoBinding, ua, ubo_align_);
     if (desc_dirty_) {
         dkCmdBufBarrier(cmd_, DkBarrier_None, DkInvalidateFlags_Descriptors);
         desc_dirty_ = false;
@@ -1581,6 +1768,7 @@ void DkNvRenderer::fsr_pass(Img* dst, const DkShader* fs, const Img* src, const 
     dkCmdBufDraw(cmd_, DkPrimitive_Triangles, 3, 1, 0, 0);
     dkCmdBufBarrier(cmd_, DkBarrier_Fragments, DkInvalidateFlags_Image);   // the next pass or draw samples it
     recorded_ = true;
+    if (bisect_on()) bisect_op("fsr", "tgt=" + img_desc(dst) + " src=" + img_desc(src));
 }
 
 // Movie upscaling, as on Vulkan (movie_ring.hpp): EASU into fsr_mid_, RCAS into the slot's `up` image, both at the size
@@ -1643,6 +1831,7 @@ void DkNvRenderer::drop_movies() {
 // descriptors, so no recorded draw can read a descriptor a texture reuses.
 void DkNvRenderer::end_frame() {
     ++frames_;
+    frame_draws_ = 0;
     evict_targets();
     evict_textures(0);
     shadow_pcf_budget_.end_frame(-1.0);   // no GPU timestamps yet: the draw count alone decides (budget off by default)
@@ -1675,6 +1864,7 @@ bool DkNvRenderer::read(const NvSurface& s, gfx::Image* out) {
     gpu_mark(pgraph::GpuSeg::Readback, &im);
     dkCmdBufCopyImageToBuffer(cmd_, &v, &r, &dst, 0);
     recorded_ = true;
+    bisect_note("read", "src=" + img_desc(&im));
     const std::uint32_t at = static_cast<std::uint32_t>(a - dkMemBlockGetGpuAddr(data_mem_));
     if (++sync_[kSyncRead], !wait_idle()) return false;   // waits for the copy; the region's bytes stay until the context comes round again
     p = static_cast<std::uint8_t*>(dkMemBlockGetCpuAddr(data_mem_)) + at;
@@ -1733,7 +1923,9 @@ bool DkNvRenderer::snapshot_frame(const NvSurface& s, pgraph::GpuFrameHandle* ou
     const DkImageRect r{0, 0, 0, static_cast<std::uint32_t>(src.w), static_cast<std::uint32_t>(src.h), 1};
     gpu_mark(pgraph::GpuSeg::Copy, &src);
     dkCmdBufCopyImage(cmd_, &sv, &r, &dv, &r, 0);
+    if (exp_.barrier == DkExperiments::kBarrierFull) exp_barrier();
     recorded_ = true;
+    bisect_note("copy", "what=snapshot src=" + img_desc(&src) + " slot=" + std::to_string(i));
     if (++sync_[kSyncFrame], !flush()) {
         pslots_.release(i);
         return false;
@@ -1782,6 +1974,7 @@ bool DkNvRenderer::present_surface(const NvSurface& s) {
     gpu_mark(pgraph::GpuSeg::Copy, &it->second);
     dkCmdBufBlitImage(cmd_, &src, &sr, &dst, &dr, DkBlitFlag_FilterLinear, 0);
     recorded_ = true;
+    bisect_note("copy", "what=present-blit src=" + img_desc(&it->second));
     if (++sync_[kSyncFrame], !flush()) return false;
     dkQueuePresentImage(queue_, swap_, slot);
     ++work_.present_swaps;

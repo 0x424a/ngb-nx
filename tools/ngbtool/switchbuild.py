@@ -254,8 +254,13 @@ def makefile_wired(tree: str) -> bool:
 
 
 def make_args(gen: str, toolkit: str, jobs: int, vulkan: bool = False, spv: Optional[str] = None,
-              pgo: Optional[str] = None, order: Optional[str] = None, dksh: Optional[str] = None) -> List[str]:
+              pgo: Optional[str] = None, order: Optional[str] = None, dksh: Optional[str] = None,
+              dk_bisect: bool = False) -> List[str]:
     a = ["make", "APP=%s" % APP, "NGB_GEN_DIR=%s" % gen, "NGB_TOOLKIT_DIR=%s" % toolkit]
+    # DK-BISECT dbg package (src/platform/dk_bisect.hpp): NGB_DK_BISECT_BUILD=1 in the caller's environment. Its own object
+    # directory and NACP title ("NGB DK-BISECT"); the chain arms itself at the first start.
+    if dk_bisect:
+        a.append("NGB_DK_BISECT_BUILD=1")
     if dksh:
         a.append("NGB_DKSH_DIR=%s" % dksh)
     if vulkan:
@@ -415,6 +420,10 @@ def vulkan_fingerprint(option: Optional[bool], env: Dict[str, str], which=shutil
     NXVK image or glslang existed would be reused after they appear."""
     want = want_vulkan(option, env)
     fp = {"want": want}
+    # The DK-BISECT dbg build (make NGB_DK_BISECT_BUILD=1) is another package: recorded here (switch-build's fingerprint;
+    # build.py is lift-guarded) only when set, so a normal build keeps its earlier fingerprint and is never reused for it.
+    if dk_bisect_build(env):
+        fp["dk_bisect_build"] = 1
     if want is False:
         return fp
     tc = plan = None
@@ -559,8 +568,13 @@ def command(tc: Toolchain, tree: str, gen: str, toolkit: str, jobs: int, env: Di
         corder = "/pgo/" + os.path.basename(order) if pgo and order and os.path.dirname(order) == pgo else order
         return tc.argv_prefix + user + bind_mount(tree, "/work") + bind_mount(gen, "/gen", True) + \
             bind_mount(toolkit, "/toolkit", True) + pmount + ["-w", "/work", "-e", "DEVKITPRO=/opt/devkitpro", image] + \
-            make_args("/gen", "/toolkit", jobs, on, spv, "/pgo" if pgo else None, corder, dksh)
-    return tc.argv_prefix + make_args(gen, toolkit, jobs, on, spv, pgo, order, dksh)
+            make_args("/gen", "/toolkit", jobs, on, spv, "/pgo" if pgo else None, corder, dksh, dk_bisect_build(env))
+    return tc.argv_prefix + make_args(gen, toolkit, jobs, on, spv, pgo, order, dksh, dk_bisect_build(env))
+
+
+def dk_bisect_build(env: Dict[str, str]) -> bool:
+    """NGB_DK_BISECT_BUILD=1: the DK-BISECT dbg build (make NGB_DK_BISECT_BUILD=1; part of the switch-build fingerprint)."""
+    return env.get("NGB_DK_BISECT_BUILD") == "1"
 
 
 def build(repo_root: str, out_build: str, gen: str, toolkit: str, jobs: int, env: Dict[str, str],

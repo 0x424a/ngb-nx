@@ -1389,6 +1389,15 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
         c.handle(Nav::Accept);
         CHECK(c.status().find("FAIL") != std::string::npos && find_item(c.items(), Field::ActProbeCheck)->label.find("FAIL (ts_unit ok=0)") != std::string::npos);
     }
+    {   // DK-BISECT run all: hidden without a hook; its result stays on the row
+        Menu c = make();
+        c.set_page(Page::Experiments);
+        CHECK(find_item(c.items(), Field::ActDkBisect) == nullptr);
+        c.hooks.dk_bisect_all = [](std::string* d) { *d = "49 variants, 3 hang, SURVIVE=yes"; return false; };
+        CHECK(focus_field(c, Field::ActDkBisect));
+        c.handle(Nav::Accept);
+        CHECK(find_item(c.items(), Field::ActDkBisect)->label.find("FAIL (49 variants, 3 hang, SURVIVE=yes)") != std::string::npos);
+    }
     {   // Shadow PCF test: Off / 4096, one key
         const auto pcf_items = m.items();
         const ItemView* pcf = find_item(pcf_items, Field::Exp16);

@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include <algorithm>
@@ -237,6 +238,9 @@ std::string game_dir_override(const std::string& root, const char* romfs_game) {
     (void)root;
     struct stat sb;
     if (romfs_game && *romfs_game && ::stat(romfs_game, &sb) == 0 && S_ISDIR(sb.st_mode)) return romfs_game;
+    // NGB_GAME_DIR (ngb-env.txt): an NRO without a RomFS reads the game files from an existing folder elsewhere on the
+    // card (the DK-BISECT NRO in its own folder, the NSP's files). Only when it is a directory; the RomFS still wins.
+    if (const char* e = std::getenv("NGB_GAME_DIR"); e && *e && ::stat(e, &sb) == 0 && S_ISDIR(sb.st_mode)) return e;
     return std::string();
 }
 

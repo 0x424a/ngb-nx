@@ -64,6 +64,7 @@ enum class Field : int {
     // Experiments page: one row per entry of experiments() (kMaxExperiments slots), the intro and restart notes, Export logs
     Exp0, Exp1, Exp2, Exp3, Exp4, Exp5, Exp6, Exp7, Exp8, Exp9, Exp10, Exp11, Exp12, Exp13, Exp14, Exp15, Exp16, Exp17, Exp18, Exp19, Exp20, Exp21, Exp22, Exp23, Exp24, Exp25, Exp26, Exp27, ExpIntro, ExpRestart, ActCaptureFrame, ActExportLogs, ActReplayCheck, ActProbeCheck,
     EditProfile, Quality, QualityNote, OcWarn1, OcWarn2, OcDesc, OcNote, Diagram0, Diagram1, Diagram2, ActResetCustom, ActSave, ActApply, ActDiscard, ActResetPage, ActResetAll, ActOverwrite, ActExit, ActRestart, CheatsNote1, CheatsNote2, CheatsNote3, CheatsAck, CheatsNone, Info,
+    ActDkBisect,   // RC16: appended so the other fields keep their numbers (Experiments page, after Probe check)
     Count
 };
 
@@ -150,6 +151,9 @@ struct Hooks {
     // summary for the status line ("12 frames", "ts_unit ok"). Null hook: the row is not shown.
     std::function<bool(std::string* detail)> replay_check;
     std::function<bool(std::string* detail)> probe_check;
+    // "DK-BISECT run all" (RC16 deko3d hang, platform/dk_bisect.hpp): every variant in-process on an offscreen deko3d device,
+    // results in <root>/dk-bisect.txt. Same contract as the checks above. Null hook: the row is not shown.
+    std::function<bool(std::string* detail)> dk_bisect_all;
 };
 
 struct Snapshot {
@@ -305,7 +309,7 @@ private:
     int status_left_ms_ = 0;
     std::vector<std::string> exp_launch_, exp_value_;
     std::string exported_;
-    std::string check_result_[2];   // last Replay / Probe check: "PASS (...)" or "FAIL (...)", shown on the row
+    std::string check_result_[3];   // last Replay / Probe check / DK-BISECT run: "PASS (...)" or "FAIL (...)", shown on the row
     void step_experiment(int i, int dir);
     void choose_experiment(int i, int choice);
 };

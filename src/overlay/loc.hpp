@@ -210,6 +210,7 @@ namespace ngb::overlay {
     X(HelpExpDkFail, "Next start: deko3d forced to fail, must fall back. Restart.", "Próximo inicio: deko3d falla a propósito y vuelve. Reinicia.") \
     X(HelpActReplayCheck, "Replays the saved frames on deko3d. Log to SD.", "Reproduce los cuadros guardados en deko3d. Registro en la SD.") \
     X(HelpActProbeCheck, "Runs the deko3d probe checks. Log to SD.", "Ejecuta las pruebas de deko3d. Registro en la SD.") \
+    X(HelpActDkBisect, "Runs every deko3d hang test offscreen, a few minutes. Results: dk-bisect.txt.", "Ejecuta todas las pruebas de bloqueo de deko3d, unos minutos. Resultados: dk-bisect.txt.") \
     X(HelpExpShadowPcf, "Small shadow draws use one compare, not PCF. Restart.", "Sombras pequeñas: una comparación, sin PCF. Reinicia.") \
     X(HelpExpDeviceHold, "Device hold cap in ms: 2 or 0 (none). Restart.", "Tope de espera del dispositivo: 2 o 0 ms. Reinicia.") \
     X(HelpExpDynResCadence, "Dynamic-resolution cadence test. Restart.", "Prueba del ritmo de resolución dinámica. Reinicia.") \
@@ -306,6 +307,7 @@ namespace ngb::overlay {
     X(ExpDkFail, "deko3d forced fallback test", "Prueba de retorno forzado de deko3d") \
     X(ActReplayCheck, "Replay check (deko3d)", "Comprobar reproducción (deko3d)") \
     X(ActProbeCheck, "Probe check (deko3d)", "Comprobar sonda (deko3d)") \
+    X(ActDkBisect, "DK-BISECT run all (deko3d)", "DK-BISECT todo (deko3d)") \
     X(ExpShadowPcf, "Shadow PCF test", "Prueba de PCF de sombras") \
     X(ExpDeviceHold, "Device hold cap (test)", "Tope de espera de dispositivo (prueba)") \
     X(ExpDynResCadence, "Dyn-res cadence (test)", "Ritmo de res. dinámica (prueba)") \

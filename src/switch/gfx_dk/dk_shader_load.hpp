@@ -15,10 +15,11 @@
 namespace ngb::sw {
 
 inline bool dk_load_shader(DkMemBlock code, std::uint32_t capacity, std::uint32_t* used, const unsigned char* dksh, std::size_t size,
-                           std::uint32_t max_scratch, DkShader* out) {
+                           std::uint32_t max_scratch, DkShader* out, std::uint32_t align = DK_SHADER_CODE_ALIGNMENT) {
     const dksh::Info h = dksh::parse(dksh, size);
     if (!h.ok || h.scratch > max_scratch) return false;
-    const std::uint32_t off = (*used + DK_SHADER_CODE_ALIGNMENT - 1) & ~(DK_SHADER_CODE_ALIGNMENT - 1);
+    // `align`: DK_SHADER_CODE_ALIGNMENT, or a larger power of two (NGB_DK_CODE_ALIGN, dk_experiments.hpp).
+    const std::uint32_t off = (*used + align - 1) & ~(align - 1);
     if (off + h.code_bytes + DK_SHADER_CODE_UNUSABLE_SIZE > capacity) return false;
     std::memcpy(static_cast<std::uint8_t*>(dkMemBlockGetCpuAddr(code)) + off, dksh + h.control_bytes, h.code_bytes);
     *used = off + h.code_bytes;

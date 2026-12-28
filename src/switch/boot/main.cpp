@@ -99,6 +99,9 @@
 #include "env_file.hpp"
 #include "renderer_guard.hpp"
 #include "selftest_stdio.hpp"
+#include "dk_bisect.hpp"   // DK-BISECT (RC16 deko3d hang): off unless <root>/dk-bisect-state.txt exists or NGB_DK_BISECT_BUILD=1
+#include <thread>
+#include <unistd.h>
 #include "env_edit.hpp"
 #include "log_bundle.hpp"
 #include "remote_service.hpp"   // ngb-remote (RC16 B1): off unless sdmc:/switch/ngb-switch/remote.txt exists
@@ -730,6 +733,17 @@ u64 used_memory() {
 // The self-test chain's session (selftest_session.hpp) when ngb-env.txt has NGB_SELFTEST=1 and a mode runs, else null. Read on the
 // render thread by the on_flip hook below.
 platform::selftest::Session* g_selftest = nullptr;
+// ---- DK-BISECT (src/platform/dk_bisect.hpp): the self-running deko3d bisect chain. Null / unused unless it runs.
+platform::dkbisect::Chain* g_dkb = nullptr;
+platform::dkbisect::Relaunch g_dkb_how = platform::dkbisect::Relaunch::None;
+std::string g_dkb_argv0;
+#if NGB_HAVE_DEKO3D
+// The deko3d renderer while GameFrames still draws with it (cleared before an R-06 release frees it): DK_BISECT lines and
+// the end-of-variant numbers are read through it, from the main loop and the bisect watchdog.
+std::atomic<sw::DkNvRenderer*> g_dk_r{nullptr};
+#endif
+std::mutex g_dkb_mu;
+std::vector<std::string> g_dkb_notes;   // the renderer's DK_BISECT lines worth keeping (not the "ok ops" ones), the last 40
 // Removes keys from <root>/ngb-env.txt (Lab one-shot rows and the self-test chain clean up after themselves); best effort.
 void env_file_clear(const std::string& path, std::initializer_list<const char*> keys) {
     platform::PosixFileOps fs;
@@ -744,9 +758,10 @@ boot::GameFrames* start_renderer(sw::DisplayStack& display, const std::function<
     boot::GameFrames* gf = new boot::GameFrames;
     boot::GameFrames::Options o;
     o.clock_ns = &now_ns;   // stamps each published frame (phase lock)
-    if (g_selftest)   // self-test only: checkpoints read the frame back on the render thread
+    if (g_selftest || g_dkb)   // self-test: checkpoints read the frame back on the render thread; DK-BISECT: flips are progress
         o.on_flip = [](std::uint64_t flip, const boot::GameFrames::Options::FrameReader& rd) {
-            g_selftest->on_flip(flip, static_cast<std::int64_t>(now_ms()), rd);
+            if (g_dkb) g_dkb->on_flip(static_cast<std::int64_t>(now_ms()));
+            if (g_selftest) g_selftest->on_flip(flip, static_cast<std::int64_t>(now_ms()), rd);
         };
     o.on_render_thread = [] {
         pin_off_guest(g_cores.ideal(platform::ThreadRole::Render));
@@ -800,6 +815,9 @@ boot::GameFrames* start_renderer(sw::DisplayStack& display, const std::function<
             ms("RENDERER", "kind=deko3d present=readback-framebuffer");
             return gf;
         }
+#if NGB_HAVE_DEKO3D
+        g_dk_r.store(nullptr, std::memory_order_release);   // the backend went with the failed start
+#endif
         why = "deko3d: " + why;
     }
 #if NGB_HAVE_VULKAN
@@ -834,6 +852,82 @@ boot::GameFrames* start_renderer(sw::DisplayStack& display, const std::function<
     gf->start_cpu(o);
     ms("RENDERER", "kind=cpu reason=" + why + (boot::GameFrames::vulkan_built() ? " build=vulkan" : " build=cpu"));
     return gf;
+}
+
+
+// The renderer's new DK_BISECT lines (any thread): kept for the result file; returned for the boot log.
+std::vector<std::string> dkb_pump() {
+    std::vector<std::string> v;
+#if NGB_HAVE_DEKO3D
+    if (sw::DkNvRenderer* r = g_dk_r.load(std::memory_order_acquire)) v = r->take_log_lines();
+#endif
+    if (g_dkb && !v.empty()) {
+        std::lock_guard<std::mutex> g(g_dkb_mu);
+        for (const std::string& l : v) {
+            if (l.compare(0, 13, "DK_BISECT ok ") == 0) continue;
+            g_dkb_notes.push_back(l);
+            if (g_dkb_notes.size() > 40) g_dkb_notes.erase(g_dkb_notes.begin());
+        }
+    }
+    return v;
+}
+
+// The console's text screen before the display opens: the chain is done (wait for +), or a notice for `ms`.
+void dkb_text_screen(const char* l1, const std::string& l2, bool wait_plus, u64 ms) {
+    consoleInit(NULL);
+    padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+    PadState pad;
+    padInitializeDefault(&pad);
+    std::printf("\n\n  %s\n\n  %s\n\n  %s\n", l1, l2.c_str(), wait_plus ? "Press + to exit." : "");
+    consoleUpdate(NULL);
+    const u64 t0 = now_ms();
+    while (appletMainLoop()) {
+        padUpdate(&pad);
+        if (wait_plus ? (padGetButtonsDown(&pad) & HidNpadButton_Plus) != 0 : now_ms() - t0 >= ms) break;
+        consoleUpdate(NULL);
+        svcSleepThread(16'000'000ull);
+    }
+    consoleExit(NULL);
+}
+
+bool set_next_load_self(const std::string& nro, int count);
+
+// Ends this variant: the end line (once, main loop or watchdog), then the next start and an immediate exit. No shutdown
+// steps: the GPU may be hung and a queue wait in a destructor would never return; every result line is already synced.
+void dkb_finish(const std::string& outcome, const std::string& why) {
+    if (!g_dkb) return;
+    platform::dkbisect::Snapshot s;
+    s.dk_err = why;
+#if NGB_HAVE_DEKO3D
+    if (sw::DkNvRenderer* r = g_dk_r.load(std::memory_order_acquire)) {
+        s.draws = r->work().draws;
+        s.submits = r->gpu_next() - 1;
+        s.completed = r->gpu_done();
+        s.last_ok = r->bisect_last_ok();
+        s.hang_at = r->bisect_hang();
+        s.queue_error = r->queue_error() || r->hang_probe_queue_error() == 1;
+        const std::string last = r->dk_last_message();
+        if (!last.empty() && last != why) s.dk_err += (s.dk_err.empty() ? "" : " | ") + last;
+    }
+#endif
+    dkb_pump();
+    std::vector<std::string> notes;
+    {
+        std::lock_guard<std::mutex> g(g_dkb_mu);
+        notes = g_dkb_notes;
+    }
+    if (!g_dkb->end(outcome, why, s, static_cast<std::int64_t>(now_ms()), notes)) return;   // the other side is leaving already
+    bool chained = false;
+    if (g_dkb_how == platform::dkbisect::Relaunch::Nro) chained = set_next_load_self(g_dkb_argv0, 0);
+    else if (g_dkb_how == platform::dkbisect::Relaunch::Applet) {
+        static const char tag[] = "ngb-dkbisect";
+        chained = R_SUCCEEDED(appletRestartProgram(tag, sizeof tag));
+    }
+    if (!chained && g_dkb_how != platform::dkbisect::Relaunch::None) g_dkb->relaunch_failed();   // the next starts show the notice
+    boot_progress_log_line(present::milestone_line("DK_BISECT_END", "outcome=" + outcome + " relaunch=" +
+                                                                         platform::dkbisect::relaunch_name(g_dkb_how) + " chained=" +
+                                                                         (chained ? "1" : "0")).c_str());
+    _exit(0);
 }
 
 }  // namespace
@@ -908,6 +1002,67 @@ int main(int argc, char** argv) {
     auto arm_marker = [&](int next_count) {
         milestone("RELAUNCH_MARKER", boot::write_relaunch_marker(marker_path, next_count) ? "written" : "write-failed");
     };
+
+    // DK-BISECT (src/platform/dk_bisect.hpp): only with <root>/dk-bisect-state.txt, or in the NGB_DK_BISECT_BUILD NRO. Before
+    // the guest thread and the renderer read any switch: this launch's variant sets its env here (state advanced first).
+    static platform::dkbisect::StdioIo dkb_io;
+    static platform::dkbisect::Chain dkb(dkb_io, root, platform::dkbisect::variants());
+#if NGB_HAVE_DEKO3D
+#if defined(NGB_DK_BISECT_BUILD) && NGB_DK_BISECT_BUILD
+    constexpr bool dkb_build = true;
+    milestone("DK_BISECT_BUILD", "ngb-dkbisect-build=1");   // in this build only (the packaging guard looks for it)
+#else
+    constexpr bool dkb_build = false;
+#endif
+    {
+        const AppletType at = appletGetAppletType();
+        // NRO: chain-loads itself (envSetNextLoad). Installed title (the dbg NSP): the person reopens the game from HOME after each
+        // run (founder flow); NGB_DKB_RELAUNCH=applet tries appletRestartProgram instead, =off never relaunches.
+        const char* rl = std::getenv("NGB_DKB_RELAUNCH");
+        const bool app = at == AppletType_Application || at == AppletType_SystemApplication;
+        g_dkb_how = rl && !std::strcmp(rl, "off") ? platform::dkbisect::Relaunch::None
+                    : envHasNextLoad()           ? platform::dkbisect::Relaunch::Nro
+                    : app && rl && !std::strcmp(rl, "applet") ? platform::dkbisect::Relaunch::Applet
+                                                              : platform::dkbisect::Relaunch::None;
+        g_dkb_argv0 = argv0;
+        // The normal NRO renamed to ngb-dkbisect.nro acts as the bisect build (no rebuild for the hotfix).
+        const std::string kNamed = "/ngb-dkbisect.nro";
+        const bool dkb_named = argv0.size() >= kNamed.size() && argv0.compare(argv0.size() - kNamed.size(), kNamed.size(), kNamed) == 0;
+        const platform::dkbisect::Chain::Kind k = dkb.begin(dkb_build || dkb_named, g_dkb_how, static_cast<std::int64_t>(now_ms()));
+        // begin() also removed the crash-loop markers a hung launch leaves (Run and Done: dk_bisect.hpp kCrashMarkers).
+        if (k == platform::dkbisect::Chain::Kind::Done) {
+            milestone("DK_BISECT", "chain=done");
+            ml.close();
+            dkb_text_screen(platform::dkbisect::kDoneMessage, "File: " + root + "/" + platform::dkbisect::kResultFile, true, 0);
+            romfsExit();
+            return 0;
+        }
+        if (k == platform::dkbisect::Chain::Kind::Run) {
+            g_dkb = &dkb;
+            milestone("DK_BISECT", "variant=" + dkb.variant().id + " idx=" + std::to_string(dkb.index()) + " of=" +
+                                       std::to_string(dkb.count()) + " run=" + std::to_string(dkb.run()) + " relaunch=" +
+                                       platform::dkbisect::relaunch_name(g_dkb_how));
+            // The launch count at every start (5 s): which variant, how many are left, what to do when the game closes.
+            dkb_text_screen("DK-BISECT test run", "Launch " + std::to_string(dkb.index() + 1) + " of " + std::to_string(dkb.count()) + " (" +
+                                dkb.variant().id + "). Launches left after this one: " + std::to_string(dkb.left_after()) + ".\n\n  " +
+                                (g_dkb_how == platform::dkbisect::Relaunch::None || dkb.manual()
+                                     ? std::string(platform::dkbisect::kRelaunchMeMessage) + "\n  When the game closes, open it again from HOME."
+                                     : std::string("It restarts by itself after each run.")),
+                            false, 5000);
+            // The hang watchdog, independent of the fence wait: flips (after the first) or main-loop passes stop for 8 s.
+            std::thread([] {
+                for (;;) {
+                    svcSleepThread(200'000'000ull);
+                    if (g_dkb->ended()) return;
+                    if (!g_dkb->watchdog(static_cast<std::int64_t>(now_ms())).empty()) {
+                        dkb_finish("hang", "watchdog: no flip or no main-loop pass for 8 s");
+                        return;
+                    }
+                }
+            }).detach();
+        }
+    }
+#endif
 
     // Session diagnostics (logs/diag-NNN.txt): aggregated in memory, written on a ~60 s tick, at exit and by the crash
     // hooks (abort, CPU exception, out of memory, device lost). Static: the exception handler may run until the process ends.
@@ -1220,6 +1375,8 @@ int main(int argc, char** argv) {
             return static_cast<platform::selftest::Session*>(u)->pad(static_cast<unsigned>(port), static_cast<std::int64_t>(ngb_boot_guest_ms()));
         }, &st_session);
     std::unique_ptr<pgraph::GpuBackend> native_gpu;
+    bool dk_opened = false;     // DK-BISECT: deko3d opened (else the variant ends as openfail with the GFX_BACKEND line)
+    std::string dk_open_line;
 #if NGB_HAVE_DEKO3D
     sw::DkNvRenderer* dk_diag = nullptr;   // RC16 DK_STATUS: the deko3d renderer (owned by GameFrames once it starts)
 #endif
@@ -1242,6 +1399,10 @@ int main(int argc, char** argv) {
     bool renderer_fell_back = false;
     auto renderer_fall_back = [&](const std::string& why) {
         renderer_fell_back = true;
+        if (g_dkb) {   // DK-BISECT: never a settings rewrite (the next variant asks for deko3d again)
+            milestone("GFX_BACKEND", "fallback not written (DK-BISECT): " + why);
+            return;
+        }
         std::string err;
         if (!settings::fall_back_to_vulkan(root + "/settings.toml", &err)) milestone("GFX_BACKEND", "settings not rewritten: " + err);
         milestone("GFX_BACKEND", "requested=deko3d fallback=vulkan reason=\"" + why + "\" source=settings");
@@ -1316,7 +1477,9 @@ int main(int argc, char** argv) {
                                       " scratch_per_warp=" + std::to_string(dk->scratch_per_warp()) +
                                       " queue_mb=" + std::to_string((dk->queue_bytes() + (1u << 19)) >> 20) +
                                       " device_mb=" + std::to_string((dk->device_bytes() + (1u << 19)) >> 20) +
-                                      " cmd_mb=" + std::to_string(sw::DkNvRenderer::kCmdBytes >> 20));
+                                      " cmd_mb=" + std::to_string(sw::DkNvRenderer::kCmdBytes >> 20) + dk->experiments().line());
+            g_dk_r.store(dk.get(), std::memory_order_release);   // DK_BISECT lines, DK-BISECT numbers (cleared before a release)
+            for (const std::string& l : dkb_pump()) milestone("DK_BISECT", l.substr(10));   // on, first_submit
             return dk;
 #else
             *err = "not built in";
@@ -1324,6 +1487,8 @@ int main(int argc, char** argv) {
 #endif
         }, &line);
         if (!line.empty()) milestone("GFX_BACKEND", line);
+        dk_opened = native_gpu != nullptr;
+        dk_open_line = line;
         bool dk_failed = false;
         if (rd.guarded && !native_gpu) {   // not built in, or the open failed (open_native_backend already fell back at runtime)
             renderer_guard.disarm();
@@ -1352,7 +1517,10 @@ int main(int argc, char** argv) {
     // RC13: with the deko3d renderer the presenter that records on its device replaces the framebuffer one (zero-copy present).
     // Either factory returning null keeps the framebuffer presenter: nothing else changes. Before the renderer starts, so its
     // snapshot path is chosen with the consumer active.
-    if (native_gpu) {
+    // NGB_DK_PRESENT=readback (dk_experiments.hpp): keep the framebuffer presenter (the renderer's frames read back).
+    const bool dk_readback = native_gpu && sw::dk_experiments_from_env().present_readback;
+    if (dk_readback) milestone("PRESENT_DK", "presenter=framebuffer reason=NGB_DK_PRESENT=readback");
+    if (native_gpu && !dk_readback) {
         if (present::Presenter* dk = display.open_deko3d(static_cast<sw::DkNvRenderer&>(*native_gpu), nwindowGetDefault(), mode,
                                                          [&](const char* n, const std::string& d) { milestone(n, d); })) {
             pres = dk;
@@ -1367,7 +1535,7 @@ int main(int argc, char** argv) {
             const std::size_t rp = pc.find("reason=\"");
             black_guard.present_check(pc_ok || pc.find("not active") != std::string::npos,   // framebuffer presenter: no verdict
                                       rp == std::string::npos ? pc : pc.substr(rp + 8, pc.find('"', rp + 8) - rp - 8));
-            black_t0 = now_ms();
+            black_t0 = g_dkb ? 0 : now_ms();   // DK-BISECT: no black-screen restart (the chain records what happened)
         } else {
             milestone(ms::kFail, "display-open after deko3d, console fallback");
             ml.close();
@@ -1656,6 +1824,24 @@ int main(int argc, char** argv) {
                           " depth_tex=" + std::to_string(r.depth_tex ? 1 : 0) + " no_vb=" + std::to_string(r.no_vb ? 1 : 0) +
                           " ts_unit=" + std::to_string(r.ts_unit ? 1 : 0) + " fatal=" + std::to_string(r.fatal ? 1 : 0));
                 return r.pass;
+            };
+            // Lab "DK-BISECT run all" (vehicle b1, src/switch/dktest/dk_selftest.hpp run_bisect_all): every variant on a fresh
+            // offscreen deko3d device at the game's quality, the same captures as the Replay check, results in <root>/dk-bisect.txt.
+            // Never writes settings.toml or ngb-env.txt; each variant's env is put back after it.
+            session.menu().hooks.dk_bisect_all = [&, exists](std::string* d) {
+                const std::string caps = exists(root + "/captures") ? root + "/captures" : std::string("romfs:/ngb/test/captures");
+                const std::string pack = exists(root + "/cache/combiner-pack-dk.bin") ? root + "/cache/combiner-pack-dk.bin"
+                                                                                       : std::string("romfs:/ngb/combiner-pack-dk.bin");
+                const gfx::NvQuality q = gfx::nv_quality_for(settings::resolve(session.applied(), to_settings(pres->mode())));
+                const sw::dktest::BisectAllSummary r =
+                    sw::dktest::run_bisect_all(caps, pack, root + "/" + platform::dkbisect::kResultFile, q);
+                *d = std::to_string(r.ran) + "/" + std::to_string(r.variants) + " variants (" + std::to_string(r.skipped) + " skipped), " +
+                     std::to_string(r.hang) + " hang, " +
+                     std::to_string(r.error) + " error, SURVIVE=" + (r.survive ? "yes" : "no") + (r.stopped ? ", stopped" : "");
+                diag_note("DKBISECT_ALL ran=" + std::to_string(r.ran) + " of=" + std::to_string(r.variants) + " ok=" + std::to_string(r.ok) +
+                          " hang=" + std::to_string(r.hang) + " error=" + std::to_string(r.error) + " openfail=" + std::to_string(r.openfail) +
+                          " survive=" + (r.survive ? "1" : "0") + " stopped=" + (r.stopped ? "1" : "0"));
+                return r.ran + r.skipped == r.variants && r.hang == 0 && r.error == 0 && r.openfail == 0;
             };
         }
 #endif
@@ -2713,7 +2899,8 @@ int main(int argc, char** argv) {
     // framebuffer presenter, then a clean exit (the NRO chain-loads into Vulkan, an installed title closes: "start the game again").
     // The black-screen guard and the GPU-lost path both end here; only the first call acts.
     auto deko_fail_exit = [&](platform::DekoFailKind kind, const std::string& reason) {
-        if (black_restart) return;
+        // DK-BISECT: never (no settings write, no fallback note, no notice exit: the chain records the failure and relaunches).
+        if (black_restart || g_dkb) return;
         black_restart = true;
         const std::string why = platform::deko_fail_why(kind, reason);
         renderer_fall_back(why);
@@ -2744,6 +2931,10 @@ int main(int argc, char** argv) {
 #endif
     while (appletMainLoop()) {
         if (remote_svc) remote_svc->run_main_tasks();   // ngb-remote: menu, Lab, export, quit requests (main thread)
+#if NGB_HAVE_DEKO3D
+        if (g_dkb) g_dkb->heartbeat(static_cast<std::int64_t>(now_ms()));
+        for (const std::string& l : dkb_pump()) milestone("DK_BISECT", l.substr(10));   // NGB_DK_BISECT lines (none when off)
+#endif
         // Vsync lock (ADR 0031): start the frame right after a display vsync, on every swap-interval-th one, so the
         // newest guest frame and the newest pad state go into a frame that waits at most one vsync in the queue.
         // A timeout (no vsync for 50 ms) presents anyway; PresentPacer::kVsyncSilentLimit timeouts in a row mean the
@@ -3097,6 +3288,8 @@ int main(int argc, char** argv) {
                 }
             }
             if (ngb_boot_relaunch_requested()) {
+                // DK-BISECT: not this variant's result; the same variant runs again after the restart.
+                if (g_dkb) g_dkb->retry("the title restarted itself (first boot)", static_cast<std::int64_t>(now_ms()));
                 // First boot on a fresh root: the title set up its cache partition and quick-reboots into itself.
                 if (boot::should_relaunch(true, relaunches) && set_next_load_self(argv0, relaunches)) {
                     milestone("RELAUNCH", "count=" + std::to_string(relaunches + 1));
@@ -3473,9 +3666,20 @@ int main(int argc, char** argv) {
         bool lost = frames.gpu_lost();
         if (!presented && display.gpu_fatal()) lost = true;
 #if NGB_HAVE_DEKO3D
+        // DK-BISECT: this variant is over (ok after its time, the renderer lost the GPU, no first frame, deko3d did not open).
+        if (g_dkb && !g_dkb->ended()) {
+            const std::string oc = g_dkb->check(static_cast<std::int64_t>(now_ms()), !dk_opened, lost);
+            if (!oc.empty()) {
+                if (sw::DkNvRenderer* r = g_dk_r.load()) milestone("DK_STATUS", sw::dk_status_line(*r).substr(10));
+                dkb_finish(oc, oc == "error" ? (frames.gpu_lost() ? frames.lost_reason() : std::string("presenter")) : oc == "openfail" ? dk_open_line : oc);
+            }
+        }
+        // RC16 hang diag: the deko3d state at the moment it is lost (bisect position, hang probe, debug messages).
+        if (lost && pres->backend_name() != std::string("nwindow-fb"))
+            if (sw::DkNvRenderer* r = g_dk_r.load()) milestone("DK_STATUS", sw::dk_status_line(*r).substr(10));
         // RC16.1: deko3d lost the GPU (fence timeout, queue hang, fatal): the same exit as the black-screen guard, before any CPU /
         // framebuffer fallback (which black-screens deko3d launches for good: no Vulkan fallback was ever saved).
-        if (lost && platform::deko_failure_exits(dk_diag != nullptr, black_restart)) {
+        if (lost && platform::deko_failure_exits(dk_diag != nullptr, black_restart, g_dkb != nullptr)) {
             milestone("RENDERER_FALLBACK", "renderer=deko3d reason=" + std::string(frames.gpu_lost() ? frames.lost_reason() : "presenter"));
             deko_fail_exit(platform::DekoFailKind::GpuLost, frames.gpu_lost() ? frames.lost_reason() : std::string("presenter"));
             continue;
@@ -3495,6 +3699,9 @@ int main(int argc, char** argv) {
             continue;
         }
         if (frames.gpu_lost()) {
+#if NGB_HAVE_DEKO3D
+            g_dk_r.store(nullptr, std::memory_order_release);   // the release below may free the deko3d renderer
+#endif
             frames.release_lost_gpu();
 #if NGB_HAVE_PGRAPH_VK
             if (compositor) compositor->close();   // its objects live on the lost device

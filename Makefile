@@ -157,7 +157,7 @@ SOURCES     := src/switch/dkreplay src/switch/gfx_dk
 SOURCE_FILES := src/gfx/combiner.cpp src/gfx/combiner_glsl.cpp src/gfx/nv_renderer.cpp src/gfx/nv_texture.cpp src/gfx/image.cpp \
                 src/gfx/hash.cpp src/gfx/kelvin.cpp src/gfx/nv_capture.cpp src/gfx/nv_vertex_program.cpp \
                 src/overlay/raster.cpp src/overlay/drawlist.cpp src/overlay/font.cpp src/present/overlay_draw.cpp \
-                src/switch/dktest/dk_selftest.cpp src/switch/dkprobe/probe_checks.cpp
+                src/switch/dktest/dk_selftest.cpp src/switch/dkprobe/probe_checks.cpp src/platform/dk_bisect.cpp
 INCLUDES    := src/switch/gfx_dk src/platform/mem
 APP_TITLE   := ngb-dkreplay
 NGB_DKSH_ABS ?= $(abspath $(NGB_DKSH_DIR))
@@ -166,6 +166,16 @@ else
 $(error Unknown APP '$(APP)': use ngb-switch, ngb-diag, ngb-sched, ngb-vkprobe, ngb-dkprobe or ngb-dkreplay)
 endif
 
+# DK-BISECT (src/platform/dk_bisect.hpp): NGB_DK_BISECT_BUILD=1 builds the self-running deko3d bisect NRO (it creates its
+# state file and runs the variant chain at every start), titled "NGB DK-BISECT", in its own object directory so it never
+# mixes with the normal package (the output keeps the name ngb-switch.nro). Without a rebuild, the normal NRO does the
+# same when its file is named ngb-dkbisect.nro, or when <root>/dk-bisect-state.txt exists.
+NGB_DK_BISECT_BUILD ?= 0
+export NGB_DK_BISECT_BUILD
+ifeq ($(APP)$(NGB_DK_BISECT_BUILD),ngb-switch1)
+APP_TITLE   := NGB DK-BISECT
+BUILD       := $(BUILD)-dkbisect
+endif
 APP_AUTHOR  := ngb-switch contributors
 # VERSION (repo root) is the single source of the version: NACP display version, -DNGB_VERSION_STR, the package.
 NGB_VERSION  ?= $(strip $(shell cat $(CURDIR)/VERSION 2>/dev/null))
@@ -179,6 +189,9 @@ endif
 export NGB_VERSION NGB_GIT_HASH
 APP_VERSION := $(NGB_VERSION)
 DEFINES     := -DNGB_VERSION_STR=\"$(NGB_VERSION)\" -DNGB_GIT_HASH=\"$(NGB_GIT_HASH)\"
+ifeq ($(NGB_DK_BISECT_BUILD),1)
+DEFINES     += -DNGB_DK_BISECT_BUILD=1
+endif
 
 ARCH     := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 CFLAGS   := -g -Wall -O2 -ffunction-sections $(ARCH) $(DEFINES)

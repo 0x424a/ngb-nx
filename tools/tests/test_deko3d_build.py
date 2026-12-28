@@ -20,6 +20,16 @@ def staged_tree(tmp):
 
 
 class Deko3dBuild(unittest.TestCase):
+    def test_dk_bisect_build_flag(self):
+        self.assertFalse(any(a.startswith("NGB_DK_BISECT_BUILD") for a in switchbuild.make_args("/gen", "/toolkit", 4)))
+        self.assertIn("NGB_DK_BISECT_BUILD=1", switchbuild.make_args("/gen", "/toolkit", 4, dk_bisect=True))
+        self.assertTrue(switchbuild.dk_bisect_build({"NGB_DK_BISECT_BUILD": "1"}))
+        self.assertFalse(switchbuild.dk_bisect_build({}) or switchbuild.dk_bisect_build({"NGB_DK_BISECT_BUILD": "0"}))
+        # switch-build's fingerprint: unchanged without the flag, different with it
+        off = switchbuild.vulkan_fingerprint(False, {})
+        self.assertEqual(off, {"want": False})
+        self.assertEqual(switchbuild.vulkan_fingerprint(False, {"NGB_DK_BISECT_BUILD": "1"}), {"want": False, "dk_bisect_build": 1})
+
     def test_make_args(self):
         self.assertFalse(any(a.startswith("NGB_DKSH_DIR") for a in switchbuild.make_args("/gen", "/toolkit", 4)))
         a = switchbuild.make_args("/gen", "/toolkit", 4, vulkan=True, spv="spv", dksh="dksh")
