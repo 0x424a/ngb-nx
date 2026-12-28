@@ -214,7 +214,7 @@ namespace ngb::overlay {
     X(HelpActDkBisect, "Runs every deko3d hang test offscreen, a few minutes. Results: dk-bisect.txt.", "Ejecuta todas las pruebas de bloqueo de deko3d, unos minutos. Resultados: dk-bisect.txt.") \
     X(HelpExpShadowPcf, "Small shadow draws use one compare, not PCF. Restart.", "Sombras pequeñas: una comparación, sin PCF. Reinicia.") \
     X(HelpExpDeviceHold, "Device hold cap in ms: 2 or 0 (none). Restart.", "Tope de espera del dispositivo: 2 o 0 ms. Reinicia.") \
-    X(HelpExpDynResCadence, "Dynamic-resolution cadence test. Restart.", "Prueba del ritmo de resolución dinámica. Reinicia.") \
+    X(HelpExpDynResCadence, "Dyn-res follows the 30 fps frame. Restart.", "La resolución dinámica sigue el cuadro de 30 fps. Reinicia.") \
     X(HelpExpLoadCaches, "Off turns the faster-loading caches off. Restart.", "Off apaga las cachés de carga rápida. Reinicia.") \
     X(HelpExpPusherCore, "Pusher runs on core 2, not the renderer's. Restart.", "El pusher usa el núcleo 2, no el del render. Reinicia.") \
     X(HelpExpEvenPacing, "Even frame pacing: no repeated frames, no 1+3 judder. Restart.", "Ritmo uniforme: sin cuadros repetidos ni saltos 1+3. Reinicia.") \

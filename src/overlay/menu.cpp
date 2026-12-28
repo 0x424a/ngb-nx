@@ -246,7 +246,7 @@ const std::vector<Experiment>& experiments() {
         // The scheduler's device-hold cap in ms (read at launch): Default = the build's own (5 ms); 2 ms and 0 ms (no hold) for the test.
         {"NGB_SCHED_DEVICE_HOLD_MS", Str::ExpDeviceHold, Str::HelpExpDeviceHold, {"", "2 ms", "0 ms"}, false},
         // Dyn-res cadence test (the flag is implemented by the dyn-res change; read at launch). Off removes the line, On writes 1.
-        {"NGB_DYN_RES_CADENCE", Str::ExpDynResCadence, Str::HelpExpDynResCadence, {"", "1"}, false},
+        {"NGB_DYN_RES_CADENCE", Str::ExpDynResCadence, Str::HelpExpDynResCadence, {"", "Off", "On"}, false},
         // The founder's kill switch for the load caches that RC14 turns on by default (writable-folder cache, name-only listings,
         // container header keep): Off writes the three switches to 0, Default removes the lines so the build's defaults apply again.
         {"NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP", Str::ExpLoadCaches, Str::HelpExpLoadCaches, {"", "Off"}, false},
@@ -307,7 +307,7 @@ const std::vector<EnvSet>* grouped_sets(const Experiment& e) {
     static const std::vector<EnvSet> pipeline = {{{"NGB_PIPELINE", ""}}, {{"NGB_PIPELINE", "1"}}, {{"NGB_PIPELINE", "2"}}};
     static const std::vector<EnvSet> apu_hold = {{{"NGB_APU_HOLD_MS", ""}}, {{"NGB_APU_HOLD_MS", "500"}}, {{"NGB_APU_HOLD_MS", "200"}}};
     static const std::vector<EnvSet> open_hint = {{{"NGB_IO_OPEN_HINT", ""}}, {{"NGB_IO_OPEN_HINT", "1"}}};
-    static const std::vector<EnvSet> cadence = {{{"NGB_DYN_RES_CADENCE", ""}}, {{"NGB_DYN_RES_CADENCE", "1"}}};
+    static const std::vector<EnvSet> cadence = {{{"NGB_DYN_RES_CADENCE", ""}}, {{"NGB_DYN_RES_CADENCE", "0"}}, {{"NGB_DYN_RES_CADENCE", "1"}}};
     const std::string k = e.key;
     if (k == "NGB_DYN_RES_CADENCE") return &cadence;
     if (k == "NGB_IO_OPEN_HINT") return &open_hint;
@@ -1055,7 +1055,7 @@ std::vector<ItemView> Menu::items(Page p) const {
                 const Experiment& e = experiments()[static_cast<std::size_t>(exp_index(f))];
                 const std::string& val = experiment_value(exp_index(f));
                 v.label = std::string(tr(L, e.label)) + " (" + e.key + ")";
-                v.value = val.empty() ? tr(L, grouped_sets(e) && std::string(e.key) != "NGB_SCHED_DEVICE_HOLD_MS" && std::string(e.key) != "NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP" && std::string(e.key) != "NGB_IO_OPEN_HINT" && std::string(e.key) != "NGB_PUSHER_CORE" && std::string(e.key) != "NGB_PUSHER_CPU_TIME" && std::string(e.key) != "NGB_AUDIO_CAPTURE" && std::string(e.key) != "NGB_APU_HOLD_MS" && std::string(e.key) != "NGB_GAME_SPEED_UP_PCT / DOWN_PCT" && std::string(e.key) != "NGB_PRESENT_SCHED / NEW_ONLY" && std::string(e.key) != "NGB_PIPELINE" && std::string(e.key) != "NGB_PUSHER_SLOW_CADENCE" && std::string(e.key) != "NGB_FLIP_TIMEOUT_MS" ? Str::Off : Str::ExpDefault) : val == "1" ? tr(L, Str::On) : val == "0" ? tr(L, Str::Off) : val;
+                v.value = val.empty() ? tr(L, grouped_sets(e) && std::string(e.key) != "NGB_SCHED_DEVICE_HOLD_MS" && std::string(e.key) != "NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP" && std::string(e.key) != "NGB_IO_OPEN_HINT" && std::string(e.key) != "NGB_PUSHER_CORE" && std::string(e.key) != "NGB_PUSHER_CPU_TIME" && std::string(e.key) != "NGB_AUDIO_CAPTURE" && std::string(e.key) != "NGB_APU_HOLD_MS" && std::string(e.key) != "NGB_GAME_SPEED_UP_PCT / DOWN_PCT" && std::string(e.key) != "NGB_PRESENT_SCHED / NEW_ONLY" && std::string(e.key) != "NGB_PIPELINE" && std::string(e.key) != "NGB_PUSHER_SLOW_CADENCE" && std::string(e.key) != "NGB_FLIP_TIMEOUT_MS" && std::string(e.key) != "NGB_DYN_RES_CADENCE" ? Str::Off : Str::ExpDefault) : val == "1" ? tr(L, Str::On) : val == "0" ? tr(L, Str::Off) : val;
                 v.policy = !hooks.experiment ? ApplyPolicy::ReadOnly : e.live ? ApplyPolicy::Immediate : ApplyPolicy::Later;
                 v.focusable = static_cast<bool>(hooks.experiment);
                 v.can_dec = v.can_inc = v.focusable;

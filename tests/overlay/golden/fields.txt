@@ -78,7 +78,7 @@
 77 k=1 0..0/1 |ngb-switch settings|Next start: deko3d forced to fail, must fall back. Restart.|EXP
 78 k=1 0..0/1 |ngb-switch settings|Small shadow draws use one compare, not PCF. Restart.|EXP
 79 k=1 0..0/1 |ngb-switch settings|Device hold cap in ms: 2 or 0 (none). Restart.|EXP
-80 k=1 0..0/1 |ngb-switch settings|Dynamic-resolution cadence test. Restart.|EXP
+80 k=1 0..0/1 |ngb-switch settings|Dyn-res follows the 30 fps frame. Restart.|EXP
 81 k=1 0..0/1 |ngb-switch settings|Off turns the faster-loading caches off. Restart.|EXP
 82 k=1 0..0/1 |ngb-switch settings|Skips a repeat file check when opening. Restart.|EXP
 83 k=1 0..0/1 |ngb-switch settings|Pusher runs on core 2, not the renderer's. Restart.|EXP

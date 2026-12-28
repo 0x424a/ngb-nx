@@ -1980,7 +1980,7 @@ int main(int argc, char** argv) {
     gfx::DynResController dyn_res;
     // rc13 fix 2 (gfx/dyn_res_cadence.hpp, opt-in NGB_DYN_RES_CADENCE): restart at the floor after a Stable 30 pin, and a
     // budget that follows the game's ticks per frame. Off: never touches dyn_res.
-    gfx::DynResCadence dyn_cadence;
+    gfx::DynResCadence dyn_cadence(gfx::dyn_res_cadence_default(std::getenv("NGB_DYN_RES_CADENCE"), g_dk_performance));   // RC16.3
     double dyn_plan_budget = 16.7;
     gfx::NvQuality quality_base;
     // Stable 30 (settings v16 `stable30`, opt-in; NGB_STABLE30=1 / =0 in ngb-env.txt forces it): a graded controller on the
