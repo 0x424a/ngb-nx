@@ -20,8 +20,10 @@ per warp; as selects it needs 7,680 (docs/research/DEKO3D.md 2.2). The values ar
 same index. Only a declaration whose array is read exactly once, on the next line, and nowhere else in the function, is
 rewritten. The Vulkan shaders (and their pinned text, tools/tests/test_pgraph_frag_pinned.py) are not touched.
 
-Clip space needs no rewrite: the deko3d device is made with DkDeviceFlags_DepthZeroToOne and
-DkDeviceFlags_OriginUpperLeft, which is Vulkan's convention.
+Clip space: the device is made with DkDeviceFlags_DepthZeroToOne and DkDeviceFlags_OriginUpperLeft (Vulkan's depth range
+and origin), but deko3d 0.5.0 (the pinned libdeko3d) has no Y-axis flag and its clip-space Y points UP. --clip-y-flip
+(every vertex shader, scripts/gen-pgraph-dksh.sh) renames main() and calls it from a new main() that negates
+gl_Position.y afterwards: Vulkan's clip space on that device (RC16.2: without it every deko3d target was upside down).
 
 Usage: glsl_vk_to_dk.py [--pc-binding N] [--spec ID=VALUE ...] <in.glsl> <out.glsl>
 """
@@ -130,7 +132,25 @@ def select_arrays(lines):
     return out
 
 
-def convert(lines, pc_binding, spec):
+MAIN = re.compile(r'^(\s*)void\s+main\s*\(\s*(?:void)?\s*\)')
+
+
+def clip_y_flip(lines):
+    """main() renamed ngb_vk_main(), and a main() that runs it, then negates gl_Position.y (deko3d 0.5.0: clip Y up)."""
+    out, found = [], 0
+    for line in lines:
+        m = MAIN.match(line)
+        if m:
+            found += 1
+            line = MAIN.sub(r"\1void ngb_vk_main()", line, count=1)
+        out.append(line)
+    if found != 1:
+        raise SystemExit(f"glsl_vk_to_dk: --clip-y-flip needs exactly one main(), found {found}")
+    out += ["", "void main() {", "    ngb_vk_main();", "    gl_Position.y = -gl_Position.y;   // Vulkan clip space on a Y-up deko3d device", "}"]
+    return out
+
+
+def convert(lines, pc_binding, spec, flip_y=False):
     used = set()
 
     def spec_sub(m):
@@ -155,13 +175,14 @@ def convert(lines, pc_binding, spec):
     unknown = sorted(set(spec) - used)
     if unknown:
         raise SystemExit(f"glsl_vk_to_dk: no constant_id {unknown} in the shader")
-    return out
+    return clip_y_flip(out) if flip_y else out
 
 
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--pc-binding", type=int, default=15)
     ap.add_argument("--spec", action="append", default=[], metavar="ID=VALUE")
+    ap.add_argument("--clip-y-flip", action="store_true", help="vertex shaders: negate gl_Position.y after main() (deko3d 0.5.0)")
     ap.add_argument("src")
     ap.add_argument("dst")
     a = ap.parse_args(argv)
@@ -169,7 +190,7 @@ def main(argv):
     for s in a.spec:
         k, _, v = s.partition("=")
         spec[int(k)] = str(int(v, 0))
-    text = "\n".join(convert(inline(checked_path(a.src, "file")), a.pc_binding, spec))
+    text = "\n".join(convert(inline(checked_path(a.src, "file")), a.pc_binding, spec, a.clip_y_flip))
     with open(checked_path(a.dst, "out"), "w", encoding="utf-8") as f:  # NOSONAR validated by checked_path
         f.write(text)
     return 0

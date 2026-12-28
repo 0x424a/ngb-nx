@@ -600,6 +600,11 @@ int main(int argc, char** argv) {
     dks::reset_stats();
     ngb::sw::DkNvRenderer dk;
     if (!dk.open()) {
+        // RC16.2: a device without Vulkan's Y axis is refused by the stand-in; that is a renderer bug, never a skip.
+        if (dk.error().find("clip conventions") != std::string::npos) {
+            std::printf("dk_shim: FAIL (%s)\n", dk.error().c_str());
+            return 1;
+        }
         std::printf("dk_shim: SKIP (%s)\n", dk.error().c_str());
         return 0;
     }

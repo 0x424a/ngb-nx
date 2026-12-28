@@ -1627,8 +1627,10 @@ DkDevice dkDeviceCreate(DkDeviceMaker const* maker) {
     auto* d = new tag_DkDevice();
     d->user = maker->userData;
     d->cb = maker->cbDebug;
-    const std::uint32_t need = DkDeviceFlags_DepthZeroToOne | DkDeviceFlags_OriginUpperLeft;
-    if ((maker->flags & need) != need) {
+    // The stand-in runs Vulkan's depth range and origin (deko3d's defaults: both flags 0). Clip-space Y is not modelled here:
+    // the console's DKSH carry the Y flip (glsl_vk_to_dk.py --clip-y-flip), the stand-in runs the unflipped Vulkan SPIR-V.
+    const bool vulkan_like = (maker->flags & DkDeviceFlags_DepthMinusOneToOne) == 0 && (maker->flags & DkDeviceFlags_OriginLowerLeft) == 0;
+    if (!vulkan_like) {
         report(d, DkResult_NotImplemented, "dkDeviceCreate", "the shim runs Vulkan's clip conventions only (DepthZeroToOne | OriginUpperLeft)");
         delete d;
         return nullptr;

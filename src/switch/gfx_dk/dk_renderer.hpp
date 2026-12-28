@@ -56,7 +56,14 @@ public:
     // Creates the device, the queue, the memory blocks and the two shaders. False (error() says why) leaves nothing
     // open, so the caller can start the Vulkan renderer instead.
     // RC16: the longest a fence wait may take before the GPU counts as hung (a device error, R-06 fallback).
+#if defined(__SWITCH__)
     static constexpr std::int64_t kFenceTimeoutNs = 3'000'000'000;
+#else
+    // The host stand-in (MoltenVK) on a loaded Mac takes over 1 s per submit at times (dksmoke card: fence_wait_max_ms 1.0-1.3 s;
+    // RC16.2 gate under load average ~18: one wait past 3 s made the run fall back to the CPU renderer at frame ~900). The
+    // 3 s cap is for a console GPU hang; the stand-in gets 30 s.
+    static constexpr std::int64_t kFenceTimeoutNs = 30'000'000'000;
+#endif
     bool open();
     void close();
     // The probe NRO: a swapchain on `native_window` (libnx NWindow*), w x h, and a blit of a surface into it.

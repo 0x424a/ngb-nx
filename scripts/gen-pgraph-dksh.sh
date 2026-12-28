@@ -11,7 +11,7 @@ tree=${2:-$(cd "$(dirname "$0")/.." && pwd)}
 uam=${UAM:-uam}
 command -v "$uam" >/dev/null 2>&1 || { echo "gen-pgraph-dksh: $uam not found (use the devkitpro/devkita64 image)" >&2; exit 3; }
 mkdir -p "$out"
-conv="python3 $tree/scripts/glsl_vk_to_dk.py"
+conv="python3 $tree/scripts/glsl_vk_to_dk.py"   # every .vert: --clip-y-flip (deko3d 0.5.0 clip Y points up)
 # The uber combiner with its texture glue, as the Vulkan build makes it (make_pgraph_frag.sh), then the dialect.
 sh "$tree/src/pgraph/shaders/make_pgraph_frag.sh" "$tree/src/gfx/shaders/uber_combiner.frag" \
   "$tree/src/pgraph/shaders/pgraph_tex.glsl" "$out/pgraph.vk.frag"
@@ -21,17 +21,20 @@ $conv --pc-binding 15 "$out/pgraph.vk.frag" "$out/pgraph.dk.frag"
 sh "$tree/src/pgraph/shaders/make_pgraph_bump_frag.sh" "$out/pgraph.vk.frag" "$tree/src/pgraph/shaders/pgraph_bump.glsl" \
   "$out/pgraph_bump.vk.frag"
 $conv --pc-binding 15 "$out/pgraph_bump.vk.frag" "$out/pgraph_bump.dk.frag"
-$conv "$tree/src/pgraph/shaders/pgraph.vert" "$out/pgraph.dk.vert"
+$conv --clip-y-flip "$tree/src/pgraph/shaders/pgraph.vert" "$out/pgraph.dk.vert"
 # The GPU transform (ADR 0028): the fixed-function and vertex-program uber vertex shaders, unspecialised (every
 # constant_id at -1: the flags come from the state block, one program covers every variant).
-$conv "$tree/src/pgraph/shaders/pgraph_ff.vert" "$out/pgraph_ff.dk.vert"
-$conv "$tree/src/pgraph/shaders/pgraph_vp.vert" "$out/pgraph_vp.dk.vert"
+$conv --clip-y-flip "$tree/src/pgraph/shaders/pgraph_ff.vert" "$out/pgraph_ff.dk.vert"
+$conv --clip-y-flip "$tree/src/pgraph/shaders/pgraph_vp.vert" "$out/pgraph_vp.dk.vert"
 # Movie upscaling: FSR1 EASU and RCAS (the compositor's shaders) with their parameter block as the UBO at binding 15.
-for f in fsr.vert fsr_easu.frag fsr_rcas.frag; do $conv --pc-binding 15 "$tree/src/pgraph/shaders/$f" "$out/dk_$f"; done
+for f in fsr_easu.frag fsr_rcas.frag; do $conv --pc-binding 15 "$tree/src/pgraph/shaders/$f" "$out/dk_$f"; done
+$conv --clip-y-flip --pc-binding 15 "$tree/src/pgraph/shaders/fsr.vert" "$out/dk_fsr.vert"
 # The deko3d compositor (dk_present.cpp): a full-screen pass sampling one image, for the overlay layer.
-for f in fullscreen.vert blit_sharp_bilinear.frag; do $conv --pc-binding 15 "$tree/src/gfx/shaders/$f" "$out/dk_$f"; done
+$conv --pc-binding 15 "$tree/src/gfx/shaders/blit_sharp_bilinear.frag" "$out/dk_blit_sharp_bilinear.frag"
+$conv --clip-y-flip --pc-binding 15 "$tree/src/gfx/shaders/fullscreen.vert" "$out/dk_fullscreen.vert"
 # The overlay draw list on the GPU (dk_overlay.cpp): the Vulkan compositor's overlay shaders, inv_extent as the UBO at 15.
-for f in overlay.vert overlay.frag; do $conv --pc-binding 15 "$tree/src/pgraph/shaders/$f" "$out/dk_$f"; done
+$conv --pc-binding 15 "$tree/src/pgraph/shaders/overlay.frag" "$out/dk_overlay.frag"
+$conv --clip-y-flip --pc-binding 15 "$tree/src/pgraph/shaders/overlay.vert" "$out/dk_overlay.vert"
 # The specialised combiner's source, for scripts/gen-combiner-dksh-pack.py (one DKSH per recipe constant set), and its
 # key: the backend only loads a pack built from this exact text.
 sh "$tree/src/pgraph/shaders/make_spec_combiner.sh" "$tree/src/gfx/shaders/uber_combiner.frag" "$out/spec_combiner.frag"

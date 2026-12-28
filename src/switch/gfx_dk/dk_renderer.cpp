@@ -261,6 +261,9 @@ bool DkNvRenderer::open() {
     dm.cbAlloc = alloc_cb;
     dm.cbFree = free_cb;
     // Vulkan's clip space, so the shaders and Kelvin's transform are the Vulkan renderer's unchanged.
+    // deko3d 0.5.0 (the pinned libdeko3d) has no Y-axis flag: clip space Y points UP on this device. Our vertex shaders
+    // write Vulkan clip space, so glsl_vk_to_dk.py --clip-y-flip negates gl_Position.y in every deko3d vertex shader (RC16.2:
+    // the renderer's targets and the compositor's GPU passes were upside down).
     dm.flags = DkDeviceFlags_DepthZeroToOne | DkDeviceFlags_OriginUpperLeft;
     dev_ = dkDeviceCreate(&dm);
     if (!dev_) return fail("dkDeviceCreate");
@@ -1097,7 +1100,10 @@ bool DkNvRenderer::wait_ctx(int i) {
         if (!exp_.bisect && !exp_.hang_probe_ms) {
             fatal_ = true;
             ok_ = false;
-            return fail("GPU fence wait timed out (3000 ms): the GPU stopped (queue hang)");
+            char why[96];
+            std::snprintf(why, sizeof why, "GPU fence wait timed out (%lld ms): the GPU stopped (queue hang)",
+                          static_cast<long long>(fence_timeout_ns_ / 1000000));
+            return fail(why);
         }
         // NGB_DK_HANG_PROBE_MS: did the queue report an error later (a fault after all), or did the fence come late?
         int qerr = dkQueueIsInErrorState(queue_) ? 1 : 0, late = 0;
