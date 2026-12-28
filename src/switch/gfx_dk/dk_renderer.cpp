@@ -310,7 +310,12 @@ bool DkNvRenderer::open() {
     // NGB_PGRAPH_GPU_PASSES=1, one report per segment start (gpu_pass_prof.hpp).
     {
         const char* pe = std::getenv("NGB_PGRAPH_GPU_PASSES");
-        pass_marks_ = pe && pe[0] == '1' ? kPassMarks : 0;
+        const char* pf = std::getenv("NGB_DK_PERF");   // DK_PERF (dk_perf.hpp) rides on the same segment timestamps
+        perf_on_ = pf && pf[0] == '1';
+        pass_marks_ = (pe && pe[0] == '1') || perf_on_ ? kPassMarks : 0;
+        for (auto& v : seg_cls_) v.clear();
+        std::lock_guard<std::mutex> g(perf_mu_);
+        perf_.reset();
     }
     desc_mem_ = block(kTsOffset + kMaxCtx * (2 + pass_marks_) * dkts::kReportBytes, exp_.desc_mem ? uncached : cpu_gpu);
     if (!code_mem_ || !cmd_mem_ || !data_mem_ || !desc_mem_ || !ok_) return close(), fail("dkMemBlockCreate");
@@ -1038,6 +1043,7 @@ std::string DkNvRenderer::late_probe() {
 void DkNvRenderer::stamp_start() {
     if (!exp_.no_ts) dkCmdBufReportCounter(cmd_, DkCounter_Timestamp, ts_addr(cur_, 0));   // NGB_DK_NO_TS: none
     segs_[cur_].clear();
+    seg_cls_[cur_].clear();
     seg_color_ = seg_z_ = nullptr;
     if (pass_marks_) gpu_mark(pgraph::GpuSeg::Other);
 }
@@ -1057,6 +1063,10 @@ void DkNvRenderer::gpu_mark(pgraph::GpuSeg kind, const Img* im, const Img* z) {
     std::vector<pgraph::GpuSegMeta>& segs = segs_[cur_];
     if (segs.size() >= pass_marks_) {
         pass_stats_.note_overflow();
+        if (perf_on_) {
+            std::lock_guard<std::mutex> g(perf_mu_);
+            perf_.overflow();
+        }
         return;
     }
     dkCmdBufReportCounter(cmd_, DkCounter_Timestamp, ts_addr(cur_, 2 + static_cast<std::uint32_t>(segs.size())));
@@ -1069,6 +1079,20 @@ void DkNvRenderer::gpu_mark(pgraph::GpuSeg kind, const Img* im, const Img* z) {
     }
     m.depth = z != nullptr;
     segs.push_back(m);
+    if (perf_on_) {   // a draw segment's class is set by its first draw (draw_internal); transfers by their kind
+        DkPerfClass c = DkPerfClass::Other;
+        switch (kind) {
+        case pgraph::GpuSeg::Pass: c = DkPerfClass::Pass; break;
+        case pgraph::GpuSeg::Upload: c = DkPerfClass::Upload; break;
+        case pgraph::GpuSeg::Resolve: c = DkPerfClass::Resolve; break;
+        case pgraph::GpuSeg::Copy: case pgraph::GpuSeg::Readback: c = DkPerfClass::Copy; break;
+        case pgraph::GpuSeg::MovieFsr: c = DkPerfClass::Fsr; break;
+        case pgraph::GpuSeg::ClearImage: c = DkPerfClass::Clear; break;
+        default: break;
+        }
+        seg_cls_[cur_].resize(segs.size(), DkPerfClass::Other);
+        seg_cls_[cur_].back() = c;
+    }
     seg_color_ = kind == pgraph::GpuSeg::Pass ? im : nullptr;
     seg_z_ = kind == pgraph::GpuSeg::Pass ? z : nullptr;
 }
@@ -1085,8 +1109,13 @@ void DkNvRenderer::collect_passes(int i, const std::uint8_t* ts) {
         const double ms = dkts::elapsed_ms(a, std::min(b, end));
         pass_stats_.add(segs[k], ms);
         pass_table_.add(segs[k], ms);
+        if (perf_on_) {
+            std::lock_guard<std::mutex> g(perf_mu_);
+            perf_.add(k < seg_cls_[i].size() ? seg_cls_[i][k] : DkPerfClass::Other, ms, segs[k].draws);
+        }
     }
     segs.clear();
+    seg_cls_[i].clear();
 }
 
 bool DkNvRenderer::wait_ctx(int i) {
@@ -1498,7 +1527,7 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
     info[17] = static_cast<float>(st.alpha.ref);
     info[19] = quality_.lod_bias;
     int mip_stages = 0;
-    bool samples_target = false, any_bump = false;
+    bool samples_target = false, any_bump = false, shadow_draw = false;
     for (int i = 0; i < 4; ++i) {
         const gfx::NvTexStage& ts = st.stages[static_cast<std::size_t>(i)];
         // A bump-env stage is a project2d lookup for ngb_sample; the bump twin (pgraph_bump.glsl) offsets it.
@@ -1525,6 +1554,7 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
             if (im && im != zt) {
                 tex[i] = im;
                 samples_target = true;   // drawn earlier as a depth target: barrier before it is read
+                shadow_draw = true;
                 shadow_pcf_budget_.draw();
                 pgraph::stage::shadow_stage(ts, pgraph::stage::shadow_pcf(ts, quality_, shadow_pcf_budget_), info, i);
                 smp[i] = sampler(ts, 1, true);
@@ -1586,6 +1616,17 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
     if (exp_.barrier == DkExperiments::kBarrierFull || (exp_.barrier == DkExperiments::kBarrierUpload && upload_since_draw_)) exp_barrier();
     upload_since_draw_ = false;
     bind_targets(tgt, zt);
+    if (perf_on_) {   // DK_PERF: a new segment where the draw class changes (vertex program kind x bump / shadow)
+        const DkPerfClass dc = dk_perf_draw_class(vp ? 2 : ff ? 1 : 0, any_bump, shadow_draw);
+        std::vector<pgraph::GpuSegMeta>& segs = segs_[cur_];
+        std::vector<DkPerfClass>& cls = seg_cls_[cur_];
+        if (!segs.empty() && segs.back().kind == pgraph::GpuSeg::Pass && segs.back().draws == 0 && cls.size() == segs.size())
+            cls.back() = dc;   // the segment the target bind just opened: this is its first draw
+        else if (cls.empty() || cls.size() != segs.size() || cls.back() != dc) {
+            gpu_mark(pgraph::GpuSeg::Pass, tgt, zt);
+            if (cls.size() == segs.size() && !cls.empty()) cls.back() = dc;
+        }
+    }
     if (desc_dirty_) {
         // New descriptors were written into the CPU-visible sets: drop the GPU's cached copies before they are read.
         dkCmdBufBarrier(cmd_, DkBarrier_None, DkInvalidateFlags_Descriptors);
@@ -1925,6 +1966,10 @@ void DkNvRenderer::drop_movies() {
 // descriptors, so no recorded draw can read a descriptor a texture reuses.
 void DkNvRenderer::end_frame() {
     ++frames_;
+    if (perf_on_) {
+        std::lock_guard<std::mutex> g(perf_mu_);
+        perf_.flip();
+    }
     frame_draws_ = 0;
     evict_targets();
     evict_textures(0);
