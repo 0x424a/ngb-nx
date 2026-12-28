@@ -1022,6 +1022,7 @@ int main(int argc, char** argv) {
         const std::string kNamed = "/ngb-dkbisect.nro";
         const bool dkb_named = argv0.size() >= kNamed.size() && argv0.compare(argv0.size() - kNamed.size(), kNamed.size(), kNamed) == 0;
         const platform::dkbisect::Chain::Kind k = dkb.begin(dkb_build || dkb_named, g_dkb_how, static_cast<std::int64_t>(now_ms()));
+        // begin() also removed the crash-loop markers a hung launch leaves (Run and Done: dk_bisect.hpp kCrashMarkers).
         if (k == platform::dkbisect::Chain::Kind::Done) {
             milestone("DK_BISECT", "chain=done");
             ml.close();
@@ -1037,11 +1038,6 @@ int main(int argc, char** argv) {
             if (g_dkb_how == platform::dkbisect::Relaunch::None)
                 dkb_text_screen(platform::dkbisect::kRelaunchMeMessage,
                                 "Variant " + std::to_string(dkb.index() + 1) + " of " + std::to_string(dkb.count()), false, 4000);
-            // No settings rewrite while the chain runs: the crash-loop markers of the last (hung) launch go, so neither the
-            // renderer guard nor the safe-boot reset fires (settings.toml stays as it is; the next variant asks for deko3d).
-            for (const char* m : {"/settings.toml.renderer-active", "/settings.toml.renderer-fallback", "/settings.toml.boot-active",
-                                  "/settings.toml.boot-crashes"})
-                std::remove((root + m).c_str());
             // The hang watchdog, independent of the fence wait: flips (after the first) or main-loop passes stop for 8 s.
             std::thread([] {
                 for (;;) {
