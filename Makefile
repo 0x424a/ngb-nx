@@ -157,7 +157,7 @@ SOURCES     := src/switch/dkreplay src/switch/gfx_dk
 SOURCE_FILES := src/gfx/combiner.cpp src/gfx/combiner_glsl.cpp src/gfx/nv_renderer.cpp src/gfx/nv_texture.cpp src/gfx/image.cpp \
                 src/gfx/hash.cpp src/gfx/kelvin.cpp src/gfx/nv_capture.cpp src/gfx/nv_vertex_program.cpp \
                 src/overlay/raster.cpp src/overlay/drawlist.cpp src/overlay/font.cpp src/present/overlay_draw.cpp \
-                src/switch/dktest/dk_selftest.cpp src/switch/dkprobe/probe_checks.cpp
+                src/switch/dktest/dk_selftest.cpp src/switch/dkprobe/probe_checks.cpp src/platform/dk_bisect.cpp
 INCLUDES    := src/switch/gfx_dk src/platform/mem
 APP_TITLE   := ngb-dkreplay
 NGB_DKSH_ABS ?= $(abspath $(NGB_DKSH_DIR))

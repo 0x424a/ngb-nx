@@ -65,6 +65,7 @@ struct State {
     std::size_t next = 0;   // the variant the next launch runs
     std::uint64_t run = 0;  // launches so far
     bool done_logged = false;
+    bool manual = false;    // a relaunch failed: the person reopens the game after each run (the start notice says so)
     std::string serialize() const;
     static bool parse(const std::string& text, State* out);
 };
@@ -108,6 +109,12 @@ struct Snapshot {
 enum class Relaunch { Nro, Applet, None };
 const char* relaunch_name(Relaunch r);
 
+// The result lines (the format above), for the chain and the in-process run (relaunch=inproc, run 0).
+std::string format_start(std::uint64_t run, std::size_t idx, std::size_t of, const Variant& v, const std::string& relaunch);
+std::string format_end(std::uint64_t run, std::size_t idx, std::size_t of, const std::string& id, const std::string& outcome,
+                       const std::string& why, std::int64_t boot_ms, std::int64_t run_ms, std::uint64_t frames, const Snapshot& s);
+std::string format_note(std::uint64_t run, std::size_t idx, const std::string& id, const std::string& text);
+
 class Chain {
 public:
     Chain(Io& io, std::string root, std::vector<Variant> list, Timing t = Timing{});
@@ -121,6 +128,11 @@ public:
     std::size_t count() const { return list_.size(); }
     std::uint64_t run() const { return state_.run; }
     bool more() const { return idx_ + 1 < list_.size(); }
+    // Launches still to come after this one (the per-launch notice), and whether the last relaunch failed.
+    std::size_t left_after() const { return list_.size() - idx_ - 1; }
+    bool manual() const { return state_.manual; }
+    // This start could not relaunch itself: the next starts show the reopen notice (state manual=1).
+    void relaunch_failed();
 
     void on_flip(std::int64_t now_ms);
     void heartbeat(std::int64_t now_ms) { beat_.store(now_ms, std::memory_order_relaxed); }
@@ -145,7 +157,7 @@ private:
     std::string root_;
     std::vector<Variant> list_;
     Timing t_;
-    State state_;
+    State state_, adv_;
     Kind kind_ = Kind::Off;
     std::size_t idx_ = 0;
     std::int64_t start_ms_ = 0;

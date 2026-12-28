@@ -25,61 +25,61 @@ std::vector<std::pair<std::string, std::string>> common_env() {
 }
 
 std::vector<Variant> variants() {
-    // The minimal run (dk-hang-plan.md E2): CPU vertex programs and fixed function, no render split, shadows lit, no
-    // movies, MSAA 1. Each of its parts then alone on the baseline (which one fixes it), and the minimal run with one
-    // part back (which one breaks it).
+    // Launches 1-5 answer the main question (supervisor order): the baseline; E2 (dk-hang-plan.md: CPU vertex programs and
+    // fixed function, no render split, MSAA 1); the VP and the FF parts alone; MSAA 1 with scale 1. Then the op-by-op
+    // bisect, the full minimal run, each part alone, E2 with one part back, the deko3d switches, the draw limits, depth,
+    // overlay, FSR, present path. Ids are numbered in this order (b00, b01, ...).
     const Env vp0 = {{"NGB_PGRAPH_GPU_VP", "0"}}, ff_cpu = {{"NGB_PGRAPH_CPU_FF", "1"}}, split0 = {{"NGB_RENDER_SPLIT", "0"}},
-              lit = {{"NGB_PGRAPH_SHADOWS", "lit"}}, movie0 = {{"NGB_PGRAPH_MOVIE", "0"}}, msaa1 = {{"NGB_DK_MSAA1", "1"}};
-    const Env minimal = vp0 + ff_cpu + split0 + lit + movie0 + msaa1;
-    std::vector<Variant> v = {
-        {"b00-baseline", {}},
-        {"b01-minimal", minimal},
-        {"b02-bisect", {{"NGB_DK_BISECT", "1"}}},   // names the first op that never completes (DK_BISECT hang)
-        {"b03-vp-cpu", vp0},
-        {"b04-ff-cpu", ff_cpu},
-        {"b05-vp-ff-cpu", vp0 + ff_cpu},
-        {"b06-split0", split0},
-        {"b07-shadows-lit", lit},
-        {"b08-movie0", movie0},
-        {"b09-msaa1", msaa1},
-        {"b10-min+gpu-vp", ff_cpu + split0 + lit + movie0 + msaa1},
-        {"b11-min+gpu-ff", vp0 + split0 + lit + movie0 + msaa1},
-        {"b12-min+split", vp0 + ff_cpu + lit + movie0 + msaa1},
-        {"b13-min+shadows", vp0 + ff_cpu + split0 + movie0 + msaa1},
-        {"b14-min+movie", vp0 + ff_cpu + split0 + lit + msaa1},
-        {"b15-min+msaa", vp0 + ff_cpu + split0 + lit + movie0},
-        {"b16-scale1", {{"NGB_DK_SCALE1", "1"}}},
-        {"b17-msaa1-scale1", msaa1 + Env{{"NGB_DK_SCALE1", "1"}}},
-        {"b18-nopack", {{"NGB_DK_NOPACK", "1"}}},
-        {"b19-barrier-full", {{"NGB_DK_BARRIER", "full"}}},
-        {"b20-barrier-upload", {{"NGB_DK_BARRIER", "upload"}}},
-        {"b21-scratch24k", {{"NGB_DK_SCRATCH_KB", "24"}}},
-        {"b22-scratch64k", {{"NGB_DK_SCRATCH_KB", "64"}}},
-        {"b23-queuecmd1m", {{"NGB_DK_QUEUE_CMD_KB", "1024"}}},
-        {"b24-queuecmd4m", {{"NGB_DK_QUEUE_CMD_KB", "4096"}}},
-        {"b25-code-uncached", {{"NGB_DK_CODE_FLAGS", "gpu_uncached"}}},
-        {"b26-code-align4k", {{"NGB_DK_CODE_ALIGN", "4096"}}},
-        {"b27-cmdslice64k", {{"NGB_DK_CMD_SLICE_KB", "64"}}},
-        {"b28-cmdslice1m", {{"NGB_DK_CMD_SLICE_KB", "1024"}}},
-        {"b29-desc-uncached", {{"NGB_DK_DESC_FLAGS", "gpu_uncached"}}},
-        {"b30-data-uncached", {{"NGB_DK_DATA_FLAGS", "gpu_uncached"}}},
-        {"b31-ubo-align1k", {{"NGB_DK_UBO_ALIGN", "1024"}}},
-        {"b32-wait-idle", {{"NGB_DK_WAIT_IDLE", "1"}}},   // one submit context: every flush waits (a fence per submit)
+              lit = {{"NGB_PGRAPH_SHADOWS", "lit"}}, movie0 = {{"NGB_PGRAPH_MOVIE", "0"}}, msaa1 = {{"NGB_DK_MSAA1", "1"}},
+              scale1 = {{"NGB_DK_SCALE1", "1"}};
+    const Env e2 = vp0 + ff_cpu + split0 + msaa1;
+    const Env minimal = e2 + lit + movie0;
+    std::vector<std::pair<std::string, Env>> l = {
+        {"baseline", {}},
+        {"e2", e2},
+        {"vp-cpu", vp0},
+        {"ff-cpu", ff_cpu},
+        {"msaa1-scale1", msaa1 + scale1},
+        {"bisect", {{"NGB_DK_BISECT", "1"}}},   // names the first op that never completes (DK_BISECT hang)
+        {"minimal", minimal},
+        {"vp-ff-cpu", vp0 + ff_cpu},
+        {"split0", split0},
+        {"msaa1", msaa1},
+        {"scale1", scale1},
+        {"shadows-lit", lit},
+        {"movie0", movie0},
+        {"e2+gpu-vp", ff_cpu + split0 + msaa1},
+        {"e2+gpu-ff", vp0 + split0 + msaa1},
+        {"e2+split", vp0 + ff_cpu + msaa1},
+        {"e2+msaa", vp0 + ff_cpu + split0},
+        {"nopack", {{"NGB_DK_NOPACK", "1"}}},
+        {"barrier-full", {{"NGB_DK_BARRIER", "full"}}},
+        {"barrier-upload", {{"NGB_DK_BARRIER", "upload"}}},
+        {"scratch24k", {{"NGB_DK_SCRATCH_KB", "24"}}},
+        {"scratch64k", {{"NGB_DK_SCRATCH_KB", "64"}}},
+        {"queuecmd1m", {{"NGB_DK_QUEUE_CMD_KB", "1024"}}},
+        {"queuecmd4m", {{"NGB_DK_QUEUE_CMD_KB", "4096"}}},
+        {"code-uncached", {{"NGB_DK_CODE_FLAGS", "gpu_uncached"}}},
+        {"code-align4k", {{"NGB_DK_CODE_ALIGN", "4096"}}},
+        {"cmdslice64k", {{"NGB_DK_CMD_SLICE_KB", "64"}}},
+        {"cmdslice1m", {{"NGB_DK_CMD_SLICE_KB", "1024"}}},
+        {"desc-uncached", {{"NGB_DK_DESC_FLAGS", "gpu_uncached"}}},
+        {"data-uncached", {{"NGB_DK_DATA_FLAGS", "gpu_uncached"}}},
+        {"ubo-align1k", {{"NGB_DK_UBO_ALIGN", "1024"}}},
+        {"wait-idle", {{"NGB_DK_WAIT_IDLE", "1"}}},   // one submit context: every flush waits (a fence per submit)
     };
     // Draw-count limit: only the first N draws of each frame (dk_experiments.hpp NGB_DK_DRAW_LIMIT).
-    int k = 33;
-    for (int n = 1; n <= 1024; n *= 2) {
-        char id[32];
-        std::snprintf(id, sizeof id, "b%02d-draws%d", k++, n);
-        v.push_back({id, {{"NGB_DK_DRAW_LIMIT", std::to_string(n)}}});
-    }
-    const Env tail[] = {{{"NGB_DK_NODEPTH", "1"}}, {{"NGB_DK_OVERLAY", "cpu"}}, {{"NGB_DK_NOFSR", "1"}}, {{"NGB_DK_PRESENT", "readback"}},
-                        minimal + Env{{"NGB_DK_PRESENT", "readback"}, {"NGB_DK_NOFSR", "1"}, {"NGB_DK_OVERLAY", "cpu"}}};
-    const char* names[] = {"nodepth", "overlay-cpu", "nofsr", "present-readback", "minimal-readback"};
-    for (std::size_t i = 0; i < sizeof names / sizeof names[0]; ++i) {
-        char id[40];
-        std::snprintf(id, sizeof id, "b%02d-%s", k++, names[i]);
-        v.push_back({id, tail[i]});
+    for (int n = 1; n <= 1024; n *= 2) l.push_back({"draws" + std::to_string(n), {{"NGB_DK_DRAW_LIMIT", std::to_string(n)}}});
+    l.push_back({"nodepth", {{"NGB_DK_NODEPTH", "1"}}});
+    l.push_back({"overlay-cpu", {{"NGB_DK_OVERLAY", "cpu"}}});
+    l.push_back({"nofsr", {{"NGB_DK_NOFSR", "1"}}});
+    l.push_back({"present-readback", {{"NGB_DK_PRESENT", "readback"}}});
+    l.push_back({"minimal-readback", minimal + Env{{"NGB_DK_PRESENT", "readback"}, {"NGB_DK_NOFSR", "1"}, {"NGB_DK_OVERLAY", "cpu"}}});
+    std::vector<Variant> v;
+    for (std::size_t i = 0; i < l.size(); ++i) {
+        char id[48];
+        std::snprintf(id, sizeof id, "b%02zu-%s", i, l[i].first.c_str());
+        v.push_back({id, l[i].second});
     }
     return v;
 }
@@ -133,7 +133,8 @@ std::string quote_safe(std::string s) {
 }
 
 std::string State::serialize() const {
-    return "ngb-dk-bisect 1\nnext=" + std::to_string(next) + "\nrun=" + std::to_string(run) + "\n" + (done_logged ? "done=1\n" : "");
+    return "ngb-dk-bisect 1\nnext=" + std::to_string(next) + "\nrun=" + std::to_string(run) + "\n" + (done_logged ? "done=1\n" : "") +
+           (manual ? "manual=1\n" : "");
 }
 
 bool State::parse(const std::string& text, State* out) {
@@ -158,6 +159,7 @@ bool State::parse(const std::string& text, State* out) {
         if (num("next=", &v)) s.next = static_cast<std::size_t>(v);
         else if (num("run=", &v)) s.run = v;
         else if (line == "done=1") s.done_logged = true;
+        else if (line == "manual=1") s.manual = true;
     }
     *out = s;
     return true;
@@ -166,11 +168,32 @@ bool State::parse(const std::string& text, State* out) {
 Chain::Chain(Io& io, std::string root, std::vector<Variant> list, Timing t)
     : io_(io), root_(std::move(root)), list_(std::move(list)), t_(t) {}
 
-std::string Chain::start_line(Relaunch how) const {
+std::string format_start(std::uint64_t run, std::size_t idx, std::size_t of, const Variant& v, const std::string& relaunch) {
     std::string env;
-    for (const auto& kv : list_[idx_].env) env += (env.empty() ? "" : ";") + kv.first + "=" + kv.second;
-    return "DKB v=1 event=start run=" + std::to_string(state_.run) + " idx=" + std::to_string(idx_) + " of=" + std::to_string(list_.size()) +
-           " id=" + list_[idx_].id + " relaunch=" + relaunch_name(how) + " env=\"" + quote_safe(env) + "\"";
+    for (const auto& kv : v.env) env += (env.empty() ? "" : ";") + kv.first + "=" + kv.second;
+    return "DKB v=1 event=start run=" + std::to_string(run) + " idx=" + std::to_string(idx) + " of=" + std::to_string(of) + " id=" + v.id +
+           " relaunch=" + relaunch + " env=\"" + quote_safe(env) + "\"";
+}
+
+std::string format_end(std::uint64_t run, std::size_t idx, std::size_t of, const std::string& id, const std::string& outcome,
+                       const std::string& why, std::int64_t boot_ms, std::int64_t run_ms, std::uint64_t frames, const Snapshot& s) {
+    auto n = [](auto v) { return std::to_string(v); };
+    return "DKB v=1 event=end run=" + n(run) + " idx=" + n(idx) + " of=" + n(of) + " id=" + id + " outcome=" + outcome + " why=\"" +
+           quote_safe(why) + "\" boot_ms=" + n(boot_ms) + " run_ms=" + n(run_ms) + " frames=" + n(frames) + " draws=" + n(s.draws) +
+           " submits=" + n(s.submits) + " completed=" + n(s.completed) + " last_ok=" + n(s.last_ok) + " hang_at=\"" + quote_safe(s.hang_at) +
+           "\" dk_err=\"" + quote_safe(s.dk_err) + "\" queue_error=" + (s.queue_error ? "1" : "0");
+}
+
+std::string format_note(std::uint64_t run, std::size_t idx, const std::string& id, const std::string& text) {
+    return "DKB v=1 event=note run=" + std::to_string(run) + " idx=" + std::to_string(idx) + " id=" + id + " text=\"" + quote_safe(text) + "\"";
+}
+
+std::string Chain::start_line(Relaunch how) const { return format_start(state_.run, idx_, list_.size(), list_[idx_], relaunch_name(how)); }
+
+void Chain::relaunch_failed() {
+    if (kind_ != Kind::Run || adv_.manual) return;
+    adv_.manual = true;
+    io_.write(path(kStateFile), adv_.serialize());
 }
 
 Chain::Kind Chain::begin(bool build_flag, Relaunch how, std::int64_t now_ms) {
@@ -198,9 +221,9 @@ Chain::Kind Chain::begin(bool build_flag, Relaunch how, std::int64_t now_ms) {
     }
     idx_ = state_.next;
     // Advance before the variant runs: a launch that never comes back (hard hang, crash) is not retried for ever.
-    State adv = state_;
-    adv.next = idx_ + 1;
-    io_.write(sp, adv.serialize());
+    adv_ = state_;
+    adv_.next = idx_ + 1;
+    io_.write(sp, adv_.serialize());
     io_.append(path(kResultFile), start_line(how));
     for (const auto& kv : common_env()) io_.set_env(kv.first, kv.second);
     for (const auto& kv : list_[idx_].env) io_.set_env(kv.first, kv.second);
@@ -238,12 +261,8 @@ std::string Chain::watchdog(std::int64_t now_ms) const {
 
 std::string Chain::end_line(const std::string& outcome, const std::string& why, const Snapshot& s, std::int64_t now_ms) const {
     const std::int64_t ff = first_flip_.load();
-    auto n = [](auto v) { return std::to_string(v); };
-    return "DKB v=1 event=end run=" + n(state_.run) + " idx=" + n(idx_) + " of=" + n(list_.size()) + " id=" + list_[idx_].id +
-           " outcome=" + outcome + " why=\"" + quote_safe(why) + "\" boot_ms=" + n(ff < 0 ? std::int64_t(-1) : ff - start_ms_) +
-           " run_ms=" + n(now_ms - start_ms_) + " frames=" + n(s.frames ? s.frames : flips_.load()) + " draws=" + n(s.draws) +
-           " submits=" + n(s.submits) + " completed=" + n(s.completed) + " last_ok=" + n(s.last_ok) + " hang_at=\"" +
-           quote_safe(s.hang_at) + "\" dk_err=\"" + quote_safe(s.dk_err) + "\" queue_error=" + (s.queue_error ? "1" : "0");
+    return format_end(state_.run, idx_, list_.size(), list_[idx_].id, outcome, why, ff < 0 ? std::int64_t(-1) : ff - start_ms_,
+                      now_ms - start_ms_, s.frames ? s.frames : flips_.load(), s);
 }
 
 bool Chain::end(const std::string& outcome, const std::string& why, const Snapshot& s, std::int64_t now_ms,
@@ -252,9 +271,7 @@ bool Chain::end(const std::string& outcome, const std::string& why, const Snapsh
     std::lock_guard<std::mutex> g(end_mu_);
     if (ended_.load()) return false;
     ended_.store(true);
-    for (const std::string& n : notes)
-        io_.append(path(kResultFile), "DKB v=1 event=note run=" + std::to_string(state_.run) + " idx=" + std::to_string(idx_) +
-                                          " id=" + list_[idx_].id + " text=\"" + quote_safe(n) + "\"");
+    for (const std::string& n : notes) io_.append(path(kResultFile), format_note(state_.run, idx_, list_[idx_].id, n));
     io_.append(path(kResultFile), end_line(outcome, why, s, now_ms));
     return true;
 }

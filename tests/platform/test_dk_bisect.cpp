@@ -191,6 +191,31 @@ TEST(crash_markers_removed_at_each_start_and_at_done) {
     CHECK(sd.files["/sd/app/settings.toml"] == "renderer = \"deko3d\"\n");
 }
 
+TEST(failed_relaunch_turns_on_the_reopen_notice) {
+    Sd sd;
+    {
+        Chain c(sd, kRoot, three());
+        CHECK(c.begin(true, Relaunch::Applet, 0) == Chain::Kind::Run && !c.manual() && c.left_after() == 2);
+        c.relaunch_failed();
+        State st;
+        CHECK(State::parse(sd.files["/sd/app/dk-bisect-state.txt"], &st) && st.manual && st.next == 1);   // still advanced
+    }
+    Chain d(sd, kRoot, three());
+    CHECK(d.begin(true, Relaunch::Applet, 0) == Chain::Kind::Run && d.index() == 1 && d.manual() && d.left_after() == 1);
+}
+
+TEST(format_functions_for_the_in_process_run) {
+    const Variant v{"b04-msaa1-scale1", {{"NGB_DK_MSAA1", "1"}, {"NGB_DK_SCALE1", "1"}}};
+    CHECK(format_start(0, 4, 48, v, "inproc") ==
+          "DKB v=1 event=start run=0 idx=4 of=48 id=b04-msaa1-scale1 relaunch=inproc env=\"NGB_DK_MSAA1=1;NGB_DK_SCALE1=1\"");
+    Snapshot s;
+    s.last_ok = 12;
+    CHECK(format_end(0, 4, 48, v.id, "ok", "3 captures", 0, 900, 3, s) ==
+          "DKB v=1 event=end run=0 idx=4 of=48 id=b04-msaa1-scale1 outcome=ok why=\"3 captures\" boot_ms=0 run_ms=900 frames=3 draws=0 "
+          "submits=0 completed=0 last_ok=12 hang_at=\"\" dk_err=\"\" queue_error=0");
+    CHECK(format_note(0, 4, v.id, "SURVIVE=yes") == "DKB v=1 event=note run=0 idx=4 id=b04-msaa1-scale1 text=\"SURVIVE=yes\"");
+}
+
 TEST(unreadable_state_restarts) {
     Sd sd;
     sd.files["/sd/app/dk-bisect-state.txt"] = "garbage";
@@ -206,7 +231,9 @@ TEST(variant_list) {
     const std::vector<Variant> v = variants();
     CHECK(v.size() >= 40);
     CHECK(v[0].id == "b00-baseline" && v[0].env.empty());
-    CHECK(v[1].id == "b01-minimal" && v[1].env.size() == 6);
+    // Launches 1-5: baseline, E2, VP alone, FF alone, MSAA 1 + scale 1.
+    CHECK(v[1].id == "b01-e2" && v[1].env.size() == 4 && v[2].id == "b02-vp-cpu" && v[3].id == "b03-ff-cpu" &&
+          v[4].id == "b04-msaa1-scale1" && v[5].id == "b05-bisect");
     std::set<std::string> ids;
     bool keys_ok = true;
     for (std::size_t i = 0; i < v.size(); ++i) {

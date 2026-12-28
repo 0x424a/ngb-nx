@@ -119,3 +119,4 @@
 118 k=3 0..0/1 |Continue|Show the cheat list.|
 119 k=4 0..0/1 |No cheats for this disc version|-|
 120 k=4 0..0/1 |ngb-switch settings|-|
+121 k=3 0..0/1 |DK-BISECT run all (deko3d)|Runs every deko3d hang test offscreen, a few minutes. Results: dk-bisect.txt.|

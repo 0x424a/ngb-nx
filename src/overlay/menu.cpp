@@ -139,6 +139,7 @@ const FieldRow kFieldRows[] = {
     {Field::ActExportLogs, ItemKind::Action, 0, 0, 1, Str::ActExportLogs, Str::HelpActExport, ""},
     {Field::ActReplayCheck, ItemKind::Action, 0, 0, 1, Str::ActReplayCheck, Str::HelpActReplayCheck, ""},
     {Field::ActProbeCheck, ItemKind::Action, 0, 0, 1, Str::ActProbeCheck, Str::HelpActProbeCheck, ""},
+    {Field::ActDkBisect, ItemKind::Action, 0, 0, 1, Str::ActDkBisect, Str::HelpActDkBisect, ""},
     {Field::EditProfile, ItemKind::Choice, 0, 1, 1, Str::EditingProfile, Str::HelpEditProfile, ""},
     {Field::Quality, ItemKind::Choice, 0, 4, 1, Str::Quality, Str::HelpQuality, ""},
     {Field::ActResetCustom, ItemKind::Action, 0, 0, 1, Str::ActResetCustom, Str::HelpResetCustom, ""},
@@ -862,6 +863,7 @@ std::vector<Field> Menu::page_fields_all(Page p) const {
             if (hooks.export_logs) v.push_back(Field::ActExportLogs);
             if (hooks.replay_check) v.push_back(Field::ActReplayCheck);
             if (hooks.probe_check) v.push_back(Field::ActProbeCheck);
+            if (hooks.dk_bisect_all) v.push_back(Field::ActDkBisect);
             return v;
         }
         case Page::Save: {
@@ -1060,6 +1062,9 @@ std::vector<ItemView> Menu::items(Page p) const {
                 break;
             case Field::ActProbeCheck:
                 if (!check_result_[1].empty()) v.label = std::string(tr(L, Str::ActProbeCheck)) + ": " + check_result_[1];
+                break;
+            case Field::ActDkBisect:
+                if (!check_result_[2].empty()) v.label = std::string(tr(L, Str::ActDkBisect)) + ": " + check_result_[2];
                 break;
             case Field::ActExportLogs:
                 // after a success the path stays on the row (the status line clears after a few seconds)
@@ -1281,14 +1286,14 @@ void Menu::do_action(Field f) {
             }
             break;
         }
-        case Field::ActReplayCheck: case Field::ActProbeCheck: {
-            const bool replay = f == Field::ActReplayCheck;
-            const auto& hook = replay ? hooks.replay_check : hooks.probe_check;
+        case Field::ActReplayCheck: case Field::ActProbeCheck: case Field::ActDkBisect: {
+            const int which = f == Field::ActReplayCheck ? 0 : f == Field::ActProbeCheck ? 1 : 2;
+            const auto& hook = which == 0 ? hooks.replay_check : which == 1 ? hooks.probe_check : hooks.dk_bisect_all;
             if (!hook) break;
             std::string d;
             const bool pass = hook(&d);
-            const Str name = replay ? Str::ActReplayCheck : Str::ActProbeCheck;
-            check_result_[replay ? 0 : 1] = std::string(pass ? "PASS" : "FAIL") + (d.empty() ? "" : " (" + d + ")");
+            const Str name = which == 0 ? Str::ActReplayCheck : which == 1 ? Str::ActProbeCheck : Str::ActDkBisect;
+            check_result_[which] = std::string(pass ? "PASS" : "FAIL") + (d.empty() ? "" : " (" + d + ")");
             say(pass ? Str::StatusCheckPass : Str::StatusCheckFail, std::string(tr(lang(), name)) + (d.empty() ? "" : " (" + d + ")"));
             status_left_ms_ = 8000;
             break;
