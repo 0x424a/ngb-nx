@@ -2,6 +2,8 @@
 // In-game deko3d test actions (dk_selftest.hpp): the ngb-dkreplay and ngb-dkprobe checks as functions.
 #include "dk_selftest.hpp"
 
+#include "../../platform/background_thread.hpp"   // not std::thread::detach (ENOSYS on the console)
+
 #include <switch.h>
 
 #include <dirent.h>
@@ -202,7 +204,7 @@ SurviveResult survive_probe() {
     static std::atomic<bool> done;
     done = false;
     const std::uint64_t t0 = ms_now();
-    std::thread([b] { dkQueueDestroy(b); done = true; }).detach();
+    platform::start_background_thread([b] { dkQueueDestroy(b); done = true; });
     r.survive = wait_flag(done, 5000);
     r.destroy_ms = ms_now() - t0;
     if (!r.survive) {
@@ -265,7 +267,7 @@ Health health_check() {
     h.ms = ms_now() - t0;
     static std::atomic<bool> closed;
     closed = false;
-    std::thread([dk] { delete dk; closed = true; }).detach();
+    platform::start_background_thread([dk] { delete dk; closed = true; });
     if (!wait_flag(closed, 3000)) h.ok = false;
     return h;
 }
@@ -367,7 +369,7 @@ BisectAllSummary run_bisect_all(const std::string& captures_dir, const std::stri
         if (outcome == "hang" || outcome == "error") {   // close on a helper thread: deko3d waits for the queue to go idle
             static std::atomic<bool> closed;
             closed = false;
-            std::thread([dk] { delete dk; closed = true; }).detach();
+            platform::start_background_thread([dk] { delete dk; closed = true; });
             if (!wait_flag(closed, 5000)) {
                 out.stopped = true;
                 out.stop_why = "the hung renderer of " + v.id + " did not close in 5 s (SURVIVE=" + (out.survive ? "yes" : "no") +
