@@ -225,6 +225,9 @@ struct tag_DkQueue {
     DkDevice dev = nullptr;
     bool error = false;
     std::unique_ptr<Bound> bound;   // GPU state: it persists from one command list to the next
+    // deko3d semantics (dk_queue.cpp): a signalled fence reaches the GPU only when the queue is flushed (dkQueueFlush,
+    // dkQueueWaitIdle, dkQueuePresentImage). Signals counted; a wait on one never flushed times out, as on the console.
+    std::uint64_t signals = 0, flushed = 0;
 };
 
 struct tag_DkSwapchain {
@@ -1853,9 +1856,12 @@ void dkQueueSubmitCommands(DkQueue q, DkCmdList cmds) {
     d->pending.push_back(std::move(s));
     bump(&Stats::submits);
 }
-void dkQueueFlush(DkQueue) {}
+void dkQueueFlush(DkQueue q) {
+    if (q) q->flushed = q->signals;
+}
 void dkQueueWaitIdle(DkQueue q) {
     if (!q) return;
+    q->flushed = q->signals;
     q->dev->vk.vkQueueWaitIdle(q->dev->queue);
     retire(q->dev, true);
 }
@@ -1869,6 +1875,7 @@ int dkQueueAcquireImage(DkQueue q, DkSwapchain s) {
     return slot;
 }
 void dkQueuePresentImage(DkQueue q, DkSwapchain s, int slot) {
+    if (q) q->flushed = q->signals;   // presenting flushes the queue (deko3d dkQueuePresentImage)
     if (!s || slot < 0 || static_cast<std::size_t>(slot) >= s->images.size())
         return report(q->dev, DkResult_BadInput, "dkQueuePresentImage", "bad slot");
     image_of(q->dev, s->images[static_cast<std::size_t>(slot)], "present");
@@ -2194,10 +2201,16 @@ void dkQueueSignalFence(DkQueue q, DkFence* f, bool flush) {
     if (!q || !f) return;
     f->queue = q;
     f->serial = q->dev->submitted;
+    f->reserved[0] = ++q->signals;
 }
 DkResult dkFenceWait(DkFence* f, int64_t timeout_ns) {
     if (!f || !f->queue) return DkResult_Success;
-    DkDevice d = static_cast<DkQueue>(f->queue)->dev;
+    DkQueue fq = static_cast<DkQueue>(f->queue);
+    DkDevice d = fq->dev;
+    if (f->reserved[0] > fq->flushed) {   // never kicked off: on the GPU this fence can never signal
+        report(d, DkResult_Timeout, "dkFenceWait", "fence waited on before its queue was flushed (dkQueueFlush): it never reaches the GPU");
+        return DkResult_Timeout;
+    }
     retire(d, false);
     for (const Submission& s : d->pending) {
         if (s.serial > f->serial) continue;

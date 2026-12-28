@@ -989,6 +989,7 @@ void DkNvRenderer::open_probe() {
         dkQueueSubmitCommands(queue_, dkCmdBufFinishList(cmd_));
         DkFence f{};
         dkQueueSignalFence(queue_, &f, true);
+        dkQueueFlush(queue_);   // the kickoff (signalFence's `flush` is a cache flush only)
         const DkResult r = dkFenceWait(&f, 500'000'000);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         char b[48];
@@ -1007,6 +1008,7 @@ std::string DkNvRenderer::late_probe() {
         const auto t0 = std::chrono::steady_clock::now();
         DkFence f{};
         dkQueueSignalFence(q, &f, true);   // an empty submission: deko3d's own queue commands and the fence only
+        dkQueueFlush(q);
         const DkResult r = dkFenceWait(&f, 500'000'000);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         char b[40];
@@ -1184,6 +1186,13 @@ bool DkNvRenderer::flush() {
         dkQueueSubmitCommands(queue_, dkCmdBufFinishList(cmd_));
         Ctx& c = ctx_[cur_];
         dkQueueSignalFence(queue_, &c.fence, true);
+        // RC16.2 ROOT CAUSE of the deko3d hang (console RC15/RC16, Ryubing): dkQueueSignalFence's `flush` argument only adds
+        // a cache flush to the fence; nothing reaches the GPU until the queue is FLUSHED (dkQueueFlush, dkQueueWaitIdle or
+        // dkQueuePresentImage: deko3d dk_queue.cpp Queue::flush, the only nvGpuChannelKickoff). This queue never presents
+        // or waits idle, so no list of ours ever ran: completed=0 from the first submit, the 3 s fence timeout at the first
+        // context wrap. The presenter's queue worked because dkQueuePresentImage flushes. (The host stand-in submitted at
+        // signal time, so the tests never saw it.)
+        dkQueueFlush(queue_);
         work_.ns_submit += static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - s0).count());
         ++submits_;
@@ -2010,6 +2019,7 @@ bool DkNvRenderer::snapshot_frame(const NvSurface& s, pgraph::GpuFrameHandle* ou
         return false;
     }
     dkQueueSignalFence(queue_, &p.fence, true);   // the presenter's queue waits on it before sampling
+    dkQueueFlush(queue_);   // kick it off: the presenter's queue waits for this fence on the GPU
     out->kind = static_cast<std::uint32_t>(pgraph::GpuBackendKind::Deko3d);
     out->image = reinterpret_cast<std::uint64_t>(&p.im.image);
     out->view = 0;
