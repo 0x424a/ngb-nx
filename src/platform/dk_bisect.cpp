@@ -234,8 +234,24 @@ Chain::Kind Chain::begin(bool build_flag, Relaunch how, std::int64_t now_ms) {
     kind_ = Kind::Off;
     const std::string sp = path(kStateFile);
     const bool have = io_.exists(sp);
+    stale_ignored_.clear();
+    if (!build_flag) {
+        // RC16.3: a normal build never runs the chain (until RC16.2 a state file alone turned it on in any build). A state
+        // file a bisect build left behind is moved aside, never deleted: dk-bisect-state.ignored-<run>[-n].txt.
+        if (have) {
+            std::string text;
+            State st;
+            io_.read(sp, &text);
+            const std::string run = State::parse(text, &st) ? std::to_string(st.run) : std::string("x");
+            std::string dst = path(("dk-bisect-state.ignored-" + run + ".txt").c_str());
+            for (int n = 2; io_.exists(dst) && n < 100; ++n) dst = path(("dk-bisect-state.ignored-" + run + "-" + std::to_string(n) + ".txt").c_str());
+            if (io_.write(dst, text)) io_.remove(sp);   // a copy that failed leaves the file where it was (still ignored)
+            stale_ignored_ = dst;
+        }
+        return kind_;
+    }
     // The bisect build arms the chain by itself on a first start (no state file and no finished chain: dk-bisect-state.done.txt).
-    if (!have && (!build_flag || io_.exists(path(kStateDoneFile)))) return kind_;
+    if (!have && io_.exists(path(kStateDoneFile))) return kind_;
     std::string text;
     if (!have || !io_.read(sp, &text) || !State::parse(text, &state_)) state_ = State{};   // new, or unreadable: from the start
     ++state_.run;
