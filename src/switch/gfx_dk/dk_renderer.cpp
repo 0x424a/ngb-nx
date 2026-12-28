@@ -609,7 +609,10 @@ DkNvRenderer::Img* DkNvRenderer::draw_target(const NvSurface& s) {
     }
     if (it == mstargets_.end()) {
         Img im;
-        if (!make_image(one->w, one->h, DkImageFormat_RGBA8_Unorm, DkImageFlags_UsageRender, 1, nullptr, &im, samples_))
+        // Usage2DEngine: dkCmdBufResolveImage is a 2D-engine blit, and deko3d checks that flag only in debug builds
+        // (dk-hang-plan.md suspect 3). The flag gates checks, not the layout.
+        if (!make_image(one->w, one->h, DkImageFormat_RGBA8_Unorm, DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine, 1, nullptr, &im,
+                        samples_))
             return nullptr;
         target_bytes_ += im.bytes;
         it = mstargets_.emplace(k, im).first;
