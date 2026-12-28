@@ -1,5 +1,5 @@
 #!/usr/bin/env python3 -I
-"""nro-add-romfs.py <in.nro> <out.nro>: copy an NRO and give it an asset section (ASET) holding an EMPTY RomFS, if it
+"""nro-add-romfs.py <out.nro> < in.nro: copy an NRO and give it an asset section (ASET) holding an EMPTY RomFS, if it
 has no asset section yet. Harness-only (emulator runs): the code segments are byte-identical; only data after the NRO
 image is added.
 
@@ -30,25 +30,21 @@ def write_out(path, blob):
     with open(path, 'wb') as f:
         f.write(blob)
 
-def checked_paths(src_arg, dst_arg):
-    # Only .nro files; the output must stay inside NGB_EMU_HOME (the emulator's fake SD lives there).
+def checked_output(dst_arg):
+    # The output must be a .nro inside NGB_EMU_HOME (the emulator's fake SD lives there). The input comes on stdin.
     base = os.path.realpath(os.environ.get('NGB_EMU_HOME', os.path.join(os.path.expanduser('~'), 'ngb-local', 'emu')))
-    src = os.path.realpath(src_arg)
     dst = os.path.realpath(dst_arg)
-    if not (src.endswith('.nro') and dst.endswith('.nro')):
-        sys.exit('nro-add-romfs: .nro paths only')
-    if not os.path.isfile(src):
-        sys.exit('nro-add-romfs: no such file')
+    if not dst.endswith('.nro'):
+        sys.exit('nro-add-romfs: .nro output only')
     if os.path.commonpath([base, dst]) != base or not dst.startswith(base + os.sep):
         sys.exit('nro-add-romfs: output must be inside NGB_EMU_HOME')
-    return src, dst
+    return dst
 
 def main():
-    if len(sys.argv) != 3:
-        sys.exit('usage: nro-add-romfs.py <in.nro> <out.nro>')
-    src, dst = checked_paths(sys.argv[1], sys.argv[2])
-    with open(src, 'rb') as f:
-        data = f.read()
+    if len(sys.argv) != 2:
+        sys.exit('usage: nro-add-romfs.py <out.nro> < in.nro')
+    dst = checked_output(sys.argv[1])
+    data = sys.stdin.buffer.read()
     if data[0x10:0x14] != b'NRO0':
         sys.exit('not an NRO')
     nro_size = struct.unpack_from('<I', data, 0x18)[0]

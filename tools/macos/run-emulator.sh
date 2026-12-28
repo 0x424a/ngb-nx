@@ -138,7 +138,7 @@ if [[ "$kind" == nro ]]; then
   if [[ "$emu" != eden ]]; then
     # Ryujinx-family emulators abort in OpenDataStorageByCurrentProcess for an NRO without a RomFS; give the SD copy an
     # empty one (code segments byte-identical; the app then reads its game files from the SD as a plain NRO does).
-    NGB_EMU_HOME="$home" python3 -I "$here/nro-add-romfs.py" "$file" "$sd/$place" >/dev/null
+    NGB_EMU_HOME="$home" python3 -I "$here/nro-add-romfs.py" "$sd/$place" < "$file" >/dev/null
   else cp -c "$file" "$sd/$place" 2>/dev/null || cp "$file" "$sd/$place"; fi
   launch="$sd/$place"
   [[ -d "$(dirname "$file")/cache" ]] && cp -Rc "$(dirname "$file")/cache" "$sd/$(dirname "$place")/" 2>/dev/null
