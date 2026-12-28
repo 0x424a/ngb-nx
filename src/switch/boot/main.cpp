@@ -1434,6 +1434,7 @@ int main(int argc, char** argv) {
     // RC16 safety net: deko3d that starts but shows nothing falls back to Vulkan like a crash (renderer_guard.hpp).
     platform::BlackScreenGuard black_guard;
     u64 black_t0 = 0, black_next = 0, dk_health_next = 0;
+    std::uint64_t black_ticks = 0;   // RC16.2: guard passes (a DK_STATUS milestone every 5th: about every 5 s)
     bool black_restart = false;
 #if NGB_HAVE_DEKO3D
     const bool dk_built = true;
@@ -3394,6 +3395,9 @@ int main(int argc, char** argv) {
         if (dk_diag && black_t0 && black_guard.verdict() == platform::BlackScreenGuard::Verdict::Watching && now_ms() >= black_next) {
             black_next = now_ms() + 1000;
             const sw::DkPresentStatus ps = sw::dk_present_status(*dk_diag);
+            // RC16.2: the deko3d state every 5 s while the guard watches (submits/completed/draws/presents/gpu_frames), so a
+            // log shows whether the renderer retires work and hands frames to the presenter, before any verdict.
+            if (++black_ticks % 5 == 0) milestone("DK_STATUS", sw::dk_status_line(*dk_diag).substr(10));
             platform::BlackScreenGuard::Verdict v;
             if (ps.backend_open) {   // zero-copy: the presented swapchain image itself
                 present::Image shot;
@@ -3408,8 +3412,12 @@ int main(int argc, char** argv) {
             }
             if (v == platform::BlackScreenGuard::Verdict::Clear) milestone("RENDERER", "black-screen guard: picture seen, clear");
         }
-        if (black_guard.verdict() == platform::BlackScreenGuard::Verdict::Tripped && !black_restart)
+        if (black_guard.verdict() == platform::BlackScreenGuard::Verdict::Tripped && !black_restart) {
+            static bool verdict_logged = false;   // once (with DK-BISECT on, this branch runs every pass)
+            if (dk_diag && !verdict_logged) milestone("DK_STATUS", sw::dk_status_line(*dk_diag).substr(10));   // RC16.2: the state at the verdict
+            verdict_logged = true;
             deko_fail_exit(platform::DekoFailKind::NoPicture, black_guard.reason());
+        }
 #endif
         if (exit_sm.update(session.quit_reason() != platform::QuitReason::None || black_restart, now_ms())) {
             exit_stage = bi.stage;
@@ -3688,6 +3696,12 @@ int main(int argc, char** argv) {
                 f.layout = gpu_frame.layout;
                 f.w = gpu_frame.w;
                 f.h = gpu_frame.h;
+                // RC16.2: the frame number too. The deko3d compositor claims the renderer's present slot by (slot, seq)
+                // (PresentSlots::hold); seq was left 0, so no claim ever matched: every deko3d frame was dropped, the screen
+                // stayed black and the black-screen guard tripped ("no game frame shown"). The Vulkan compositor copies
+                // seq/has_alpha but never reads them (vk_compositor.cpp), so its output is unchanged.
+                f.seq = gpu_frame.seq;
+                f.has_alpha = gpu_frame.has_alpha;
                 const gfx::PicRect pr = gfx::picture_rect(t.extent.w, t.extent.h, widescreen_booted);
                 const pgraph::Compositor::Picture pic{pr.x0, pr.y0, pr.x1, pr.y1};
                 compositor->set_fsr_prewarm(stable30_on);   // Stable 30: the FSR objects before the level that needs them
