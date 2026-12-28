@@ -675,6 +675,7 @@ struct SlowFeed {
     PusherSlowGuard g;
     int64_t t = 0;
     uint64_t flips = 0, busy_us = 0;
+    int ticks_now = 0;   // the game's ticks per frame fed with every window (0 = unknown)
     // Feeds `secs` seconds at `fps` guest flips a second with the render thread busy `busy` of the wall time.
     const char* run(double secs, double fps, double busy) {
         const char* r = nullptr;
@@ -686,12 +687,32 @@ struct SlowFeed {
             fcarry -= static_cast<double>(nf);
             flips += nf;
             busy_us += static_cast<uint64_t>(busy * 100'000);
-            if (const char* x = g.feed(t, flips, busy_us)) r = x;
+            if (const char* x = g.feed(t, flips, busy_us, ticks_now)) r = x;
         }
         return r;
     }
 };
 }  // namespace
+
+// RC16.3: at the game's own 30 cadence (two ticks a frame) a saturated render thread is the plan, not a slowdown.
+TEST(slow_guard_does_not_fire_at_the_30_cadence_when_the_rule_is_on) {
+    PusherSlowGuard::Options on;
+    on.skip_at_cadence = true;
+    SlowFeed f;
+    f.g = PusherSlowGuard(on);
+    f.ticks_now = 2;
+    CHECK(f.run(30, 60, 0.3) == nullptr);
+    CHECK(f.run(60, 20, 0.99) == nullptr);       // a minute of saturated render thread under 27 flips a second at two ticks: stays async
+    CHECK(!f.g.fired() && f.g.bad_windows() == 0);
+    f.ticks_now = 1;                             // back at one tick per frame: the old rule applies again
+    const char* why = f.run(12, 20, 0.99);
+    CHECK(why && std::string(why) == "slower");
+    SlowFeed g;                                  // rule off (the default): two ticks make no difference
+    g.ticks_now = 2;
+    CHECK(g.run(30, 60, 0.3) == nullptr);
+    const char* why2 = g.run(12, 20, 0.99);
+    CHECK(why2 && std::string(why2) == "slower");
+}
 
 TEST(slow_guard_fires_on_a_saturated_render_thread_and_a_low_frame_rate) {
     SlowFeed f;

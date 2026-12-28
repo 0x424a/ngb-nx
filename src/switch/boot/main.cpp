@@ -1553,6 +1553,14 @@ int main(int argc, char** argv) {
             dk_failed = dk_built;
         }
         const bool dk_open = native_gpu != nullptr;
+        {   // RC16.3: deko3d with the Performance preset (the 30 fps one) keeps the async pusher at its 30 cadence: the "slower" fallback
+            // to sync is off unless ngb-env.txt / the Lab row (NGB_PUSHER_SLOW_CADENCE=0/1) says otherwise.
+            const bool dk_docked = op_mode() == platform::OpMode::Docked;
+            const settings::GraphicsProfile& gp = dk_docked ? rs.settings.docked : rs.settings.handheld;
+            if (settings::deko_performance_default(dk_open, gp, dk_docked) &&
+                setenv("NGB_PUSHER_SLOW_CADENCE", "1", 0) == 0 && std::getenv("NGB_PUSHER_SLOW_CADENCE")[0] == '1')
+                milestone("PUSHER_SLOW", "cadence rule on (deko3d + Performance preset): no sync fallback at the 30 cadence");
+        }
         const platform::RendererSource rsrc = platform::renderer_source(
             dk_open, force_file, force_chord, rd.fell_back || dk_failed || (black_note && !dk_open), backend_forced && !rd.env_ignored,
             rs.settings.general.renderer_explicit, wanted_deko3d, dk_built);

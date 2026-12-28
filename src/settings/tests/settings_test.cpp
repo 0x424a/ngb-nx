@@ -676,6 +676,23 @@ TEST(rc16_1_an_rc16_default_settings_file_falls_back_to_a_saved_vulkan) {
     for (const char* ext : {"", ".bak", ".tmp"}) std::remove((path + ext).c_str());
 }
 
+TEST(rc16_3_the_30_fps_deko3d_defaults_apply_to_deko3d_performance_only) {
+    for (bool docked : {false, true}) {
+        for (QualityPreset q : {QualityPreset::Performance, QualityPreset::Balanced, QualityPreset::Quality, QualityPreset::Enhanced}) {
+            GraphicsProfile p;
+            apply_quality_preset(p, q, docked, true);
+            CHECK(deko_performance_default(true, p, docked) == (q == QualityPreset::Performance));   // only Performance, and only on deko3d
+            CHECK(!deko_performance_default(false, p, docked));                                         // Vulkan: never, whatever the preset
+        }
+        GraphicsProfile custom;   // a hand-edited profile that matches no preset
+        apply_quality_preset(custom, QualityPreset::Balanced, docked, true);
+        custom.msaa = MsaaMode::X4;
+        CHECK(!deko_performance_default(true, custom, docked));
+        GraphicsProfile dflt;   // the shipped default profile is not the Performance preset
+        CHECK(!deko_performance_default(true, dflt, docked) || detect_quality_preset(dflt, docked, true) == QualityPreset::Performance);
+    }
+}
+
 TEST(cheats_preferences_never_store_the_master_switch_and_migrate_from_v18) {
     Settings d;
     CHECK(d.cheats.block_saves && d.cheats.rows.empty());

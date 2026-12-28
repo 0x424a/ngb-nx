@@ -23,13 +23,18 @@ public:
         std::int64_t warmup_ms = 20000;
         double busy_frac = 0.95;       // render thread inside the consumer (decode, record, GPU waits) / wall time
         double min_fps = 27.0;         // under the 30 fps floor (ADR 0041) with margin for the window's rounding
+        // RC16.3 (NGB_PUSHER_SLOW_CADENCE): while the game runs its own 30 cadence (two or more ticks per frame, the "30 (full speed)"
+        // lock) a render thread at the limit is the plan, not a slowdown: async is not given up for sync (the RC16.2 deko3d console
+        // log fell back to sync with the Performance preset at 30, and every later block had the guest parse on its own thread).
+        bool skip_at_cadence = false;
+        int cadence_ticks = 2;
     };
     PusherSlowGuard() = default;
     explicit PusherSlowGuard(const Options& o) : o_(o) {}
 
     // Call often (every 100 ms is plenty) with the wall clock, the guest's flip count and the render thread's
     // cumulative busy time. Returns "slower" when the rule above holds, else nullptr.
-    const char* feed(std::int64_t wall_ns, std::uint64_t flips, std::uint64_t render_busy_us) {
+    const char* feed(std::int64_t wall_ns, std::uint64_t flips, std::uint64_t render_busy_us, int ticks_now = 0) {
         if (fired_) return nullptr;
         if (t0_ < 0) {
             t0_ = wall_ns;
@@ -45,7 +50,8 @@ public:
         last_busy_ = busy;
         last_fps_ = fps;
         const bool warm = wall_ns - t0_ >= o_.warmup_ms * 1000000;
-        if (warm && nf > 0 && busy >= o_.busy_frac && fps < o_.min_fps) ++bad_;
+        const bool at_cadence = o_.skip_at_cadence && ticks_now >= o_.cadence_ticks;
+        if (warm && nf > 0 && busy >= o_.busy_frac && fps < o_.min_fps && !at_cadence) ++bad_;
         else bad_ = 0;
         start_window(wall_ns, flips, render_busy_us);
         if (bad_ >= o_.windows) {
