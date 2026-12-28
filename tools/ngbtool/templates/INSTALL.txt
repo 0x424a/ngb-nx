@@ -72,6 +72,22 @@ For the shortcut's icon, copy one of the images in this folder to the SD card if
 Forwarders need Atmosphere with signature patches; installed unsigned titles can be flagged online, so stay offline
 or use emuMMC. Your console, your risk. This package does not include a forwarder.
 
+What is new in RC16.3 (0.9.0-rc16.3, build @BUILD_ID@)
+--------------------------------------------------------------------
+RC16.3 REPLACES RC16 and the RC16.2 test build (same title ID): install it over them the same way. The data folder is
+now sdmc:/switch/ngb-nx: an sdmc:/switch/ngb-switch folder is moved there with your saves on the first start (do not go
+back to RC16 or older afterwards: they look for ngb-switch). Marks: [on] on by default, [opt-in] off unless you choose it.
+  - [on] deko3d renderer fixed: the GPU queue is flushed (no hang after the first frame), every frame reaches the
+    screen (no black screen), the picture and the menus are upright, and quitting no longer aborts.
+  - [on] deko3d is "healthy" only after 300 presented game frames; any deko3d failure exits through the Vulkan fallback.
+  - [on] The data folder sdmc:/switch/ngb-nx is created at every level, with a write check and a clear message if the
+    card is not writable.
+  - [on] Diagnostics only: DK_STATUS every 5 s while the black-screen guard watches.
+  - [opt-in] deko3d test switches for hang probes (NGB_DK_OPEN_PROBE, SCRATCH_FORCE, NO_TS, OPEN_DUMMY, STAGING_ALIGN)
+    and NGB_DK_PRESENT_FLIP, all off unless set in ngb-env.txt.
+  - Settings > Lab "DK-BISECT run all (deko3d)" (test): a self-contained renderer test; a normal start never runs it.
+  - Saves from rc13-RC16 keep loading.
+
 What is new in RC16 (0.9.0-rc16, build @BUILD_ID@)
 --------------------------------------------------------------------
 RC16 REPLACES rc15 (same title ID): install it over rc15 the same way (saves, settings and the shader cache stay).
