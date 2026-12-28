@@ -860,8 +860,26 @@ int main(int argc, char** argv) {
     dk.close();
     check(!dk.memory_blocks().valid, "memory_blocks: nothing once closed");
     // RC16 hang experiments (dk_experiments.hpp): all off by default, so the run above is the unchanged renderer.
-    check(!dk.experiments().any() && dk.experiments().line().empty() && dk.bisect_ops() == 0 && dk.take_log_lines().empty(),
+    check(!dk.experiments().any() && dk.experiments().line().empty() && dk.bisect_ops() == 0 && dk.take_log_lines().empty() &&
+              !dk.dk_perf(),
           "hang experiments: every switch off by default, no DK_BISECT lines");
+    {   // NGB_DK_PERF=1 (dk_perf.hpp): the scenes' GPU time by draw class, one line per period, reset after it is taken
+        setenv("NGB_DK_PERF", "1", 1);
+        ngb::sw::DkNvRenderer dpf;
+        const bool opened = dpf.open();
+        unsetenv("NGB_DK_PERF");
+        bool ok = opened && dpf.dk_perf() && dpf.gpu_pass_profiling();
+        for (ngbt_nv::Stream& s : ngbt_nv::all_scenes()) {
+            if (!ok || kGaps.count(s.name)) continue;
+            Image img;
+            ok = ngbt_nv::run(s, dpf, &img);
+        }
+        const std::string l = dpf.take_perf_line();
+        check(ok && !dpf.fatal() && l.rfind("DK_PERF v=1 flips=", 0) == 0 && l.find(" vp=") != std::string::npos &&
+                  l.find(" ff=") != std::string::npos && l.find(" pass=") != std::string::npos && dpf.take_perf_line().empty(),
+              "DK_PERF: per draw class (pass, ff, vp) per flip, reset once taken", l);
+        dpf.close();
+    }
     {   // NGB_DK_BISECT=1: every op submitted alone and waited for; the scenes still render, the log names the progress.
         setenv("NGB_DK_BISECT", "1", 1);
         ngb::sw::DkNvRenderer db;

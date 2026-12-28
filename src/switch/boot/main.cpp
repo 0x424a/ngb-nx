@@ -2581,6 +2581,12 @@ int main(int argc, char** argv) {
                 if (nl == std::string::npos) break;
                 at = nl + 1;
             }
+#if NGB_HAVE_DEKO3D
+            // NGB_DK_PERF=1 (deko3d only, dk_perf.hpp): the renderer queue's GPU time per flip by draw class since the last block.
+            if (sw::DkNvRenderer* r = g_dk_r.load(std::memory_order_acquire))
+                if (r->dk_perf() && frames.kind() != boot::GameFrames::Kind::Cpu)
+                    if (const std::string pl = r->take_perf_line(); !pl.empty()) diag_note(pl);
+#endif
         }
         diag_note(game_ticks.format() + " (ticks/s; speed = ticks/s / 60)");
         {

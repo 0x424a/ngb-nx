@@ -2,6 +2,7 @@
 // DKSH header reading and the queue scratch size (src/switch/gfx_dk/dksh_info.hpp), on synthetic headers.
 #include "../../src/switch/gfx_dk/dk_cmd_mem.hpp"
 #include "../../src/switch/gfx_dk/dk_experiments.hpp"
+#include "../../src/switch/gfx_dk/dk_perf.hpp"
 #include "../../src/switch/gfx_dk/dk_present_slots.hpp"
 #include "../../src/switch/gfx_dk/dk_timestamp.hpp"
 #include "../../src/switch/gfx_dk/dksh_info.hpp"
@@ -175,6 +176,26 @@ int main() {
         check(!bad.any() && bad.error == "SCRATCH_KB+CMD_SLICE_KB+BARRIER+UBO_ALIGN" && bad.line() == " exp=ignored:" + bad.error,
               "experiments: bad values are ignored and named");
         check(from({{"NGB_DK_BARRIER", "upload"}}).barrier == DkExperiments::kBarrierUpload, "experiments: BARRIER=upload");
+    }
+    {   // DK_PERF (dk_perf.hpp): classes, per-flip averages, only classes with data listed
+        using ngb::sw::DkPerf;
+        using ngb::sw::DkPerfClass;
+        check(ngb::sw::dk_perf_draw_class(2, false, false) == DkPerfClass::Vp && ngb::sw::dk_perf_draw_class(1, true, false) == DkPerfClass::FfBump &&
+                  ngb::sw::dk_perf_draw_class(0, false, true) == DkPerfClass::PassShadow && ngb::sw::dk_perf_draw_class(2, true, true) == DkPerfClass::VpBump,
+              "dk_perf: draw classes");
+        DkPerf p;
+        check(p.line().empty(), "dk_perf: nothing before a flip");
+        p.add(DkPerfClass::Vp, 3.0, 40);
+        p.add(DkPerfClass::Ff, 1.0, 10);
+        p.add(DkPerfClass::Upload, 0.5, 0);
+        p.flip();
+        p.add(DkPerfClass::Vp, 5.0, 60);
+        p.flip();
+        p.overflow();
+        const std::string l = p.line();
+        check(l == "DK_PERF v=1 flips=2 gpu_ms=4.75 segs=2.0 overflow=1 ff=0.500/5.0 vp=4.000/50.0 upload=0.250/0.0", ("dk_perf: line " + l).c_str());
+        p.reset();
+        check(p.line().empty() && p.flips() == 0, "dk_perf: reset");
     }
     if (failures) return 1;
     std::printf("dksh_info: OK\n");
