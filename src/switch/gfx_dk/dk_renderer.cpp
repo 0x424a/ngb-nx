@@ -261,7 +261,11 @@ bool DkNvRenderer::open() {
     dm.cbAlloc = alloc_cb;
     dm.cbFree = free_cb;
     // Vulkan's clip space, so the shaders and Kelvin's transform are the Vulkan renderer's unchanged.
-    dm.flags = DkDeviceFlags_DepthZeroToOne | DkDeviceFlags_OriginUpperLeft;
+    // RC16.2: YAxisPointsDown too. deko3d's default Y axis points UP (NDC y = +1 at the top); our shaders write Vulkan clip
+    // space (y = -1 at the top), so without it every renderer target came out upside down with mirrored front faces
+    // (Ryubing NRO #5: zero-copy and readback pictures flipped; deko3d's samples upright), and the compositor's GPU overlay and
+    // FSR passes (same device, same Vulkan-style shaders) likewise. Blits and copies are not affected (no viewport).
+    dm.flags = DkDeviceFlags_DepthZeroToOne | DkDeviceFlags_OriginUpperLeft | DkDeviceFlags_YAxisPointsDown;
     dev_ = dkDeviceCreate(&dm);
     if (!dev_) return fail("dkDeviceCreate");
     ok_ = true;   // debug_cb clears it on any error below

@@ -66,7 +66,13 @@ typedef DkResult (*DkAllocFunc)(void* userData, size_t alignment, size_t size, v
 typedef void (*DkFreeFunc)(void* userData, void* mem);
 typedef void (*DkCmdBufAddMemFunc)(void* userData, DkCmdBuf cmdbuf, size_t minReqSize);
 
-enum { DkDeviceFlags_DepthZeroToOne = 1u << 8, DkDeviceFlags_OriginUpperLeft = 1u << 9 };
+// deko3d.h's values exactly (RC16.2: the stand-in used to give DepthZeroToOne/OriginUpperLeft bits of their own, while
+// on deko3d both are 0 and the Y axis defaults to UP: the console rendered every renderer target upside down).
+enum {
+    DkDeviceFlags_DepthZeroToOne = 0u << 8, DkDeviceFlags_DepthMinusOneToOne = 1u << 8,
+    DkDeviceFlags_OriginUpperLeft = 0u << 9, DkDeviceFlags_OriginLowerLeft = 1u << 9,
+    DkDeviceFlags_YAxisPointsUp = 0u << 10, DkDeviceFlags_YAxisPointsDown = 1u << 10
+};
 enum {
     DkMemBlockFlags_CpuUncached = 1u << 0,
     DkMemBlockFlags_CpuCached = 2u << 0,

@@ -1627,9 +1627,13 @@ DkDevice dkDeviceCreate(DkDeviceMaker const* maker) {
     auto* d = new tag_DkDevice();
     d->user = maker->userData;
     d->cb = maker->cbDebug;
-    const std::uint32_t need = DkDeviceFlags_DepthZeroToOne | DkDeviceFlags_OriginUpperLeft;
-    if ((maker->flags & need) != need) {
-        report(d, DkResult_NotImplemented, "dkDeviceCreate", "the shim runs Vulkan's clip conventions only (DepthZeroToOne | OriginUpperLeft)");
+    // The stand-in runs Vulkan's clip conventions. On deko3d that is depth 0..1, upper-left origin AND the Y axis pointing
+    // down (YAxisPointsDown); the default (Y up) renders Vulkan-style shaders upside down (RC16.2, found on Ryubing).
+    const bool vulkan_like = (maker->flags & DkDeviceFlags_DepthMinusOneToOne) == 0 && (maker->flags & DkDeviceFlags_OriginLowerLeft) == 0 &&
+                             (maker->flags & DkDeviceFlags_YAxisPointsDown) != 0;
+    if (!vulkan_like) {
+        report(d, DkResult_NotImplemented, "dkDeviceCreate",
+               "the shim runs Vulkan's clip conventions only (DepthZeroToOne | OriginUpperLeft | YAxisPointsDown)");
         delete d;
         return nullptr;
     }
