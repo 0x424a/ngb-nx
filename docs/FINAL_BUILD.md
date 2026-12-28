@@ -13,7 +13,7 @@ is in [USER_BUILD_FLOW.md](architecture/USER_BUILD_FLOW.md) and [ADR 0010](adr/0
 
 ## What you get today (December 2026)
 
-`tools/ngb build` ends with `dist/sd/switch/ngb-switch/ngb-switch.nro`, the **game NRO**. It boots
+`tools/ngb build` ends with `dist/sd/switch/ngb-nx/ngb-switch.nro`, the **game NRO**. It boots
 `game/default.xbe` through the kernel shim (ADR 0023) on its own thread and runs until the title ends, stops at the
 first kernel service that is not implemented, or reaches the 60 s guest-time limit. Around it:
 
@@ -211,7 +211,7 @@ later runs only redo what changed.
 ## 6. Output and the SD card
 
 ```
-~/ngb-local/build/dist/sd/switch/ngb-switch/
+~/ngb-local/build/dist/sd/switch/ngb-nx/
   ngb-switch.nro
   game/        your disc files (default.xbe and the rest)
   saves/       empty; the game NRO creates TDATA/<title id> (T:) and UDATA/<title id> (U:) at start
@@ -220,7 +220,7 @@ later runs only redo what changed.
 ~/ngb-local/build/dist/MANIFEST.json   sizes, hashes, warnings (stays here)
 ```
 
-Copy **the contents of `dist/sd/`** to the root of the SD card (so the card gets `switch/ngb-switch/...`). With the
+Copy **the contents of `dist/sd/`** to the root of the SD card (so the card gets `switch/ngb-nx/...`). With the
 card mounted, for example, as `/Volumes/SWITCHSD`:
 
 ```sh
@@ -229,7 +229,7 @@ sync && diskutil eject /Volumes/SWITCHSD
 ```
 
 - Format the card **exFAT** (files over 4 GiB cannot live on FAT32; the build warns).
-- To update later, rebuild and copy only `switch/ngb-switch/ngb-switch.nro`; keep `saves/`.
+- To update later, rebuild and copy only `switch/ngb-nx/ngb-switch.nro`; keep `saves/`.
 - Launch from the homebrew menu opened **through a game title** (application mode), not from the Album (applet
   mode has too little memory). Settings are stored in `settings.toml` next to the `.nro` (created on the first save
   from the overlay).
@@ -276,7 +276,7 @@ tools/ngb package --package-dir "<folder>" --forwarder [--prod-keys ~/.switch/pr
 ```
 
 (also `tools/ngb install ... --forwarder`) writes `ngb-switch.nsp`, a forwarder title that starts
-`sdmc:/switch/ngb-switch/ngb-switch.nro` in application mode from the HOME menu. Sources are fetched at build time and
+`sdmc:/switch/ngb-nx/ngb-switch.nro` in application mode from the HOME menu. Sources are fetched at build time and
 pinned by commit and SHA-256 in `tools/ngbtool/forwarder.lock.json` (nro-forwarder v2.4.1, ISC, built in the same
 devkitA64 image as the game; hacBrewPack v3.05, GPL-2.0, built from source and run as a separate program). Title ID
 `0x05` + 11 hex digits of `sha256("ngb-switch-forwarder:v1")` + `000`. The NSP is encrypted with the keys of your own
@@ -299,7 +299,7 @@ tools/ngb package --verify --deep --package-dir "<the package folder>"      # al
 
 Exit 0 and `package OK`, or exit 1 and a list of problems (nothing is copied or changed). `--verify` checks:
 
-- the paths the NRO resolves are there under `switch-sd/switch/ngb-switch/`: `ngb-switch.nro`, `settings.toml`,
+- the paths the NRO resolves are there under `switch-sd/switch/ngb-nx/`: `ngb-switch.nro`, `settings.toml`,
   `game/default.xbe` (a plain file: the NRO reads it outside the VFS) and the folders `game/`, `saves/`, `cache/`, `logs/`
   (`src/platform/path_map.cpp`: D: is `game/`, E: `saves/`, X/Y/Z/C `cache/`; `tools/tests/test_pkgverify.py` pins them);
 - the top-level `ngb-switch.nro` is byte-identical to the `switch-sd` copy and to `nro_sha256` in `MANIFEST.json`;
@@ -312,7 +312,7 @@ Exit 0 and `package OK`, or exit 1 and a list of problems (nothing is copied or 
 
 `--dry-run` is the host dry run of the loader. It compiles `tests/kshim/pkg_dryrun.cpp` (needs `make`, a C++17 compiler
 and libzstd with headers; built into `$NGB_CACHE`, default `~/ngb-local/cache/pkg-dryrun`, outside the repository) and
-runs it on `switch-sd/switch/ngb-switch`. For `default.xbe` plus a sample of game files (smallest, largest, evenly
+runs it on `switch-sd/switch/ngb-nx`. For `default.xbe` plus a sample of game files (smallest, largest, evenly
 spread, 12 in all) it does what the game's file calls do: `NtCreateFile` on `\Device\CdRom0\<path>`, the drive and path
 mapper, case-insensitive lookup (the sample also asks for `DEFAULT.XBE`), `ZpackVfs` over the POSIX backend
 (every block's CRC checked), then reads the file to its end (large files: head, middle and tail). The sizes must equal the
@@ -389,7 +389,7 @@ with `gh run list --workflow bench.yml --branch main --limit 1`).
 | "another `ngb build` (pid N) is using ..." | Wait, or use another `--out`. |
 | "offline mode: ... not in the cache" | Run `tools/ngb fetch-recompiler` once online. |
 | Switch build error in `switch-build.log` | Share only the error lines (never `gen/` or the log's quoted code). Re-run `--from switch-build`. |
-| The NRO does not start from hbmenu | Launch through a game title (application mode). Check `switch/ngb-switch/game/default.xbe` exists on the card. |
+| The NRO does not start from hbmenu | Launch through a game title (application mode). Check `switch/ngb-nx/game/default.xbe` exists on the card. |
 | `boot.log` or the console report shows an unimplemented kernel service | Expected at this stage (M4). Photograph the report; share `boot-ui.log`, not `boot.log` (it can name game files). |
 | `Vulkan off: the NXVK image ... is not present` in the build log | Build the NXVK image (section 1) or pass `--no-vulkan` to silence it. |
 | `Vulkan renderer off: ... glslangValidator` (not found, or not the pinned 16.7.0) | Rebuild the NXVK image (section 1), then `--from switch-build --vulkan` again. |

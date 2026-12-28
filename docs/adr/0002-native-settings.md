@@ -48,7 +48,7 @@ A setting is **native and user-adjustable** when all of the following hold:
 
 ### 2. Store and schema
 
-- **File:** `sdmc:/switch/ngb-switch/settings.toml`. It has sections `[common]`, `[handheld]` and `[docked]`, and
+- **File:** `sdmc:/switch/ngb-nx/settings.toml`. It has sections `[common]`, `[handheld]` and `[docked]`, and
   every key is commented.
   - Written with tmp + rename.
   - The format follows nfsmw-nx's commented TOML: `nfs:app/nfsmw.toml`.

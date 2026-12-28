@@ -6,7 +6,7 @@ The console package rc1 was built from a lift without the annotation set; it cra
 1. checks provenance: the package's MANIFEST.json records the annotation set and the lift hash, the lift folder in the
    build state hashes to the same value, and the state's NRO is the package's NRO;
 2. builds the host harness (tools/host-boot/build.sh) from that lift folder (cached per lift hash, local only);
-3. runs it on `switch-sd/switch/ngb-switch` (the package's own game files, zpack containers included) for N seconds of
+3. runs it on `switch-sd/switch/ngb-nx` (the package's own game files, zpack containers included) for N seconds of
    guest time with a no-input script (the title runs its boot logos and attract sequence by itself), with
    NGB_ICALL_STRICT=1 so a missed indirect call aborts instead of being skipped;
 4. judges the harness report (`evaluate`) and stores the evidence under `smoke` in MANIFEST.json.
@@ -304,7 +304,7 @@ def run_smoke(package_dir: str, out: str, seconds: int = DEFAULT_SECONDS, cache_
     except SmokeError as e:
         say("smoke: cannot run: %s" % e)
         return 2
-    app = os.path.join(package_dir, "switch-sd", "switch", "ngb-switch")
+    app = os.path.join(package_dir, "switch-sd", "switch", "ngb-nx")
     say("  running the package's game files for %d s of guest time (no input, NGB_ICALL_STRICT=1, %s memory layout)"
         % (seconds, memory))
     t0 = time.time()

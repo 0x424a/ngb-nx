@@ -872,7 +872,7 @@ STAGES: List[Stage] = [
           run_promote, fp_promote),
     Stage("switch-build", "10", "devkitA64 build to build/ngb-switch.nro (devkitPro, wrapper or Docker)",
           run_switch, fp_switch),
-    Stage("package", "11", "assemble dist/sd/switch/ngb-switch/ for the SD card", run_package, fp_package),
+    Stage("package", "11", "assemble dist/sd/switch/ngb-nx/ for the SD card", run_package, fp_package),
 ]
 STAGE_NAMES = [s.name for s in STAGES]
 

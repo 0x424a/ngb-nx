@@ -330,7 +330,7 @@ class SmokeRun(test_install.Install):
             os.makedirs(os.path.join(root, "saves", "UDATA", "5443000D"))
             return subprocess.CompletedProcess(cmd, 0, report(), "")
         scratch = os.path.join(self.tmp, "cache", "smoke-run")
-        out, err, rc = smoke.run_harness("/fake/exe", os.path.join(self.pdir, "switch-sd", "switch", "ngb-switch"),
+        out, err, rc = smoke.run_harness("/fake/exe", os.path.join(self.pdir, "switch-sd", "switch", "ngb-nx"),
                                          120, {}, run=fake_exec, scratch_dir=scratch)
         self.assertEqual(rc, 0)
         self.assertTrue(seen["console"])
@@ -342,13 +342,13 @@ class SmokeRun(test_install.Install):
 
     def test_verify_fails_loudly_on_a_dirty_saves_folder(self):
         from ngbtool import pkgverify
-        app = os.path.join(self.pdir, "switch-sd", "switch", "ngb-switch")
+        app = os.path.join(self.pdir, "switch-sd", "switch", "ngb-nx")
         for d in ("saves", "cache", "logs"):
             with open(os.path.join(app, d, "stray.xbx"), "w") as fh:
                 fh.write("x")
         text = "\n".join(pkgverify.verify(self.pdir))
         for d in ("saves", "cache", "logs"):
-            self.assertIn("ngb-switch/%s is not empty" % d, text)
+            self.assertIn("ngb-nx/%s is not empty" % d, text)
 
     def test_failure_is_recorded(self):
         code, text, _ = self.run_smoke("", rc=-10, stderr="Bus error")

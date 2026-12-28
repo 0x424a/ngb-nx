@@ -5,7 +5,7 @@ elf2nso), main.npdm from the pinned forwarder's hbl.json (application type, ever
 hacBrewPack (pinned, built from source by forwarder.py) wraps ExeFS + control + RomFS into fake-signed NCAs, ticketless.
 With --game-dir the folder is placed under romfs:/game, which the game reads first (platform::game_dir), and the package's
 cache/ files next to it go to romfs:/ngb/ (shader-recipes.bin, pipeline-seed.bin, combiner-pack-dk.bin: the game reads
-each from sdmc:/switch/ngb-switch/cache first, then romfs:/ngb). With --test-dir a local test-input folder goes to
+each from sdmc:/switch/ngb-nx/cache first, then romfs:/ngb). With --test-dir a local test-input folder goes to
 romfs:/ngb/test/ (TEST_LAYOUT), so a test build installs as one NSP with nothing copied to the SD card.
 
 Keys: YOUR prod.keys, read in place by hacBrewPack; never copied, logged, committed or put in the output. Output stays
@@ -29,7 +29,7 @@ from . import recipes as recipes_mod
 from . import version as version_mod
 
 # v2 from rc10: a new title ID so HOME shows the new icon (rc7.1-rc9 used aio:v1 = 0x015F6E3AB03DF000 and HOME kept
-# a cached icon). Saves, settings and caches live on sdmc:/switch/ngb-switch, so they carry over.
+# a cached icon). Saves, settings and caches live on sdmc:/switch/ngb-nx, so they carry over.
 TITLE_SEED = "ngb-switch-title:aio:v2"
 NSP_NAME = "ngb-switch-%s.nsp"
 STACK = "0x800000"      # main thread stack (the hbloader value is 1 MiB; the game wants room)
@@ -197,7 +197,7 @@ def build(elf: str, out_dir: str, keys: Optional[str], icon_arg: Optional[str], 
             log("title: romfs:/ngb/%s/ %d files: %s" % (TEST_ROMFS, len(tests), " ".join(tests)))
     else:
         with open(os.path.join(inputs, "romfs", "NO-GAME-DATA.txt"), "w") as fh:  # NOSONAR path built under a folder validated by checked_path
-            fh.write("ngb-switch launcher: the game files are read from sdmc:/switch/ngb-switch/game\n")
+            fh.write("ngb-switch launcher: the game files are read from sdmc:/switch/ngb-nx/game\n")
     exe = fw.build_packer(lock, cache, False, log)
     log("title: hacBrewPack (title id 0x%s)" % tid)
     nsp = fw.pack(exe, inputs, keyf, tid, os.path.join(work, "pack"))

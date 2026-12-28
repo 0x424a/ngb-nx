@@ -7,7 +7,7 @@
   (AGENTS.md, 2026-12-15): recommended option, recorded instead of asked.
 
 ## Context
-The player's SD card holds `switch/ngb-switch/game/`: the files of their own disc, copied unchanged by the `package`
+The player's SD card holds `switch/ngb-nx/game/`: the files of their own disc, copied unchanged by the `package`
 stage (`tools/ngbtool/package.py`, modes `copy`, `link`, `skip`). On the founder's disc (an xiso holding the game
 partition only) that is about 6.3 GB. The founder asked how to make it smaller. Every option has to run on the
 player's machine, on the player's own dump, and must never redistribute game data. Performance comes first: a stable

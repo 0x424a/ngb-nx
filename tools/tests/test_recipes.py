@@ -105,7 +105,7 @@ class Recipes(unittest.TestCase):
         self.assertEqual(r.check(out), 2)
 
     def test_nsp_takes_the_package_list_only_with_game_data(self):
-        pkg = os.path.join(self.tmp, "switch-sd", "switch", "ngb-switch")
+        pkg = os.path.join(self.tmp, "switch-sd", "switch", "ngb-nx")
         game = os.path.join(pkg, "game")
         os.makedirs(game)
         os.makedirs(os.path.join(pkg, "cache"))

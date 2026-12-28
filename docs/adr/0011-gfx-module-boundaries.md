@@ -59,7 +59,7 @@ Rules:
   consume these modules.
 - **Vulkan appears only in test tooling** (`tests/gfx/vk/vk_scene_runner.cpp`, CI) until the backend work starts.
 - **Generated vs shipped shaders.** Anything generated from a game configuration is a runtime artifact (SD card,
-  `sdmc:/switch/ngb-switch/cache/<epoch>/`), never committed. Files under `src/gfx/shaders/` are written by us and
+  `sdmc:/switch/ngb-nx/cache/<epoch>/`), never committed. Files under `src/gfx/shaders/` are written by us and
   may ship. Generated test shaders exist only in build directories.
 - **Tests** live in `tests/gfx/`, use synthetic data only, and run with `make -C src/gfx test` (ASan + UBSan). The
   Vulkan scene job runs in `.github/workflows/gfx.yml` when lavapipe is installable.

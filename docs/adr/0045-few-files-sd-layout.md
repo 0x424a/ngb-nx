@@ -56,7 +56,7 @@ reads it directly through `ArchiveVfs`; nothing is extracted, nothing is written
 - Index and alignment. Entries sorted by case-folded path, 4096 aligned, stored verbatim, so `verify --deep` can compare
   each entry's SHA to the manifest row. Case-insensitive lookup exists in the reader.
 - Producing it. `ngb install` builds the tree as today, then a new `package.pack_game()` writes
-  `switch-sd/switch/ngb-switch/game.pack` instead of the `game/` folder when `--layout pack` (default `tree` until the
+  `switch-sd/switch/ngb-nx/game.pack` instead of the `game/` folder when `--layout pack` (default `tree` until the
   console checklist passes, then it flips with supervisor approval). MANIFEST fields: `layout` ("tree" or "pack"),
   `pack.version`, `pack.bytes`, `pack.sha256` (whole file), `pack.index_sha256`, `pack.entries`; the per-file `files[]` rows
   stay (path, bytes, sha256, original_sha256) and gain `pack_offset`. `deliver-package.sh` allowlist adds `game.pack`; the
@@ -75,8 +75,8 @@ reads it directly through `ArchiveVfs`; nothing is extracted, nothing is written
   ```
   Copy these to the SD card (any method, MTP is fine):
     ngb-switch.nro   -> sd:/switch/ngb-switch.nro
-    settings.toml    -> sd:/switch/ngb-switch/settings.toml   (optional, defaults are used without it)
-    game.pack        -> sd:/switch/ngb-switch/game.pack
+    settings.toml    -> sd:/switch/ngb-nx/settings.toml   (optional, defaults are used without it)
+    game.pack        -> sd:/switch/ngb-nx/game.pack
   The SD card must be exFAT (a single file over 4 GB). If the copy was cancelled, copy game.pack again.
   First launch checks the game files once (about 1 minute, with a progress bar). Later launches skip the check.
   If the screen says "game.pack is N bytes, expected M", the file did not finish copying: copy it again.
