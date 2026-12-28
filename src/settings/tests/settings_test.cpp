@@ -659,6 +659,23 @@ TEST(fall_back_to_vulkan_rewrites_only_the_renderer_and_keeps_the_old_file) {
     for (const char* ext : {"", ".bak", ".tmp"}) std::remove((path + ext).c_str());
 }
 
+TEST(rc16_1_an_rc16_default_settings_file_falls_back_to_a_saved_vulkan) {
+    // An RC16 install: the settings default says deko3d and nothing names the renderer explicitly (the file may not even exist yet,
+    // or holds a default profile). The fallback after a deko3d failure must leave an explicit Vulkan choice that survives a reload.
+    const std::string path = "renderer_fallback_rc16.toml";
+    for (const char* ext : {"", ".bak", ".tmp"}) std::remove((path + ext).c_str());
+    Settings s;   // the shipped defaults
+    CHECK(s.general.renderer == RendererBackend::Deko3d);
+    CHECK(save_to_file(path, s));
+    std::string err;
+    CHECK(fall_back_to_vulkan(path, &err) && err.empty());
+    LoadResult r = load_from_file(path);
+    CHECK(r.diag.ok() && r.settings.general.renderer == RendererBackend::Vulkan && r.settings.general.renderer_explicit);
+    CHECK(fall_back_to_vulkan(path, &err));   // a second failure: nothing more to do, still Vulkan
+    CHECK(load_from_file(path).settings.general.renderer == RendererBackend::Vulkan);
+    for (const char* ext : {"", ".bak", ".tmp"}) std::remove((path + ext).c_str());
+}
+
 TEST(cheats_preferences_never_store_the_master_switch_and_migrate_from_v18) {
     Settings d;
     CHECK(d.cheats.block_saves && d.cheats.rows.empty());

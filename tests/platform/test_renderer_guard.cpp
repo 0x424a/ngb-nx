@@ -237,3 +237,61 @@ TEST(black_screen_guard_trips_when_no_game_frame_ever_shows) {
     CHECK(g.feed(44000, 2600, 0, false, false) == V::Watching);
     CHECK(g.feed(45000, 2700, 0, false, false) == V::Tripped && g.reason() == "no game frame shown");
 }
+
+// RC16.1: deko3d is healthy only after kDekoHealthyFrames presented game frames; any deko3d failure ends through the fallback exit.
+TEST(rc16_1_deko3d_is_healthy_only_after_300_presented_game_frames) {
+    using ngb::platform::deko_healthy;
+    using ngb::platform::kDekoHealthyFrames;
+    CHECK(kDekoHealthyFrames == 300);
+    CHECK(!deko_healthy(0) && !deko_healthy(1) && !deko_healthy(299));
+    CHECK(deko_healthy(300) && deko_healthy(301) && deko_healthy(100000));
+}
+
+TEST(rc16_1_a_fence_timeout_after_frame_1_keeps_the_marker_and_falls_back) {
+    // The RC16 console run: marker armed, game frame 1 shown, the GPU stops 3.3 s later. The marker is still there (not healthy), so even a
+    // kill at that point makes the next start choose Vulkan; and the failure itself ends through the fallback exit.
+    const std::string path = "rg_frame1_marker";
+    std::remove(path.c_str());
+    RendererGuard g(path);
+    CHECK(g.arm() && g.armed());
+    std::uint64_t shown = 1;   // frame 1 presented
+    if (ngb::platform::deko_healthy(shown)) g.disarm();   // what the front end does each half second
+    CHECK(g.armed() && exists(path));
+    CHECK(ngb::platform::deko_failure_exits(true, false));   // GPU lost while deko3d runs: the fallback exit acts
+    const RendererDecision next = decide_renderer(nullptr, true, RendererGuard(path).marker_present());
+    CHECK(!next.deko3d && next.fell_back && next.consume_marker);   // the next start is Vulkan even if the exit never completed
+    std::remove(path.c_str());
+}
+
+TEST(rc16_1_a_hang_at_frame_299_still_counts_as_failed_and_300_is_healthy) {
+    const std::string path = "rg_frame299_marker";
+    std::remove(path.c_str());
+    {
+        RendererGuard g(path);
+        CHECK(g.arm());
+        for (std::uint64_t shown : {1ull, 150ull, 299ull})
+            if (ngb::platform::deko_healthy(shown)) g.disarm();
+        CHECK(g.armed() && exists(path));   // hung at 299: still guarded
+    }
+    {
+        RendererGuard g(path);   // a healthy launch: 300 frames clears it
+        CHECK(g.arm());
+        for (std::uint64_t shown : {1ull, 299ull, 300ull})
+            if (ngb::platform::deko_healthy(shown)) g.disarm();
+        CHECK(!g.armed() && !exists(path));
+        const RendererDecision next = decide_renderer(nullptr, true, RendererGuard(path).marker_present());
+        CHECK(next.deko3d && next.guarded && !next.fell_back);   // stays on deko3d
+    }
+    std::remove(path.c_str());
+}
+
+TEST(rc16_1_failure_exit_is_taken_once_and_only_for_deko3d) {
+    using namespace ngb::platform;
+    CHECK(deko_failure_exits(true, false) && !deko_failure_exits(true, true) && !deko_failure_exits(false, false));   // Vulkan failures keep their own recovery
+    const std::string why = deko_fail_why(DekoFailKind::GpuLost, "GPU fence wait timed out (3000 ms)");
+    CHECK(why == "deko3d stopped: GPU fence wait timed out (3000 ms)");
+    CHECK(deko_fail_why(DekoFailKind::NoPicture, "x") == "deko3d shows no picture: x");
+    CHECK(std::string(deko_fail_notice(DekoFailKind::GpuLost, BlackFallbackExit::ChainLoad)).find("Restarting with Vulkan") != std::string::npos);
+    CHECK(std::string(deko_fail_notice(DekoFailKind::GpuLost, BlackFallbackExit::CloseToHome)).find("start the game again") != std::string::npos);
+    CHECK(std::string(deko_fail_notice(DekoFailKind::NoPicture, BlackFallbackExit::CloseToHome)) == black_fallback_notice(BlackFallbackExit::CloseToHome));
+}
