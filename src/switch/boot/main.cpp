@@ -1225,7 +1225,7 @@ int main(int argc, char** argv) {
 #endif
     // RC16 safety net: deko3d that starts but shows nothing falls back to Vulkan like a crash (renderer_guard.hpp).
     platform::BlackScreenGuard black_guard;
-    u64 black_t0 = 0, black_next = 0;
+    u64 black_t0 = 0, black_next = 0, dk_health_next = 0;
     bool black_restart = false;
 #if NGB_HAVE_DEKO3D
     const bool dk_built = true;
@@ -2708,6 +2708,40 @@ int main(int argc, char** argv) {
             milestone("REMOTE", "off: " + why);
         }
     }
+#if NGB_HAVE_DEKO3D
+    // RC16.1: how a deko3d failure ends: settings to Vulkan (renderer_fall_back), the note for the next start, a notice through the
+    // framebuffer presenter, then a clean exit (the NRO chain-loads into Vulkan, an installed title closes: "start the game again").
+    // The black-screen guard and the GPU-lost path both end here; only the first call acts.
+    auto deko_fail_exit = [&](platform::DekoFailKind kind, const std::string& reason) {
+        if (black_restart) return;
+        black_restart = true;
+        const std::string why = platform::deko_fail_why(kind, reason);
+        renderer_fall_back(why);
+        if (std::FILE* nf = std::fopen((root + "/settings.toml.renderer-fallback").c_str(), "wb")) {
+            std::fprintf(nf, "%s\n", why.c_str());
+            std::fclose(nf);
+        }
+        const platform::BlackFallbackExit bx = platform::black_fallback_exit(envHasNextLoad());
+        milestone("RENDERER", "deko3d failure (" + why + "): " +
+                                  (bx == platform::BlackFallbackExit::ChainLoad ? "restarting with Vulkan" : "closing, Vulkan next start"));
+        restart_wanted = bx == platform::BlackFallbackExit::ChainLoad;
+        if (present::Presenter* np = display.notice_on_framebuffer(pres->mode())) {
+            pres = np;
+            present::BootInfo notice;
+            notice.banner = platform::deko_fail_notice(kind, bx);
+            overlay::DrawList ndl;
+            const u64 shown0 = now_ms();
+            while (appletMainLoop() && now_ms() - shown0 < static_cast<u64>(platform::kBlackNoticeMs)) {
+                ndl.clear();
+                present::build_boot_view(ndl, pres->extent(), notice, present::BootView::Notice);
+                if (!pres->present(ndl, present::kBootClear)) break;
+                svcSleepThread(16'000'000);
+            }
+        } else {
+            milestone("RENDERER", "deko3d failure: no framebuffer for the notice");
+        }
+    };
+#endif
     while (appletMainLoop()) {
         if (remote_svc) remote_svc->run_main_tasks();   // ngb-remote: menu, Lab, export, quit requests (main thread)
         // Vsync lock (ADR 0031): start the frame right after a display vsync, on every swap-interval-th one, so the
@@ -3124,35 +3158,8 @@ int main(int argc, char** argv) {
             }
             if (v == platform::BlackScreenGuard::Verdict::Clear) milestone("RENDERER", "black-screen guard: picture seen, clear");
         }
-        if (black_guard.verdict() == platform::BlackScreenGuard::Verdict::Tripped && !black_restart) {
-            black_restart = true;
-            renderer_fall_back("deko3d shows no picture: " + black_guard.reason());
-            if (std::FILE* nf = std::fopen((root + "/settings.toml.renderer-fallback").c_str(), "wb")) {
-                std::fprintf(nf, "deko3d shows no picture: %s\n", black_guard.reason().c_str());
-                std::fclose(nf);
-            }
-            // Homebrew launch: chain-load into Vulkan after the exit; installed title (NSP, no next load): close, and the
-            // notice says to start it again. The notice goes through the framebuffer presenter (deko3d's picture is broken).
-            const platform::BlackFallbackExit bx = platform::black_fallback_exit(envHasNextLoad());
-            milestone("RENDERER", "black-screen guard tripped (" + black_guard.reason() + "): " +
-                                      (bx == platform::BlackFallbackExit::ChainLoad ? "restarting with Vulkan" : "closing, Vulkan next start"));
-            restart_wanted = bx == platform::BlackFallbackExit::ChainLoad;
-            if (present::Presenter* np = display.notice_on_framebuffer(pres->mode())) {
-                pres = np;
-                present::BootInfo notice;
-                notice.banner = platform::black_fallback_notice(bx);
-                overlay::DrawList ndl;
-                const u64 shown0 = now_ms();
-                while (appletMainLoop() && now_ms() - shown0 < static_cast<u64>(platform::kBlackNoticeMs)) {
-                    ndl.clear();
-                    present::build_boot_view(ndl, pres->extent(), notice, present::BootView::Notice);
-                    if (!pres->present(ndl, present::kBootClear)) break;
-                    svcSleepThread(16'000'000);
-                }
-            } else {
-                milestone("RENDERER", "black-screen guard: no framebuffer for the notice");
-            }
-        }
+        if (black_guard.verdict() == platform::BlackScreenGuard::Verdict::Tripped && !black_restart)
+            deko_fail_exit(platform::DekoFailKind::NoPicture, black_guard.reason());
 #endif
         if (exit_sm.update(session.quit_reason() != platform::QuitReason::None || black_restart, now_ms())) {
             exit_stage = bi.stage;
@@ -3256,7 +3263,22 @@ int main(int argc, char** argv) {
             have_game_frame = game_frame_ever = true;
             milestone("FIRST_GAME_FRAME", std::to_string(game_frame.w) + "x" + std::to_string(game_frame.h));
         }
-        if (game_frame_ever) { session.game_frame_seen(); renderer_guard.disarm(); }   // ends a crash loop before the first game frame (Session::boot_safe_mode)
+        if (game_frame_ever) session.game_frame_seen();   // ends a crash loop before the first game frame (Session::boot_safe_mode)
+#if NGB_HAVE_DEKO3D
+        // RC16.1: the crash marker stays until deko3d has presented kDekoHealthyFrames game frames (the RC16 console runs lost the
+        // GPU 3.3 s after frame 1). A crash or a kill before that makes the next start fall back to Vulkan.
+        if (renderer_guard.armed() && game_frame_ever && dk_diag && now_ms() >= dk_health_next) {
+            dk_health_next = now_ms() + 500;
+            const sw::DkPresentStatus hs = sw::dk_present_status(*dk_diag);
+            const std::uint64_t shown = hs.backend_open ? hs.gpu_frames : pres->stats().frames;
+            if (platform::deko_healthy(shown)) {
+                renderer_guard.disarm();
+                milestone("RENDERER", "deko3d healthy: " + std::to_string(shown) + " presented game frames, crash marker cleared");
+            }
+        }
+#else
+        if (game_frame_ever) renderer_guard.disarm();
+#endif
         {   // Overclock read-back (diagnostics only): clocks as the system reports them right after a profile change, then 2 / 10 / 30 s
             // later, to show whether the rates moved at all and whether the system took them back (apm reasserting its own).
             static settings::OverclockProfile oc_seen = settings::OverclockProfile::Off;
@@ -3450,6 +3472,15 @@ int main(int argc, char** argv) {
         // the presenter switches to the framebuffer here, and the device goes once the renderer has released it.
         bool lost = frames.gpu_lost();
         if (!presented && display.gpu_fatal()) lost = true;
+#if NGB_HAVE_DEKO3D
+        // RC16.1: deko3d lost the GPU (fence timeout, queue hang, fatal): the same exit as the black-screen guard, before any CPU /
+        // framebuffer fallback (which black-screens deko3d launches for good: no Vulkan fallback was ever saved).
+        if (lost && platform::deko_failure_exits(dk_diag != nullptr, black_restart)) {
+            milestone("RENDERER_FALLBACK", "renderer=deko3d reason=" + std::string(frames.gpu_lost() ? frames.lost_reason() : "presenter"));
+            deko_fail_exit(platform::DekoFailKind::GpuLost, frames.gpu_lost() ? frames.lost_reason() : std::string("presenter"));
+            continue;
+        }
+#endif
         if (lost && pres->backend_name() != std::string("nwindow-fb")) {
             milestone("RENDERER_FALLBACK", "renderer=" + std::string(boot::GameFrames::kind_name(frames.kind())) +
                                                " reason=" + (frames.gpu_lost() ? frames.lost_reason() : "presenter"));

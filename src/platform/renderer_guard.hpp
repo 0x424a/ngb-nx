@@ -156,6 +156,25 @@ inline const char* black_fallback_notice(BlackFallbackExit e) {
                                              : "deko3d showed no picture. Vulkan is set: start the game again.";
 }
 
+// RC16.1: any deko3d failure ends like the black-screen guard (settings to Vulkan, a notice, a clean exit), not just a black picture:
+// the RC16 console runs lost the GPU 3.3 s after the first game frame (fence timeout, queue hang) and ended black with no Vulkan
+// fallback saved. And deko3d only counts as healthy after kDekoHealthyFrames presented game frames; until then the crash marker
+// stays, so a crash or a kill before that makes the next start fall back to Vulkan.
+constexpr std::uint64_t kDekoHealthyFrames = 300;
+inline bool deko_healthy(std::uint64_t presented_game_frames) { return presented_game_frames >= kDekoHealthyFrames; }
+enum class DekoFailKind { NoPicture, GpuLost };
+// Whether a failure of the running renderer is deko3d's (and so ends through the fallback exit). `deko3d_running`: the deko3d
+// renderer is the one in use this launch; `already_exiting`: the fallback exit was already taken.
+inline bool deko_failure_exits(bool deko3d_running, bool already_exiting) { return deko3d_running && !already_exiting; }
+inline const char* deko_fail_notice(DekoFailKind k, BlackFallbackExit e) {
+    if (k == DekoFailKind::NoPicture) return black_fallback_notice(e);
+    return e == BlackFallbackExit::ChainLoad ? "deko3d stopped (GPU hang). Restarting with Vulkan..."
+                                             : "deko3d stopped (GPU hang). Vulkan is set: start the game again.";
+}
+inline std::string deko_fail_why(DekoFailKind k, const std::string& reason) {
+    return std::string(k == DekoFailKind::NoPicture ? "deko3d shows no picture: " : "deko3d stopped: ") + reason;
+}
+
 // A presented image is black when no sampled pixel (a sparse grid) has a channel above `level`. rgba: tightly packed.
 inline bool image_is_black(const std::uint8_t* rgba, int w, int h, int level = 8) {
     if (!rgba || w <= 0 || h <= 0) return true;
