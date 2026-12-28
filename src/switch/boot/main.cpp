@@ -1515,7 +1515,10 @@ int main(int argc, char** argv) {
         native_gpu = pgraph::open_native_backend(choice, ff && ff[0] == '1', [&](std::string* err) -> std::unique_ptr<pgraph::GpuBackend> {
 #if NGB_HAVE_DEKO3D
             auto dk = std::make_unique<sw::DkNvRenderer>();
-            if (!dk->open()) {
+            const bool dk_ok = dk->open();
+            // NGB_DK_OPEN_PROBE: the open-time probe verdict, also when open() then failed (RC16.2 hang investigation).
+            if (!dk->probe_line().empty()) milestone("DK_OPEN_PROBE", dk->probe_line());
+            if (!dk_ok) {
                 *err = dk->error();
                 return nullptr;   // ~DkNvRenderer closes what open() left
             }

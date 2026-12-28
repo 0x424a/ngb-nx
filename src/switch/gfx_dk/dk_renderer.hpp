@@ -75,6 +75,9 @@ public:
 
     // RC16 hang experiments (dk_experiments.hpp): the switches read at open() (all off: nothing changes).
     const DkExperiments& experiments() const { return exp_; }
+    // NGB_DK_OPEN_PROBE: the open-time probe verdict ("scratch=<n> p1=ok(0.4ms) p2=timeout p3=ok(1.0ms) queue_error=0"),
+    // "" without the switch. Set by open() even when open() then fails (the front end prints it as DK_OPEN_PROBE).
+    const std::string& probe_line() const { return probe_line_; }
     // Any thread. DK_BISECT lines since the last call (open, every 250 ops, the hang and the 16 ops before it); the front
     // end prints them as milestones. Empty unless NGB_DK_BISECT is set.
     std::vector<std::string> take_log_lines() {
@@ -348,6 +351,9 @@ private:
     std::uint32_t raw_bytes(const pgraph::raw::Ranges& rr, bool ff, bool vp, bool in_ring) const;
     bool flush();
     void stamp_start();
+    void open_probe();   // NGB_DK_OPEN_PROBE (open() only, before any shader load)
+    std::string probe_line_;
+    std::uint32_t staging_align() const { return exp_.staging_align ? exp_.staging_align : 16u; }
 
     bool ok_ = false, fatal_ = false;
     std::string err_, dev_name_ = "deko3d", bc_status_ = "bc=0 reason=closed", ts_status_ = "ts=on unit=625/384ns (untested)";
