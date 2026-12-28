@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // DKSH header reading and the queue scratch size (src/switch/gfx_dk/dksh_info.hpp), on synthetic headers.
 #include "../../src/switch/gfx_dk/dk_cmd_mem.hpp"
+#include "../../src/switch/gfx_dk/dk_experiments.hpp"
 #include "../../src/switch/gfx_dk/dk_present_slots.hpp"
 #include "../../src/switch/gfx_dk/dk_timestamp.hpp"
 #include "../../src/switch/gfx_dk/dksh_info.hpp"
@@ -8,6 +9,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
+#include <string>
 #include <vector>
 
 namespace {
@@ -142,6 +145,36 @@ int main() {
         check(ps.hold(k, seq) && ps.acquire() != k, "a held slot is not written");
         ps.reset();
         check(ps.acquire() >= 0, "reset frees every slot");
+    }
+    {   // RC16 hang experiments (dk_experiments.hpp): off by default; each switch parsed, bad values ignored and named.
+        using ngb::sw::DkExperiments;
+        auto from = [](std::map<std::string, std::string> m) {
+            return ngb::sw::dk_experiments_from([m](const char* k) -> const char* {
+                auto it = m.find(k);
+                return it == m.end() ? nullptr : it->second.c_str();
+            });
+        };
+        const DkExperiments off = from({});
+        check(!off.any() && off.line().empty() && off.error.empty(), "experiments: all off without variables");
+        const DkExperiments b = from({{"NGB_DK_BISECT", "1"}});
+        check(b.bisect == 4000 && b.bisect_ms == 500 && b.hang_probe_ms == 5000, "experiments: BISECT=1 is 4000 ops, 500 ms, probe 5 s");
+        const DkExperiments b2 = from({{"NGB_DK_BISECT", "64"}, {"NGB_DK_BISECT_MS", "200"}, {"NGB_DK_HANG_PROBE_MS", "0"}});
+        check(b2.bisect == 64 && b2.bisect_ms == 200 && b2.hang_probe_ms == 0, "experiments: BISECT=N, its timeout, probe off");
+        const DkExperiments all = from({{"NGB_DK_SCRATCH_KB", "64"}, {"NGB_DK_QUEUE_CMD_KB", "1024"}, {"NGB_DK_MSAA1", "1"},
+                                        {"NGB_DK_SCALE1", "1"}, {"NGB_DK_BARRIER", "full"}, {"NGB_DK_UBO_ALIGN", "1024"},
+                                        {"NGB_DK_DESC_FLAGS", "gpu_uncached"}, {"NGB_DK_CMD_SLICE_KB", "128"}, {"NGB_DK_NODEPTH", "1"},
+                                        {"NGB_DK_NOPACK", "1"}, {"NGB_DK_DRAW_LIMIT", "8"}, {"NGB_DK_PRESENT", "readback"}});
+        check(all.scratch_kb == 64 && all.queue_kb == 1024 && all.msaa1 && all.scale1 && all.barrier == DkExperiments::kBarrierFull &&
+                  all.ubo_align == 1024 && all.desc_mem == DkExperiments::kMemGpuUncached && all.cmd_slice_kb == 128 && all.nodepth &&
+                  all.nopack && all.draw_limit == 8 && all.present_readback && all.error.empty(),
+              "experiments: every switch parsed");
+        check(all.line().find(" exp=scratch_kb:64,queue_kb:1024,cmd_slice_kb:128,msaa1,scale1,nodepth,nopack,barrier:full") == 0,
+              "experiments: the exp= field lists them");
+        const DkExperiments bad = from({{"NGB_DK_UBO_ALIGN", "300"}, {"NGB_DK_BARRIER", "most"}, {"NGB_DK_MSAA1", "yes"},
+                                        {"NGB_DK_CMD_SLICE_KB", "130"}, {"NGB_DK_SCRATCH_KB", "x"}});
+        check(!bad.any() && bad.error == "SCRATCH_KB+CMD_SLICE_KB+BARRIER+UBO_ALIGN" && bad.line() == " exp=ignored:" + bad.error,
+              "experiments: bad values are ignored and named");
+        check(from({{"NGB_DK_BARRIER", "upload"}}).barrier == DkExperiments::kBarrierUpload, "experiments: BARRIER=upload");
     }
     if (failures) return 1;
     std::printf("dksh_info: OK\n");

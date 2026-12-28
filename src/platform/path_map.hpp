@@ -30,10 +30,12 @@ struct PathRoots {
     std::string game_dir;
 };
 
-// The game folder: `romfs_game` (default "romfs:/game") when that directory exists, else <root>/game. Saves, cache,
+// The game folder: `romfs_game` (default "romfs:/game") when that directory exists, else NGB_GAME_DIR when set to an
+// existing directory, else <root>/game. Saves, cache,
 // logs and settings always stay under <root>. romfs: is only mounted in a title with a RomFS (libnx romfsInit).
 std::string game_dir(const std::string& root, const char* romfs_game = "romfs:/game");
-// "" when game_dir() is the plain <root>/game, else the romfs folder (what PathRoots::game_dir takes).
+// "" when game_dir() is the plain <root>/game, else the romfs folder or NGB_GAME_DIR (an existing directory; the romfs
+// folder wins), what PathRoots::game_dir takes.
 std::string game_dir_override(const std::string& root, const char* romfs_game = "romfs:/game");
 
 struct MappedPath {

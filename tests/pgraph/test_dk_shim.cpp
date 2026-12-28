@@ -854,6 +854,31 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(st.cmd_bytes_peak), static_cast<unsigned long long>(st.uninit_descriptors), gaps);
     dk.close();
     check(!dk.memory_blocks().valid, "memory_blocks: nothing once closed");
+    // RC16 hang experiments (dk_experiments.hpp): all off by default, so the run above is the unchanged renderer.
+    check(!dk.experiments().any() && dk.experiments().line().empty() && dk.bisect_ops() == 0 && dk.take_log_lines().empty(),
+          "hang experiments: every switch off by default, no DK_BISECT lines");
+    {   // NGB_DK_BISECT=1: every op submitted alone and waited for; the scenes still render, the log names the progress.
+        setenv("NGB_DK_BISECT", "1", 1);
+        ngb::sw::DkNvRenderer db;
+        const bool opened = db.open();
+        unsetenv("NGB_DK_BISECT");
+        bool ok = opened && db.experiments().bisect == 4000 && db.experiments().hang_probe_ms == 5000;
+        for (ngbt_nv::Stream& s : ngbt_nv::all_scenes()) {
+            if (!ok || kGaps.count(s.name)) continue;
+            Image img;
+            ok = ngbt_nv::run(s, db, &img);
+        }
+        std::string log;
+        for (const std::string& l : db.take_log_lines()) log += l + "\n";
+        const bool lines = log.find("DK_BISECT on ops=4000 timeout_ms=500") != std::string::npos &&
+                           log.find("DK_BISECT first_submit=ok") != std::string::npos &&
+                           (db.bisect_ops() < 250 || log.find("DK_BISECT ok ops=250") != std::string::npos);
+        check(ok && !db.fatal() && lines && db.bisect_ops() >= 100 && db.bisect_last_ok() == static_cast<std::int64_t>(db.bisect_ops()) &&
+                  db.bisect_hang().empty(),
+              "hang experiments: NGB_DK_BISECT=1 waits op by op, logs open and the first submit, no hang",
+              "ops " + std::to_string(db.bisect_ops()) + " fatal " + std::to_string(db.fatal()) + " " + db.error());
+        db.close();
+    }
     {   // Per-pass GPU time (NGB_PGRAPH_GPU_PASSES=1, read at open): every draw lands in a segment, passes are sized by
         // their target, and the console table has the run as class "all". The stand-in's timestamps are host time.
         setenv("NGB_PGRAPH_GPU_PASSES", "1", 1);
