@@ -181,6 +181,7 @@ Chain::Kind Chain::begin(bool build_flag, Relaunch how, std::int64_t now_ms) {
     std::string text;
     if (!have || !io_.read(sp, &text) || !State::parse(text, &state_)) state_ = State{};   // new, or unreadable: from the start
     ++state_.run;
+    for (const char* m : kCrashMarkers) io_.remove(path(m));
     if (state_.next >= list_.size()) {
         kind_ = Kind::Done;
         if (!state_.done_logged) {

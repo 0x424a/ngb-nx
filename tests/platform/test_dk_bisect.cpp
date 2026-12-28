@@ -168,6 +168,29 @@ TEST(state_file_only_chain_ends_into_a_normal_start) {
     CHECK(d.begin(false, Relaunch::Applet, 0) == Chain::Kind::Off && sd.count("event=done") == 1);
 }
 
+TEST(crash_markers_removed_at_each_start_and_at_done) {
+    auto markers = [](Sd& sd) {
+        for (const char* m : kCrashMarkers) sd.files[std::string(kRoot) + "/" + m] = "x";
+    };
+    auto none_left = [](Sd& sd) {
+        for (const char* m : kCrashMarkers)
+            if (sd.files.count(std::string(kRoot) + "/" + m)) return false;
+        return true;
+    };
+    Sd sd;
+    sd.files["/sd/app/settings.toml"] = "renderer = \"deko3d\"\n";
+    markers(sd);
+    Chain a(sd, kRoot, three());
+    CHECK(a.begin(false, Relaunch::Nro, 0) == Chain::Kind::Off && !none_left(sd));   // off: nothing touched
+    sd.files["/sd/app/dk-bisect-state.txt"] = "ngb-dk-bisect 1\nnext=2\nrun=2\n";
+    Chain b(sd, kRoot, three());
+    CHECK(b.begin(false, Relaunch::Nro, 0) == Chain::Kind::Run && none_left(sd));     // a variant start
+    markers(sd);                                                                      // the last variant hung
+    Chain c(sd, kRoot, three());
+    CHECK(c.begin(false, Relaunch::Nro, 0) == Chain::Kind::Done && none_left(sd));    // the done start
+    CHECK(sd.files["/sd/app/settings.toml"] == "renderer = \"deko3d\"\n");
+}
+
 TEST(unreadable_state_restarts) {
     Sd sd;
     sd.files["/sd/app/dk-bisect-state.txt"] = "garbage";

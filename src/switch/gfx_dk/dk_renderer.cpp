@@ -1011,37 +1011,53 @@ bool DkNvRenderer::wait_ctx(int i) {
     // RC16: bounded (the RC15 console run: no flip ever completed and the pusher held its lock for 6 s, consistent with a
     // GPU that never signalled). A hang becomes a device error: GameFrames falls back to the CPU renderer (R-06), the
     // DK_STATUS line shows it, and the next start goes to Vulkan through the renderer guards.
-    const DkResult wr = dkFenceWait(&c.fence, fence_timeout_ns_);
+    DkResult wr = dkFenceWait(&c.fence, fence_timeout_ns_);
     if (wr == DkResult_Timeout) {
-        fatal_ = true;
-        ok_ = false;
-        if (!exp_.bisect && !exp_.hang_probe_ms) return fail("GPU fence wait timed out (3000 ms): the GPU stopped (queue hang)");
+        if (!exp_.bisect && !exp_.hang_probe_ms) {
+            fatal_ = true;
+            ok_ = false;
+            return fail("GPU fence wait timed out (3000 ms): the GPU stopped (queue hang)");
+        }
         // NGB_DK_HANG_PROBE_MS: did the queue report an error later (a fault after all), or did the fence come late?
         int qerr = dkQueueIsInErrorState(queue_) ? 1 : 0, late = 0;
-        for (std::uint32_t t = 0; t < exp_.hang_probe_ms && !qerr && !late; t += 50) {
+        std::uint32_t waited = 0;
+        for (; waited < exp_.hang_probe_ms && !qerr && !late; waited += 50) {
             if (dkFenceWait(&c.fence, 50'000'000) == DkResult_Success) late = 1;
             qerr = dkQueueIsInErrorState(queue_) ? 1 : 0;
         }
         probe_queue_error_.store(qerr, std::memory_order_relaxed);
-        char why[160];
-        std::snprintf(why, sizeof why, "GPU fence wait timed out (%lld ms): the GPU stopped (queue hang) queue_error=%d late=%d probe_ms=%u",
-                      static_cast<long long>(fence_timeout_ns_ / 1000000), qerr, late, exp_.hang_probe_ms);
-        std::string msg = why;
-        if (exp_.bisect && pending_op_.op) {
-            const std::string hang = "DK_BISECT hang op=" + std::to_string(pending_op_.op) + " " + pending_op_.text + " queue_error=" +
-                                     std::to_string(qerr) + " late=" + std::to_string(late);
-            bisect_log(hang);
-            for (std::size_t k = op_ring_n_ > kOpRing ? op_ring_n_ - kOpRing : 0; k < op_ring_n_; ++k) {
-                const OpRec& r = op_ring_[k % kOpRing];
-                bisect_log("DK_BISECT prev op=" + std::to_string(r.op) + " " + r.text);
+        const long long total_ms = fence_timeout_ns_ / 1000000 + waited;
+        if (exp_.bisect && late && !qerr) {
+            // A slow op, not a stopped GPU: named, then booked as completed below, and the bisect goes on.
+            bisect_log("DK_BISECT slow op=" + (pending_op_.op ? std::to_string(pending_op_.op) : std::string("?")) + " ms=" +
+                       std::to_string(total_ms) + " " + (pending_op_.op ? pending_op_.text : std::string("kind=unattributed")));
+            wr = DkResult_Success;
+        } else {
+            fatal_ = true;
+            ok_ = false;
+            char why[200];
+            std::snprintf(why, sizeof why,
+                          "GPU fence wait timed out (%lld ms): the GPU stopped (queue hang) queue_error=%d late=%d total_ms=%lld probe_ms=%u",
+                          static_cast<long long>(fence_timeout_ns_ / 1000000), qerr, late, total_ms, exp_.hang_probe_ms);
+            std::string msg = why;
+            if (exp_.bisect) {   // never silent: an op recorded without a bisect point is named as unattributed
+                const std::string what = pending_op_.op ? std::to_string(pending_op_.op) + " " + pending_op_.text
+                                                        : "? kind=unattributed last_ok=" + std::to_string(bisect_last_ok_.load());
+                const std::string hang = "DK_BISECT hang op=" + what + " queue_error=" + std::to_string(qerr) + " late=" + std::to_string(late) +
+                                         " total_ms=" + std::to_string(total_ms);
+                bisect_log(hang);
+                for (std::size_t k = op_ring_n_ > kOpRing ? op_ring_n_ - kOpRing : 0; k < op_ring_n_; ++k) {
+                    const OpRec& r = op_ring_[k % kOpRing];
+                    bisect_log("DK_BISECT prev op=" + std::to_string(r.op) + " " + r.text);
+                }
+                {
+                    std::lock_guard<std::mutex> g(log_mu_);
+                    hang_line_ = hang;
+                }
+                msg += " at op=" + what;
             }
-            {
-                std::lock_guard<std::mutex> g(log_mu_);
-                hang_line_ = hang;
-            }
-            msg += " at op=" + std::to_string(pending_op_.op) + " " + pending_op_.text;
+            return fail(msg.c_str());
         }
-        return fail(msg.c_str());
     }
     if (wr != DkResult_Success || dkQueueIsInErrorState(queue_)) {
         fatal_ = true;

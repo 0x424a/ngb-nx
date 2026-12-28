@@ -41,6 +41,11 @@ namespace ngb::platform::dkbisect {
 constexpr const char kStateFile[] = "dk-bisect-state.txt";
 constexpr const char kResultFile[] = "dk-bisect.txt";
 constexpr const char kStateDoneFile[] = "dk-bisect-state.done.txt";
+// The crash-loop markers next to settings.toml that a hung launch leaves behind. begin() removes them whenever the chain
+// is on (each variant start and the done start), so neither the renderer guard nor the safe-boot reset rewrites
+// settings.toml during the chain or at the first normal start after it (the NSP shares the folder).
+constexpr const char* kCrashMarkers[] = {"settings.toml.renderer-active", "settings.toml.renderer-fallback", "settings.toml.boot-active",
+                                         "settings.toml.boot-crashes"};
 constexpr const char kDoneMessage[] = "DK-BISECT done: send dk-bisect.txt";
 constexpr const char kRelaunchMeMessage[] = "DK-BISECT: this start cannot relaunch itself. After each run, start the game again.";
 
