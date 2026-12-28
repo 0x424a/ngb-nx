@@ -278,7 +278,10 @@ TEST(migrate_new_only_neither_and_both) {
     CHECK(migrate_sd_root(c.old_root, c.new_root, &line) == Migrate::NotNeeded && line.empty());   // neither (empty card)
     CHECK(prepare_root(c.new_root, &err));
     CHECK(migrate_sd_root(c.old_root, c.new_root, &line) == Migrate::NotNeeded && line.empty());   // new only
-    CHECK(prepare_root(c.old_root, &err));   // both, the new one in use (not empty): nothing touched
+    CHECK(prepare_root(c.old_root, &err));   // both, the new one in use (its settings): nothing touched
+    PosixFileOps fs;
+    const uint8_t t = 't';
+    CHECK(fs.write_file(c.new_root + "/settings.toml", &t, 1));
     CHECK(migrate_sd_root(c.old_root, c.new_root, &line) == Migrate::BothExist);
     CHECK(line.find("MIGRATE skipped: both exist") == 0 && SdCard::is_dir(c.old_root) && SdCard::is_dir(c.new_root + "/saves"));
 }
@@ -290,6 +293,52 @@ TEST(migrate_removes_an_empty_new_folder_first) {
     CHECK(mkdir(c.new_root.c_str(), 0777) == 0);   // left empty by an earlier failed start
     CHECK(migrate_sd_root(c.old_root, c.new_root, &line) == Migrate::Renamed);
     CHECK(line == "MIGRATE ngb-switch -> ngb-nx (removed empty ngb-nx)" && SdCard::is_dir(c.new_root + "/saves") && !SdCard::is_dir(c.old_root));
+}
+
+TEST(migrate_sets_a_skeleton_aside_after_a_failed_start_and_a_logs_only_folder) {
+    SdCard c;
+    std::string line, err;
+    PosixFileOps fs;
+    CHECK(prepare_root(c.old_root, &err));
+    const Bytes save = B("OLD SAVE");
+    CHECK(save_atomic(fs, c.old_root + "/saves/UDATA/x/save.dat", save.data(), save.size()) == SaveResult::Ok);
+    // A failed migration's start made the skeleton (saves/ logs/ cache/, no files), then a test build wrote a log.
+    CHECK(prepare_root(c.new_root, &err));
+    const uint8_t l = 'x';
+    CHECK(fs.write_file(c.new_root + "/logs/boot-ui.log", &l, 1));
+    CHECK(!sd_root_has_user_data(c.new_root) && sd_root_has_user_data(c.old_root));
+    CHECK(migrate_sd_root(c.old_root, c.new_root, &line) == Migrate::Renamed);
+    CHECK(line == "MIGRATE ngb-switch -> ngb-nx (set aside skeleton ngb-nx.pre-migrate)");
+    Bytes back;
+    CHECK(fs.read_file(c.new_root + "/saves/UDATA/x/save.dat", back) && back == save);
+    CHECK(fs.exists(c.new_root + ".pre-migrate/logs/boot-ui.log"));   // set aside, never deleted
+}
+
+TEST(migrate_picks_a_free_aside_name) {
+    SdCard c;
+    std::string line, err;
+    PosixFileOps fs;
+    CHECK(prepare_root(c.old_root, &err) && prepare_root(c.new_root, &err));   // old (empty saves), new a skeleton
+    CHECK(fs.make_dirs(c.new_root + ".pre-migrate"));                         // an earlier aside: never overwritten
+    const uint8_t k = 'k';
+    CHECK(fs.write_file(c.new_root + ".pre-migrate/keep.txt", &k, 1));
+    CHECK(migrate_sd_root(c.old_root, c.new_root, &line) == Migrate::Renamed);
+    CHECK(line == "MIGRATE ngb-switch -> ngb-nx (set aside skeleton ngb-nx.pre-migrate-2)");
+    CHECK(fs.exists(c.new_root + ".pre-migrate/keep.txt") && SdCard::is_dir(c.new_root + ".pre-migrate-2/logs"));
+}
+
+TEST(migrate_keeps_a_new_folder_with_settings_or_saves) {
+    SdCard c;
+    std::string line, err;
+    PosixFileOps fs;
+    CHECK(prepare_root(c.old_root, &err) && prepare_root(c.new_root, &err));
+    const uint8_t s = 's';
+    CHECK(fs.write_file(c.new_root + "/settings.toml", &s, 1));
+    CHECK(migrate_sd_root(c.old_root, c.new_root, &line) == Migrate::BothExist && fs.exists(c.new_root + "/settings.toml"));
+    std::remove((c.new_root + "/settings.toml").c_str());
+    CHECK(fs.write_file(c.new_root + "/saves/UDATA/y/s.dat", &s, 1) || (fs.make_dirs(c.new_root + "/saves/UDATA/y") &&
+                                                                         fs.write_file(c.new_root + "/saves/UDATA/y/s.dat", &s, 1)));
+    CHECK(migrate_sd_root(c.old_root, c.new_root, &line) == Migrate::BothExist);   // a save in the new one: kept
 }
 
 TEST(sd_root_is_one_name) {

@@ -19,6 +19,11 @@ enum class Migrate { NotNeeded, Renamed, BothExist, Failed };
 // earlier failed start) is removed first (rmdir: empty folders only). Both exist with `to` not empty: nothing is touched
 // (`to` wins; the front end says once where the old saves are). Neither, or only `to`: nothing to do. Never deletes or overwrites. *line: the boot-log text
 // ("MIGRATE ngb-switch -> ngb-nx", "MIGRATE skipped: both exist", "MIGRATE failed: <errno text>"), empty when nothing to say.
+// A `to` that already exists but holds no user data (no settings.toml, no regular file anywhere under saves/) is a
+// skeleton (a failed migration's prepare_root, or the logs of a test build or another NRO): it is renamed aside to
+// <to>.pre-migrate (or -2, -3, ...: a free name), never deleted, and the old folder moves in. BothExist only when `to`
+// holds settings or saves.
 Migrate migrate_sd_root(const std::string& from, const std::string& to, std::string* line);
+bool sd_root_has_user_data(const std::string& root);
 
 }  // namespace ngb::platform

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "path_map.hpp"
 
+#include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -251,6 +252,34 @@ std::string game_dir(const std::string& root, const char* romfs_game) {
     return o.empty() ? root + "/game" : o;
 }
 
+namespace {
+// Any regular file below `dir` (recursive; a symlink is not followed).
+bool has_file_under(const std::string& dir, int depth = 0) {
+    if (depth > 16) return true;   // a tree that deep is not a skeleton
+    DIR* d = opendir(dir.c_str());
+    if (!d) return false;
+    bool found = false;
+    while (dirent* e = readdir(d)) {
+        const std::string n = e->d_name;
+        if (n == "." || n == "..") continue;
+        struct stat st;
+        const std::string p = dir + "/" + n;
+        if (::lstat(p.c_str(), &st) != 0) continue;
+        if (S_ISREG(st.st_mode) || (S_ISDIR(st.st_mode) && has_file_under(p, depth + 1))) {
+            found = true;
+            break;
+        }
+    }
+    closedir(d);
+    return found;
+}
+}  // namespace
+
+bool sd_root_has_user_data(const std::string& root) {
+    struct stat st;
+    return ::stat((root + "/settings.toml").c_str(), &st) == 0 || has_file_under(root + "/saves");
+}
+
 Migrate migrate_sd_root(const std::string& from, const std::string& to, std::string* line) {
     struct stat sb;
     const bool have_from = ::stat(from.c_str(), &sb) == 0 && S_ISDIR(sb.st_mode);
@@ -259,19 +288,33 @@ Migrate migrate_sd_root(const std::string& from, const std::string& to, std::str
     if (line) line->clear();
     if (!have_from) return Migrate::NotNeeded;
     bool removed_empty = false;
+    std::string aside;
     if (have_to) {
         // An empty `to` (made by an earlier failed start) is not a choice to keep: rmdir only ever removes an empty folder.
         removed_empty = S_ISDIR(sb.st_mode) && ::rmdir(to.c_str()) == 0;
-        if (!removed_empty) {
+        // A skeleton `to` (no settings.toml, no file under saves/: made by a failed migration's prepare_root, or logs of a
+        // test build or another NRO) is set aside under a free name, never deleted, and the old folder moves in.
+        if (!removed_empty && S_ISDIR(sb.st_mode) && !sd_root_has_user_data(to)) {
+            for (int i = 1; i < 100 && aside.empty(); ++i) {
+                const std::string cand = to + ".pre-migrate" + (i > 1 ? "-" + std::to_string(i) : "");
+                struct stat cs;
+                if (::stat(cand.c_str(), &cs) != 0 && std::rename(to.c_str(), cand.c_str()) == 0) aside = cand;
+            }
+        }
+        if (!removed_empty && aside.empty()) {
             if (line) *line = "MIGRATE skipped: both exist (" + name(from) + " kept as it is, " + name(to) + " in use)";
             return Migrate::BothExist;
         }
     }
     if (std::rename(from.c_str(), to.c_str()) != 0) {
-        if (line) *line = "MIGRATE failed: " + name(from) + " -> " + name(to) + " (" + std::strerror(errno) + ")";
+        const std::string why = std::strerror(errno);
+        if (!aside.empty()) std::rename(aside.c_str(), to.c_str());   // put the skeleton back: the next start tries again
+        if (line) *line = "MIGRATE failed: " + name(from) + " -> " + name(to) + " (" + why + ")";
         return Migrate::Failed;
     }
-    if (line) *line = "MIGRATE " + name(from) + " -> " + name(to) + (removed_empty ? " (removed empty " + name(to) + ")" : "");
+    if (line)
+        *line = "MIGRATE " + name(from) + " -> " + name(to) + (removed_empty ? " (removed empty " + name(to) + ")" : "") +
+                (aside.empty() ? "" : " (set aside skeleton " + name(aside) + ")");
     return Migrate::Renamed;
 }
 

@@ -642,6 +642,10 @@ bool set_next_load_self(const std::string& nro, int count) {
 // this thread; with it (the guest boot thread already started in parallel with the display, BOOT_TIME.md section 11) the
 // guest is waited for here instead, never booted a second time: it runs headless, its gates released by the caller.
 int console_fallback(int argc, char** argv, const char* version, BootJob* running = nullptr) {
+    // stdout/stderr back after consoleExit (RC16.1, platform/slot_restore.hpp): anything printed on the way out of main
+    // must not land on the freed console.
+    const devoptab_t** streams[2] = {&devoptab_list[STD_OUT], &devoptab_list[STD_ERR]};
+    platform::SlotRestore<const devoptab_t*, 2> keep_streams(streams);
     consoleInit(NULL);
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     PadState pad;
