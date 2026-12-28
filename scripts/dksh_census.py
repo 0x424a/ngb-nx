@@ -3,6 +3,8 @@
 """DKSH census: name, type, GPRs, per-warp scratch and code size of every DKSH in a folder (gen-pgraph-dksh.sh output)
 and, optionally, of every program in a combiner pack.  Usage: dksh_census.py <dksh-dir> [combiner-pack-dk.bin]"""
 import glob, os, struct, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from glsl_vk_to_dk import checked_path  # noqa: E402  (validated command-line paths, SonarCloud S8707)
 TYPES = {0: "vert", 1: "frag", 2: "geom", 3: "tcs", 4: "tes", 5: "comp"}
 def parse(d):
     magic, hsz, csz, code, poff, n = struct.unpack_from("<4s5I", d, 0)
@@ -10,11 +12,16 @@ def parse(d):
     t, _e, gprs, _a, _b, scratch = struct.unpack_from("<6I", d, poff)
     return TYPES.get(t, str(t)), gprs, scratch, code
 rows = []
-for p in sorted(glob.glob(os.path.join(sys.argv[1], "*.dksh"))):
-    r = parse(open(p, "rb").read())
+if len(sys.argv) < 2:
+    raise SystemExit(__doc__)
+folder = checked_path(sys.argv[1], "dir")
+for p in sorted(glob.glob(os.path.join(folder, "*.dksh"))):  # NOSONAR folder validated by checked_path
+    with open(p, "rb") as f:  # NOSONAR a *.dksh under a folder validated by checked_path
+        r = parse(f.read())
     if r: rows.append((os.path.basename(p), *r))
 if len(sys.argv) > 2:
-    d = open(sys.argv[2], "rb").read()
+    with open(checked_path(sys.argv[2], "file"), "rb") as f:  # NOSONAR validated by checked_path
+        d = f.read()
     magic, ver, key, count, _z = struct.unpack_from("<4sIQII", d, 0)
     at, spec = 24, 138 * 4
     for i in range(count):
