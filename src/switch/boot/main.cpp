@@ -2892,7 +2892,8 @@ int main(int argc, char** argv) {
     // framebuffer presenter, then a clean exit (the NRO chain-loads into Vulkan, an installed title closes: "start the game again").
     // The black-screen guard and the GPU-lost path both end here; only the first call acts.
     auto deko_fail_exit = [&](platform::DekoFailKind kind, const std::string& reason) {
-        if (black_restart) return;
+        // DK-BISECT: never (no settings write, no fallback note, no notice exit: the chain records the failure and relaunches).
+        if (black_restart || g_dkb) return;
         black_restart = true;
         const std::string why = platform::deko_fail_why(kind, reason);
         renderer_fall_back(why);
@@ -3671,7 +3672,7 @@ int main(int argc, char** argv) {
             if (sw::DkNvRenderer* r = g_dk_r.load()) milestone("DK_STATUS", sw::dk_status_line(*r).substr(10));
         // RC16.1: deko3d lost the GPU (fence timeout, queue hang, fatal): the same exit as the black-screen guard, before any CPU /
         // framebuffer fallback (which black-screens deko3d launches for good: no Vulkan fallback was ever saved).
-        if (lost && platform::deko_failure_exits(dk_diag != nullptr, black_restart)) {
+        if (lost && platform::deko_failure_exits(dk_diag != nullptr, black_restart, g_dkb != nullptr)) {
             milestone("RENDERER_FALLBACK", "renderer=deko3d reason=" + std::string(frames.gpu_lost() ? frames.lost_reason() : "presenter"));
             deko_fail_exit(platform::DekoFailKind::GpuLost, frames.gpu_lost() ? frames.lost_reason() : std::string("presenter"));
             continue;

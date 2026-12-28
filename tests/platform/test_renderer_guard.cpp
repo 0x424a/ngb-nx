@@ -288,6 +288,7 @@ TEST(rc16_1_a_hang_at_frame_299_still_counts_as_failed_and_300_is_healthy) {
 TEST(rc16_1_failure_exit_is_taken_once_and_only_for_deko3d) {
     using namespace ngb::platform;
     CHECK(deko_failure_exits(true, false) && !deko_failure_exits(true, true) && !deko_failure_exits(false, false));   // Vulkan failures keep their own recovery
+    CHECK(!deko_failure_exits(true, false, true));   // DK-BISECT chain: no fallback exit, no settings write (the chain records it)
     const std::string why = deko_fail_why(DekoFailKind::GpuLost, "GPU fence wait timed out (3000 ms)");
     CHECK(why == "deko3d stopped: GPU fence wait timed out (3000 ms)");
     CHECK(deko_fail_why(DekoFailKind::NoPicture, "x") == "deko3d shows no picture: x");

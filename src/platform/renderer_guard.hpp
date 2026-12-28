@@ -164,8 +164,11 @@ constexpr std::uint64_t kDekoHealthyFrames = 300;
 inline bool deko_healthy(std::uint64_t presented_game_frames) { return presented_game_frames >= kDekoHealthyFrames; }
 enum class DekoFailKind { NoPicture, GpuLost };
 // Whether a failure of the running renderer is deko3d's (and so ends through the fallback exit). `deko3d_running`: the deko3d
-// renderer is the one in use this launch; `already_exiting`: the fallback exit was already taken.
-inline bool deko_failure_exits(bool deko3d_running, bool already_exiting) { return deko3d_running && !already_exiting; }
+// renderer is the one in use this launch; `already_exiting`: the fallback exit was already taken; `bisect_chain`: the DK-BISECT
+// chain runs (platform/dk_bisect.hpp): it records the failure and relaunches itself, and never writes the settings.
+inline bool deko_failure_exits(bool deko3d_running, bool already_exiting, bool bisect_chain = false) {
+    return deko3d_running && !already_exiting && !bisect_chain;
+}
 inline const char* deko_fail_notice(DekoFailKind k, BlackFallbackExit e) {
     if (k == DekoFailKind::NoPicture) return black_fallback_notice(e);
     return e == BlackFallbackExit::ChainLoad ? "deko3d stopped (GPU hang). Restarting with Vulkan..."
