@@ -1101,7 +1101,10 @@ bool DkNvRenderer::wait_ctx(int i) {
         if (!exp_.bisect && !exp_.hang_probe_ms) {
             fatal_ = true;
             ok_ = false;
-            return fail("GPU fence wait timed out (3000 ms): the GPU stopped (queue hang)");
+            char why[96];
+            std::snprintf(why, sizeof why, "GPU fence wait timed out (%lld ms): the GPU stopped (queue hang)",
+                          static_cast<long long>(fence_timeout_ns_ / 1000000));
+            return fail(why);
         }
         // NGB_DK_HANG_PROBE_MS: did the queue report an error later (a fault after all), or did the fence come late?
         int qerr = dkQueueIsInErrorState(queue_) ? 1 : 0, late = 0;
