@@ -242,6 +242,34 @@ private:
     std::vector<Saved> saved_;
 };
 
+// After a hang or device error: is the GPU free for the next variant? A hung channel GM20B cannot preempt can starve
+// every channel, and the next variant would report a false hang. A fresh renderer with every op waited for at 1000 ms
+// (BISECT), one clear and its read-back; leaked like a hung one when its close does not return.
+struct Health {
+    bool ok = false;
+    std::uint64_t ms = 0;
+};
+Health health_check() {
+    Health h;
+    const std::uint64_t t0 = ms_now();
+    EnvScope env({{"NGB_DK_BISECT", "1"}, {"NGB_DK_BISECT_MS", "1000"}, {"NGB_DK_HANG_PROBE_MS", "0"}});
+    auto* dk = new DkNvRenderer();
+    if (dk->open()) {
+        gfx::NvSurface s;
+        s.color_offset = 0x1000;
+        s.w = s.h = 64;
+        dk->clear(s, gfx::IRect{0, 0, 64, 64}, gfx::Vec4{0.25, 0.5, 0.75, 1.0}, 0xF);
+        gfx::Image img;
+        h.ok = dk->read(s, &img) && !dk->fatal() && img.w == 64;
+    }
+    h.ms = ms_now() - t0;
+    static std::atomic<bool> closed;
+    closed = false;
+    std::thread([dk] { delete dk; closed = true; }).detach();
+    if (!wait_flag(closed, 3000)) h.ok = false;
+    return h;
+}
+
 void append_synced(const std::string& path, const std::string& line) {
     if (std::FILE* f = std::fopen(path.c_str(), "ab")) {
         std::fprintf(f, "%s\n", line.c_str());
@@ -277,10 +305,22 @@ BisectAllSummary run_bisect_all(const std::string& captures_dir, const std::stri
         }
     }
     const std::vector<kb::Variant> list = kb::variants();
+    const std::vector<std::string> skip = kb::inproc_skip(list);
     out.variants = list.size();
     const std::vector<std::string> caps = list_captures(captures_dir);
+    {   // which frames the run replays (a reader knows whether the hanging draw class is in the set at all)
+        std::string names;
+        for (const std::string& c : caps) names += (names.empty() ? "" : ",") + c;
+        say("DKB v=1 event=captures run=0 dir=\"" + kb::quote_safe(captures_dir) + "\" count=" + std::to_string(caps.size()) + " names=\"" +
+            kb::quote_safe(names) + "\"");
+    }
     for (std::size_t i = 0; i < list.size(); ++i) {
         const kb::Variant& v = list[i];
+        if (!skip[i].empty()) {   // the replay never reaches what this variant changes (split, movies, presenter, overlay, FSR)
+            say("DKB v=1 event=skip run=0 idx=" + std::to_string(i) + " id=" + v.id + " reason=" + skip[i]);
+            ++out.skipped;
+            continue;
+        }
         EnvScope scope(v.env);
         say(kb::format_start(0, i, list.size(), v, "inproc"));
         const std::uint64_t t0 = ms_now();
@@ -335,12 +375,21 @@ BisectAllSummary run_bisect_all(const std::string& captures_dir, const std::stri
                 say("DKB v=1 event=stop run=0 idx=" + std::to_string(i) + " reason=\"" + out.stop_why + "\"");
                 return out;
             }
+            const Health hc = health_check();   // even when the close returned: is the GPU free again?
+            say("DKB v=1 event=health run=0 after=" + v.id + " result=" + (hc.ok ? "ok" : "fail") + " ms=" + std::to_string(hc.ms));
+            if (!hc.ok) {
+                out.stopped = true;
+                out.stop_why = "gpu engine still busy after " + v.id + ": the rest needs the per-launch chain";
+                say("DKB v=1 event=stop run=0 idx=" + std::to_string(i) + " reason=\"" + out.stop_why + "\"");
+                return out;
+            }
         } else {
             delete dk;
         }
     }
     say("DKB v=1 event=done run=0 of=" + std::to_string(list.size()) + " ran=" + std::to_string(out.ran) + " ok=" + std::to_string(out.ok) +
-        " hang=" + std::to_string(out.hang) + " error=" + std::to_string(out.error) + " openfail=" + std::to_string(out.openfail));
+        " hang=" + std::to_string(out.hang) + " error=" + std::to_string(out.error) + " openfail=" + std::to_string(out.openfail) +
+        " skipped=" + std::to_string(out.skipped));
     return out;
 }
 

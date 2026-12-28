@@ -62,11 +62,16 @@ ProbeSummary run_probe(const std::string& log_path, const LineSink& on_line = {}
 // DkNvRenderer at `quality`: its env set (and restored after), the captures of `captures_dir` replayed (their first flip
 // read back), the result as DKB v=1 lines (relaunch=inproc, run=0) appended to `result_path` and synced. A fence timeout
 // is outcome=hang: the renderer is closed on a helper thread; when that does not return in 5 s the run stops there
-// (event=stop; the rest needs the per-launch chain). Blocks for the length of the run (Lab menu open, game paused).
+// (event=stop; the rest needs the per-launch chain). After any hang or error a health check (a fresh device, one clear
+// waited for at 1000 ms; event=health) must pass before the next variant, else the run stops: a hung channel can starve
+// every other one. Variants the replay never reaches are event=skip (dkbisect::inproc_skip). The captures are named
+// first (event=captures). Best effort: the per-launch chain stays the reliable vehicle. Blocks for the length of the run
+// (Lab menu open, game paused).
 struct BisectAllSummary {
     bool survive = false;             // destroying a stalled queue returned
     bool survive_recovered = false;   // SURVIVE=no, and releasing the stall let the destroy return
     std::size_t variants = 0, ran = 0, ok = 0, hang = 0, error = 0, openfail = 0;
+    std::size_t skipped = 0;          // not in the replay path (split, movies, presenter, overlay, FSR) or the same as one run
     bool stopped = false;             // a hung renderer could not be closed: the variants after it did not run
     std::string stop_why;
 };

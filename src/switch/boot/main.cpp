@@ -1010,16 +1010,20 @@ int main(int argc, char** argv) {
 #if NGB_HAVE_DEKO3D
 #if defined(NGB_DK_BISECT_BUILD) && NGB_DK_BISECT_BUILD
     constexpr bool dkb_build = true;
+    milestone("DK_BISECT_BUILD", "ngb-dkbisect-build=1");   // in this build only (the packaging guard looks for it)
 #else
     constexpr bool dkb_build = false;
 #endif
     {
         const AppletType at = appletGetAppletType();
-        g_dkb_how = envHasNextLoad() ? platform::dkbisect::Relaunch::Nro
-                    : (at == AppletType_Application || at == AppletType_SystemApplication) ? platform::dkbisect::Relaunch::Applet
-                                                                                             : platform::dkbisect::Relaunch::None;
-        // NGB_DKB_RELAUNCH=off (vehicle b2): never relaunch; the person reopens the game from HOME after each run.
-        if (const char* rl = std::getenv("NGB_DKB_RELAUNCH"); rl && !std::strcmp(rl, "off")) g_dkb_how = platform::dkbisect::Relaunch::None;
+        // NRO: chain-loads itself (envSetNextLoad). Installed title (the dbg NSP): the person reopens the game from HOME after each
+        // run (founder flow); NGB_DKB_RELAUNCH=applet tries appletRestartProgram instead, =off never relaunches.
+        const char* rl = std::getenv("NGB_DKB_RELAUNCH");
+        const bool app = at == AppletType_Application || at == AppletType_SystemApplication;
+        g_dkb_how = rl && !std::strcmp(rl, "off") ? platform::dkbisect::Relaunch::None
+                    : envHasNextLoad()           ? platform::dkbisect::Relaunch::Nro
+                    : app && rl && !std::strcmp(rl, "applet") ? platform::dkbisect::Relaunch::Applet
+                                                              : platform::dkbisect::Relaunch::None;
         g_dkb_argv0 = argv0;
         // The normal NRO renamed to ngb-dkbisect.nro acts as the bisect build (no rebuild for the hotfix).
         const std::string kNamed = "/ngb-dkbisect.nro";
@@ -1038,11 +1042,13 @@ int main(int argc, char** argv) {
             milestone("DK_BISECT", "variant=" + dkb.variant().id + " idx=" + std::to_string(dkb.index()) + " of=" +
                                        std::to_string(dkb.count()) + " run=" + std::to_string(dkb.run()) + " relaunch=" +
                                        platform::dkbisect::relaunch_name(g_dkb_how));
-            if (g_dkb_how == platform::dkbisect::Relaunch::None || dkb.manual())
-                dkb_text_screen(platform::dkbisect::kRelaunchMeMessage,
-                                "Variant " + std::to_string(dkb.index() + 1) + " of " + std::to_string(dkb.count()) + ". Launches left after this one: " +
-                                    std::to_string(dkb.left_after()) + ".\n  When the game closes, open it again from HOME.",
-                                false, 5000);
+            // The launch count at every start (5 s): which variant, how many are left, what to do when the game closes.
+            dkb_text_screen("DK-BISECT test run", "Launch " + std::to_string(dkb.index() + 1) + " of " + std::to_string(dkb.count()) + " (" +
+                                dkb.variant().id + "). Launches left after this one: " + std::to_string(dkb.left_after()) + ".\n\n  " +
+                                (g_dkb_how == platform::dkbisect::Relaunch::None || dkb.manual()
+                                     ? std::string(platform::dkbisect::kRelaunchMeMessage) + "\n  When the game closes, open it again from HOME."
+                                     : std::string("It restarts by itself after each run.")),
+                            false, 5000);
             // The hang watchdog, independent of the fence wait: flips (after the first) or main-loop passes stop for 8 s.
             std::thread([] {
                 for (;;) {
@@ -1829,12 +1835,13 @@ int main(int argc, char** argv) {
                 const gfx::NvQuality q = gfx::nv_quality_for(settings::resolve(session.applied(), to_settings(pres->mode())));
                 const sw::dktest::BisectAllSummary r =
                     sw::dktest::run_bisect_all(caps, pack, root + "/" + platform::dkbisect::kResultFile, q);
-                *d = std::to_string(r.ran) + "/" + std::to_string(r.variants) + " variants, " + std::to_string(r.hang) + " hang, " +
+                *d = std::to_string(r.ran) + "/" + std::to_string(r.variants) + " variants (" + std::to_string(r.skipped) + " skipped), " +
+                     std::to_string(r.hang) + " hang, " +
                      std::to_string(r.error) + " error, SURVIVE=" + (r.survive ? "yes" : "no") + (r.stopped ? ", stopped" : "");
                 diag_note("DKBISECT_ALL ran=" + std::to_string(r.ran) + " of=" + std::to_string(r.variants) + " ok=" + std::to_string(r.ok) +
                           " hang=" + std::to_string(r.hang) + " error=" + std::to_string(r.error) + " openfail=" + std::to_string(r.openfail) +
                           " survive=" + (r.survive ? "1" : "0") + " stopped=" + (r.stopped ? "1" : "0"));
-                return r.ran == r.variants && r.hang == 0 && r.error == 0 && r.openfail == 0;
+                return r.ran + r.skipped == r.variants && r.hang == 0 && r.error == 0 && r.openfail == 0;
             };
         }
 #endif

@@ -154,8 +154,11 @@ TEST(hard_hang_moves_on_and_chain_ends) {
     Chain d(sd, kRoot, three());
     CHECK(d.begin(true, Relaunch::Nro, 0) == Chain::Kind::Done && !d.active());
     CHECK(sd.count("DKB v=1 event=done run=4 of=3") == 1);
-    Chain e(sd, kRoot, three());   // started again after the end: the done screen, the line is not repeated
-    CHECK(e.begin(true, Relaunch::Nro, 0) == Chain::Kind::Done && sd.count("event=done") == 1);
+    Chain e(sd, kRoot, three());   // started again after the end: a normal start (the .done file keeps it from re-arming)
+    CHECK(e.begin(true, Relaunch::Nro, 0) == Chain::Kind::Off && sd.count("event=done") == 1);
+    sd.files.erase("/sd/app/dk-bisect-state.done.txt");   // deleted by hand: a new chain
+    Chain f(sd, kRoot, three());
+    CHECK(f.begin(true, Relaunch::Nro, 0) == Chain::Kind::Run && f.index() == 0);
 }
 
 TEST(state_file_only_chain_ends_into_a_normal_start) {
@@ -216,6 +219,22 @@ TEST(format_functions_for_the_in_process_run) {
     CHECK(format_note(0, 4, v.id, "SURVIVE=yes") == "DKB v=1 event=note run=0 idx=4 id=b04-msaa1-scale1 text=\"SURVIVE=yes\"");
 }
 
+TEST(in_process_skips_variants_the_replay_never_touches) {
+    const std::vector<Variant> l = {{"b00-msaa1", {{"NGB_DK_MSAA1", "1"}}},
+                                    {"b01-split0", {{"NGB_RENDER_SPLIT", "0"}}},
+                                    {"b02-msaa1+split", {{"NGB_RENDER_SPLIT", "0"}, {"NGB_DK_MSAA1", "1"}}},
+                                    {"b03-readback", {{"NGB_DK_PRESENT", "readback"}, {"NGB_DK_NOFSR", "1"}}},
+                                    {"b04-baseline", {}},
+                                    {"b05-nodepth", {{"NGB_DK_NODEPTH", "1"}}}};
+    const std::vector<std::string> s = inproc_skip(l);
+    CHECK(s[0].empty() && s[1] == "not-in-replay" && s[2] == "same-as=b00-msaa1" && s[3] == "not-in-replay" && s[4].empty() &&
+          s[5].empty());
+    const std::vector<std::string> real = inproc_skip(variants());
+    std::size_t run = 0;
+    for (const std::string& r : real) run += r.empty() ? 1 : 0;
+    CHECK(run >= 30 && run < real.size());   // the split / movie / present / overlay / FSR ones go
+}
+
 TEST(unreadable_state_restarts) {
     Sd sd;
     sd.files["/sd/app/dk-bisect-state.txt"] = "garbage";
@@ -230,10 +249,10 @@ TEST(unreadable_state_restarts) {
 TEST(variant_list) {
     const std::vector<Variant> v = variants();
     CHECK(v.size() >= 40);
-    CHECK(v[0].id == "b00-baseline" && v[0].env.empty());
-    // Launches 1-5: baseline, E2, VP alone, FF alone, MSAA 1 + scale 1.
-    CHECK(v[1].id == "b01-e2" && v[1].env.size() == 4 && v[2].id == "b02-vp-cpu" && v[3].id == "b03-ff-cpu" &&
-          v[4].id == "b04-msaa1-scale1" && v[5].id == "b05-bisect");
+    // Launches 1-5: bisect (names the op), E2, VP alone, FF alone, MSAA 1 + scale 1; the baseline last (re-confirm).
+    CHECK(v[0].id == "b00-bisect" && v[1].id == "b01-e2" && v[1].env.size() == 4 && v[2].id == "b02-vp-cpu" &&
+          v[3].id == "b03-ff-cpu" && v[4].id == "b04-msaa1-scale1");
+    CHECK(v.back().id.find("-baseline") != std::string::npos && v.back().env.empty());
     std::set<std::string> ids;
     bool keys_ok = true;
     for (std::size_t i = 0; i < v.size(); ++i) {

@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <cstring>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -25,22 +26,22 @@ std::vector<std::pair<std::string, std::string>> common_env() {
 }
 
 std::vector<Variant> variants() {
-    // Launches 1-5 answer the main question (supervisor order): the baseline; E2 (dk-hang-plan.md: CPU vertex programs and
-    // fixed function, no render split, MSAA 1); the VP and the FF parts alone; MSAA 1 with scale 1. Then the op-by-op
-    // bisect, the full minimal run, each part alone, E2 with one part back, the deko3d switches, the draw limits, depth,
-    // overlay, FSR, present path. Ids are numbered in this order (b00, b01, ...).
+    // Launches 1-5 answer the main question (each per-launch variant costs a manual relaunch, and three baseline hangs are
+    // already on record, dec27): the op-by-op bisect first (one launch names the op); E2 (dk-hang-plan.md: CPU vertex
+    // programs and fixed function, no render split, MSAA 1); the VP and the FF parts alone; MSAA 1 with scale 1. Then the
+    // full minimal run, each part alone, E2 with one part back, the deko3d switches, the draw limits, depth, overlay, FSR,
+    // present path, and the baseline last (a re-confirm). Ids are numbered in this order (b00, b01, ...).
     const Env vp0 = {{"NGB_PGRAPH_GPU_VP", "0"}}, ff_cpu = {{"NGB_PGRAPH_CPU_FF", "1"}}, split0 = {{"NGB_RENDER_SPLIT", "0"}},
               lit = {{"NGB_PGRAPH_SHADOWS", "lit"}}, movie0 = {{"NGB_PGRAPH_MOVIE", "0"}}, msaa1 = {{"NGB_DK_MSAA1", "1"}},
               scale1 = {{"NGB_DK_SCALE1", "1"}};
     const Env e2 = vp0 + ff_cpu + split0 + msaa1;
     const Env minimal = e2 + lit + movie0;
     std::vector<std::pair<std::string, Env>> l = {
-        {"baseline", {}},
+        {"bisect", {{"NGB_DK_BISECT", "1"}}},   // names the first op that never completes (DK_BISECT hang)
         {"e2", e2},
         {"vp-cpu", vp0},
         {"ff-cpu", ff_cpu},
         {"msaa1-scale1", msaa1 + scale1},
-        {"bisect", {{"NGB_DK_BISECT", "1"}}},   // names the first op that never completes (DK_BISECT hang)
         {"minimal", minimal},
         {"vp-ff-cpu", vp0 + ff_cpu},
         {"split0", split0},
@@ -75,6 +76,7 @@ std::vector<Variant> variants() {
     l.push_back({"nofsr", {{"NGB_DK_NOFSR", "1"}}});
     l.push_back({"present-readback", {{"NGB_DK_PRESENT", "readback"}}});
     l.push_back({"minimal-readback", minimal + Env{{"NGB_DK_PRESENT", "readback"}, {"NGB_DK_NOFSR", "1"}, {"NGB_DK_OVERLAY", "cpu"}}});
+    l.push_back({"baseline", {}});   // re-confirm, last
     std::vector<Variant> v;
     for (std::size_t i = 0; i < l.size(); ++i) {
         char id[48];
@@ -123,6 +125,35 @@ bool StdioIo::append(const std::string& path, const std::string& line) {
 bool StdioIo::remove(const std::string& path) { return std::remove(path.c_str()) == 0; }
 
 void StdioIo::set_env(const std::string& name, const std::string& value) { setenv(name.c_str(), value.c_str(), 1); }
+
+bool replay_irrelevant_key(const std::string& k) {
+    for (const char* x : {"NGB_RENDER_SPLIT", "NGB_PGRAPH_MOVIE", "NGB_DK_PRESENT", "NGB_DK_OVERLAY", "NGB_DK_NOFSR"})
+        if (k == x) return true;
+    return false;
+}
+
+std::vector<std::string> inproc_skip(const std::vector<Variant>& list) {
+    std::vector<std::string> out(list.size());
+    std::vector<std::pair<Env, std::string>> seen;   // the reduced env of each variant that runs
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        Env r;
+        for (const auto& kv : list[i].env)
+            if (!replay_irrelevant_key(kv.first)) r.push_back(kv);
+        std::sort(r.begin(), r.end());
+        const bool reduced = r.size() != list[i].env.size();
+        if (reduced && r.empty()) {
+            out[i] = "not-in-replay";
+            continue;
+        }
+        for (const auto& s : seen)
+            if (s.first == r) {
+                out[i] = "same-as=" + s.second;
+                break;
+            }
+        if (out[i].empty()) seen.push_back({r, list[i].id});
+    }
+    return out;
+}
 
 const char* relaunch_name(Relaunch r) { return r == Relaunch::Nro ? "nro" : r == Relaunch::Applet ? "applet" : "none"; }
 
@@ -200,7 +231,8 @@ Chain::Kind Chain::begin(bool build_flag, Relaunch how, std::int64_t now_ms) {
     kind_ = Kind::Off;
     const std::string sp = path(kStateFile);
     const bool have = io_.exists(sp);
-    if (!have && !build_flag) return kind_;
+    // The bisect build arms the chain by itself on a first start (no state file and no finished chain: dk-bisect-state.done.txt).
+    if (!have && (!build_flag || io_.exists(path(kStateDoneFile)))) return kind_;
     std::string text;
     if (!have || !io_.read(sp, &text) || !State::parse(text, &state_)) state_ = State{};   // new, or unreadable: from the start
     ++state_.run;
@@ -211,12 +243,9 @@ Chain::Kind Chain::begin(bool build_flag, Relaunch how, std::int64_t now_ms) {
             state_.done_logged = true;
             io_.append(path(kResultFile), "DKB v=1 event=done run=" + std::to_string(state_.run) + " of=" + std::to_string(list_.size()));
         }
-        if (build_flag) {
-            io_.write(sp, state_.serialize());
-        } else {   // a normal package: the next start is a normal one
-            io_.write(path(kStateDoneFile), state_.serialize());
-            io_.remove(sp);
-        }
+        // The next start is a normal one (the bisect build too: the .done file keeps it from arming again).
+        io_.write(path(kStateDoneFile), state_.serialize());
+        io_.remove(sp);
         return kind_;
     }
     idx_ = state_.next;

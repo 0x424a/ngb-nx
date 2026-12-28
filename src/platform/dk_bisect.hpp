@@ -16,9 +16,9 @@
 //                first) stop for hang_ms (8 s), or nothing reached a first flip within boot_ms + hang_ms.
 //   end()        appends the end line once (whoever is first: main loop or watchdog), synced. The front end then
 //                relaunches (NRO: envSetNextLoad; NSP: appletRestartProgram) and leaves at once (_exit).
-// Done (every variant ran): begin() returns Done and appends the done line once; the front end shows kDoneMessage. When
-// only the state file turned the chain on (a normal package), it is renamed dk-bisect-state.done.txt then, so the next
-// start is a normal one; the bisect build / ngb-dkbisect.nro keeps showing the done screen.
+// Done (every variant ran): begin() returns Done and appends the done line; the front end shows kDoneMessage. The state
+// file is renamed dk-bisect-state.done.txt, so the next start is a normal one (the bisect build and ngb-dkbisect.nro arm
+// a new chain only when neither file exists: delete the .done file to run it again).
 //
 // Line format (v=1; D-infra's ~/ngb-local/switch-remote/dkb-parse.py reads it). Quoted values never hold '"':
 //   DKB v=1 event=start run=<R> idx=<i> of=<N> id=<id> relaunch=<nro|applet|none> env="K=V;K=V"
@@ -59,6 +59,11 @@ std::vector<Variant> variants();
 // Set for every variant on top of its own env: deko3d, and a 2 s hang probe so a fence timeout (3 s) ends before the
 // 8 s watchdog.
 std::vector<std::pair<std::string, std::string>> common_env();
+// The in-process run (Lab "DK-BISECT run all") replays captures offscreen: no render split, upload ring, movie stream,
+// presenter, overlay or movie FSR. A variant whose env differs from the baseline only in those keys, or only in them from
+// a variant already run, tells nothing there: inproc_skip() gives the reason ("not-in-replay", "same-as=<id>"), else "".
+bool replay_irrelevant_key(const std::string& key);
+std::vector<std::string> inproc_skip(const std::vector<Variant>& list);
 
 // "ngb-dk-bisect 1", "next=<i>", "run=<r>".
 struct State {
