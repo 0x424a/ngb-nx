@@ -388,6 +388,7 @@ private:
     DkExperiments exp_;
     std::uint32_t ubo_align_ = DK_UNIFORM_BUF_ALIGNMENT, code_align_ = DK_SHADER_CODE_ALIGNMENT, cmd_slice_ = kCmdSlice;
     std::int64_t fence_timeout_ns_ = kFenceTimeoutNs;
+    std::int64_t base_fence_ns_ = kFenceTimeoutNs;   // the cap outside BISECT (kFenceTimeoutNs, or NGB_DK_FENCE_MS)
     bool upload_since_draw_ = false;
     std::uint64_t frame_draws_ = 0, limited_draws_ = 0;
     struct OpRec {

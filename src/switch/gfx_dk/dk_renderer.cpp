@@ -238,7 +238,10 @@ bool DkNvRenderer::open() {
     if (cmd_slice_ > kCmdRegion / 4) cmd_slice_ = kCmdRegion / 4;
     for (int i = 0; i < kMaxCtx && cmd_slices_[i].slice_bytes() != cmd_slice_; ++i)   // NGB_DK_CMD_SLICE_KB only
         cmd_slices_[i] = CmdMemSlices(kCmdRegion, cmd_slice_, (kCmdRegion / cmd_slice_) * 3 / 4, static_cast<std::uint32_t>(i) * kCmdRegion);
-    fence_timeout_ns_ = exp_.bisect ? static_cast<std::int64_t>(exp_.bisect_ms) * 1000000 : kFenceTimeoutNs;
+    // NGB_DK_FENCE_MS (test-only): another cap than 3 s, for emulators whose GPU stalls seconds on host shader compiles
+    // (Ryubing: a level load past 3 s fell back mid-route; the console loads the same level within it).
+    base_fence_ns_ = exp_.fence_ms ? static_cast<std::int64_t>(exp_.fence_ms) * 1000000 : kFenceTimeoutNs;
+    fence_timeout_ns_ = exp_.bisect ? static_cast<std::int64_t>(exp_.bisect_ms) * 1000000 : base_fence_ns_;
     bisect_ops_.store(0);
     bisect_last_ok_.store(-1);
     probe_queue_error_.store(-1);
@@ -1212,7 +1215,7 @@ bool DkNvRenderer::wait_ctx(int i) {
         if (n % 250 == 0) bisect_log("DK_BISECT ok ops=" + std::to_string(n));
         if (n >= exp_.bisect) {
             bisect_log("DK_BISECT done ops=" + std::to_string(n) + " (no hang in the bisected ops; normal fence timeout from here)");
-            fence_timeout_ns_ = kFenceTimeoutNs;
+            fence_timeout_ns_ = base_fence_ns_;
         }
     }
     reap();   // retired targets whose last submit is done
