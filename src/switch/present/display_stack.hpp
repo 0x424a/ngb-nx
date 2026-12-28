@@ -80,6 +80,10 @@ public:
     // Stops the deko3d consumer (before the renderer stops: no presented image may still be read). The presenter stays until the
     // stack goes (the exit path closes it). Idempotent; does nothing when open_deko3d was not used.
     void release_deko3d();
+    // RC16.2 exit order: the deko3d presenter (its queue and swapchain live on the RENDERER's device) closes while that
+    // device still exists, i.e. before GameFrames::stop() destroys the renderer. Closing it after (as until RC16.1) made
+    // dkQueueWaitIdle kick off on a destroyed device: deko3d aborts (diagAbortWithResult) at every deko3d exit. Idempotent.
+    void close_deko3d();
     // RC16 black-screen guard: leaves the deko3d presenter (its picture is the broken part) for the framebuffer one, to show
     // a notice before the run exits. Returns the presenter now in use (the framebuffer one, or null when it does not open).
     present::Presenter* notice_on_framebuffer(present::OutputMode mode);
