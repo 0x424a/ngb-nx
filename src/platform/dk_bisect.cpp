@@ -42,6 +42,7 @@ std::vector<Variant> variants() {
         {"vp-cpu", vp0},
         {"ff-cpu", ff_cpu},
         {"msaa1-scale1", msaa1 + scale1},
+        {"vp-lowmem", {{"NGB_DK_VP", "lowmem"}}},   // the VP interpreter with less local memory (glsl_vk_to_dk.py --vp-lowmem)
         {"minimal", minimal},
         {"vp-ff-cpu", vp0 + ff_cpu},
         {"split0", split0},

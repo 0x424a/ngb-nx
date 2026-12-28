@@ -25,6 +25,7 @@
 #include "pgraph_spec_key.h"
 #include "pgraph_vert_dksh.h"
 #include "pgraph_vp_vert_dksh.h"
+#include "pgraph_vp_lowmem_vert_dksh.h"   // NGB_DK_VP=lowmem (glsl_vk_to_dk.py --vp-lowmem)
 
 namespace ngb::sw {
 
@@ -270,10 +271,13 @@ bool DkNvRenderer::open() {
     ok_ = true;   // debug_cb clears it on any error below
     // Scratch (local memory) per warp: the most any built-in program needs (the uber combiner spills its dynamically
     // indexed state there), fixed when the queue is made. Combiner-pack programs that need more are not loaded.
+    // NGB_DK_VP=lowmem: the vertex-program interpreter with less local memory; the scratch is sized from the set loaded.
+    const unsigned char* const vp_code = exp_.vp_lowmem ? kPgraphVpLowmemVertDksh : kPgraphVpVertDksh;
+    const std::size_t vp_size = exp_.vp_lowmem ? sizeof kPgraphVpLowmemVertDksh : sizeof kPgraphVpVertDksh;
     std::uint32_t need = 0;
     for (const auto& [code, bytes] : {std::pair{kPgraphVertDksh, sizeof kPgraphVertDksh}, std::pair{kPgraphFragDksh, sizeof kPgraphFragDksh},
                                       std::pair{kPgraphFfVertDksh, sizeof kPgraphFfVertDksh},
-                                      std::pair{kPgraphVpVertDksh, sizeof kPgraphVpVertDksh},
+                                      std::pair{vp_code, vp_size},
                                       std::pair{kPgraphBumpFragDksh, sizeof kPgraphBumpFragDksh},
                                       std::pair{kFsrVertDksh, sizeof kFsrVertDksh}, std::pair{kFsrEasuFragDksh, sizeof kFsrEasuFragDksh},
                                       std::pair{kFsrRcasFragDksh, sizeof kFsrRcasFragDksh}}) {
@@ -336,7 +340,7 @@ bool DkNvRenderer::open() {
     stamp_start();
     if (!load_shader(kPgraphVertDksh, sizeof kPgraphVertDksh, &vs_) || !load_shader(kPgraphFragDksh, sizeof kPgraphFragDksh, &fs_) ||
         !load_shader(kPgraphFfVertDksh, sizeof kPgraphFfVertDksh, &ff_vs_) ||
-        !load_shader(kPgraphVpVertDksh, sizeof kPgraphVpVertDksh, &vp_vs_) ||
+        !load_shader(vp_code, vp_size, &vp_vs_) ||
         !load_shader(kPgraphBumpFragDksh, sizeof kPgraphBumpFragDksh, &bump_fs_) ||
         !load_shader(kFsrVertDksh, sizeof kFsrVertDksh, &fsr_vs_) || !load_shader(kFsrEasuFragDksh, sizeof kFsrEasuFragDksh, &easu_fs_) ||
         !load_shader(kFsrRcasFragDksh, sizeof kFsrRcasFragDksh, &rcas_fs_) || !ok_)

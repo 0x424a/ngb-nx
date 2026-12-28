@@ -53,6 +53,7 @@ def main(argv):
         "pgraph_bump_frag_dksh.h": header("kPgraphBumpFragDksh", standin("pgraph_bump.frag", True)),
         "pgraph_ff_vert_dksh.h": header("kPgraphFfVertDksh", standin("pgraph_ff.vert", False)),
         "pgraph_vp_vert_dksh.h": header("kPgraphVpVertDksh", standin("pgraph_vp.vert", False)),
+        "pgraph_vp_lowmem_vert_dksh.h": header("kPgraphVpLowmemVertDksh", standin("pgraph_vp_lowmem.vert", False)),
         "pgraph_fsr_dksh.h": header("kFsrVertDksh", standin("fsr.vert", False)) +
                              header("kFsrEasuFragDksh", standin("fsr_easu.frag", True)) +
                              header("kFsrRcasFragDksh", standin("fsr_rcas.frag", True)),

@@ -176,6 +176,10 @@ int main() {
         check(!bad.any() && bad.error == "SCRATCH_KB+CMD_SLICE_KB+BARRIER+UBO_ALIGN" && bad.line() == " exp=ignored:" + bad.error,
               "experiments: bad values are ignored and named");
         check(from({{"NGB_DK_BARRIER", "upload"}}).barrier == DkExperiments::kBarrierUpload, "experiments: BARRIER=upload");
+        const DkExperiments vpl = from({{"NGB_DK_VP", "lowmem"}});
+        check(vpl.vp_lowmem && vpl.line() == " exp=vp:lowmem" && !from({{"NGB_DK_VP", "plain"}}).any() &&
+                  from({{"NGB_DK_VP", "mid"}}).error == "VP",
+              "experiments: NGB_DK_VP=plain|lowmem");
     }
     {   // DK_PERF (dk_perf.hpp): classes, per-flip averages, only classes with data listed
         using ngb::sw::DkPerf;
