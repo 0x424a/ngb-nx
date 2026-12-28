@@ -53,7 +53,7 @@ constexpr unsigned kTitleFlips = 30;       // TitleFrame: this many renderer fli
 const char* boot_stage_name(BootStage s);  // "Start", "Files", ...
 uint64_t boot_progress_now_ms();           // the clock the snapshot's times use (steady, ms)
 
-// boot-ui.log at `path` (absolute, e.g. sdmc:/switch/ngb-switch/boot-ui.log); a file over 512 KiB is moved to
+// boot-ui.log at `path` (absolute, e.g. sdmc:/switch/ngb-nx/boot-ui.log); a file over 512 KiB is moved to
 // <path>.old first. Writes "----" and the self-test line "LOG OK path=<path>". When `path` cannot be written and
 // `fallback` is set, the same at `fallback`. Returns false when neither works (boot_progress_log_status() says why);
 // boot-stage.txt goes next to the log that worked.

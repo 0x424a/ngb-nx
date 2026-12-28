@@ -56,7 +56,7 @@ They are restated here only where needed, with their original source URLs.
    lifted C  +  upstream runtime/renderer (fetched)  +  OUR Switch platform layer (this repo)
         │ 4. link → ngb-switch.nro  (contains the game's recompiled code → stays local)
         ▼
- copy to the user's own SD card: /switch/ngb-switch/{ngb-switch.nro, disc/, data/, settings.toml}
+ copy to the user's own SD card: /switch/ngb-nx/{ngb-switch.nro, disc/, data/, settings.toml}
         │ 5. at run time: game files read from SD, saves written to data/, shader/pipeline
         │    caches built on the console (never shipped)
         ▼

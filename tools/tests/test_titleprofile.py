@@ -15,7 +15,7 @@ class TitleProfileTests(unittest.TestCase):
         self.assertEqual(forwarder.TITLE_NAME, "Ninja Gaiden Black")
         self.assertEqual(forwarder.AUTHOR, "ngb-switch contributors")
         self.assertEqual(forwarder.NSP_NAME, "ngb-switch.nsp")
-        self.assertEqual(forwarder.NRO_PATH, "sdmc:/switch/ngb-switch/ngb-switch.nro")
+        self.assertEqual(forwarder.NRO_PATH, "sdmc:/switch/ngb-nx/ngb-switch.nro")
         self.assertEqual(forwarder.TITLE_SEED, "ngb-switch-title:v1")
         self.assertEqual(forwarder.REPO_ICON, os.path.join(paths.REPO_ROOT, "assets", "icon", "ngb-icon.jpg"))
         want = os.path.join(paths.REPO_ROOT, "docs", "known-hashes.md")

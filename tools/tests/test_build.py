@@ -157,7 +157,7 @@ class Driver(unittest.TestCase):
         nro = fake_nro(os.path.join(self.tmp, "dev", "ngb-switch.nro"))
         code, text = self.run_build(only="package", nro=nro)
         self.assertEqual(code, 0, text)
-        app = os.path.join(self.out, "dist", "sd", "switch", "ngb-switch")
+        app = os.path.join(self.out, "dist", "sd", "switch", "ngb-nx")
         self.assertTrue(os.path.isfile(os.path.join(app, "game", "media", "intro.txt")))
         with open(os.path.join(self.out, "dist", "MANIFEST.json")) as fh:
             self.assertIn(tk.COMMIT, json.dumps(json.load(fh)["provenance"]))

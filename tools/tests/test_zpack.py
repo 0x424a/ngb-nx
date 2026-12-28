@@ -224,7 +224,7 @@ class PackageCompress(Base):
             rep = package.assemble(work, game_mode="compress", cache_dir=os.path.join(self.tmp, "cache"))
         finally:
             zpack.find_backend = orig
-        game = os.path.join(work, "dist", "sd", "switch", "ngb-switch", "game")
+        game = os.path.join(work, "dist", "sd", "switch", "ngb-nx", "game")
         for rel, data in files.items():
             p = os.path.join(game, rel)
             self.assertTrue(zpack.is_container(p))

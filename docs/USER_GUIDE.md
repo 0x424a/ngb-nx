@@ -70,9 +70,9 @@ tools/ngb build --input ~/ngb-local/disc/NGB.iso --out ~/ngb-local/build
 When the build finishes, copy **the contents** of `~/ngb-local/build/dist/sd/` to the root of your SD card. You get:
 
 ```
-sdmc:/switch/ngb-switch/ngb-switch.nro
-sdmc:/switch/ngb-switch/game/default.xbe   (and the rest of your disc files)
-sdmc:/switch/ngb-switch/saves/  cache/  logs/
+sdmc:/switch/ngb-nx/ngb-switch.nro
+sdmc:/switch/ngb-nx/game/default.xbe   (and the rest of your disc files)
+sdmc:/switch/ngb-nx/saves/  cache/  logs/
 ```
 
 Launch it from the homebrew menu opened **through a game title** (application mode), not from the Album: other
@@ -94,7 +94,7 @@ tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir ~/ngb-switch-pa
   INSTALL.txt         copying, launching, the Minus+R menu, settings, where saves and logs live
   TEST-CHECKLIST.txt  what to try on the console, how to report, the NRO sha256 and size
   MANIFEST.json       sizes and SHA-256 of every file, toolkit commit, toolchain image (no game data)
-  switch-sd/          copy its CONTENTS to the SD card root: switch/ngb-switch/{ngb-switch.nro, settings.toml,
+  switch-sd/          copy its CONTENTS to the SD card root: switch/ngb-nx/{ngb-switch.nro, settings.toml,
                       game/, saves/, cache/, logs/}
 ```
 
@@ -154,7 +154,7 @@ scale and internal resolution (the size the game draws at, for example 1080x720 
 1920x1080 docked), where the picture sits (full 16:9 or a 4:3 box with black bars), frame-rate lock, preset, anti-aliasing,
 anisotropy, then the live numbers: game fps (how often the game finishes a frame), game speed, presenter fps, CPU and GPU ms, and
 the CPU / GPU / EMC clocks read back from the console. The game is paused while the menu is open, so the live numbers are the last
-ones measured while it ran. Widescreen is read when the game starts: change it, save, and restart. Sound since rc12: volume changes glide instead of jumping, the correction that keeps the sound and console clocks together moves slowly and does not overshoot after a hitch, and a sound break is a short fade to silence instead of a replay. All three are on by default; a line in `ngb-env.txt` (in `switch/ngb-switch/` on the SD card; these three are not on the Settings > Lab page) gives the rc11 behaviour back: `NGB_APU_DECLICK=0`, `NGB_APU_DRIFT=v1`, `NGB_APU_CONCEAL=replay`. Every option in the menu does something: master volume scales the sound live, camera sensitivity and Invert Y change the right stick (the
+ones measured while it ran. Widescreen is read when the game starts: change it, save, and restart. Sound since rc12: volume changes glide instead of jumping, the correction that keeps the sound and console clocks together moves slowly and does not overshoot after a hitch, and a sound break is a short fade to silence instead of a replay. All three are on by default; a line in `ngb-env.txt` (in `switch/ngb-nx/` on the SD card; these three are not on the Settings > Lab page) gives the rc11 behaviour back: `NGB_APU_DECLICK=0`, `NGB_APU_DRIFT=v1`, `NGB_APU_CONCEAL=replay`. Every option in the menu does something: master volume scales the sound live, camera sensitivity and Invert Y change the right stick (the
 camera) before the game sees it. Shadows (Graphics) turns the game's real shadows on or off at once (on by default). V-Sync, Bloom, Post-processing, Lower detail and the game's HUD switch are not in the menu because this
 build cannot honour them; their keys stay in `settings.toml` so older files still load ([SETTINGS.md section 11](architecture/SETTINGS.md)).
 
@@ -299,7 +299,7 @@ The part of the port that reads the game's graphics command stream can take runs
 word by word. It uses less CPU on the console's CPU thread and is meant to give the same picture and sound bit for bit
 (checked on the Mac harness by comparing frames and audio). **It is on by default in RC13.** If you suspect it (a visual
 glitch or a hang that older builds did not have), switch it off with the line `NGB_PUSHER_FAST=0` in `ngb-env.txt`
-(`switch/ngb-switch/` on the SD card); `=1` forces it on. Its CPU benefit on a console has not been measured yet.
+(`switch/ngb-nx/` on the SD card); `=1` forces it on. Its CPU benefit on a console has not been measured yet.
 
 ## Troubleshooting
 

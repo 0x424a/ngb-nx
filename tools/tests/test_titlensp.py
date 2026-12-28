@@ -61,7 +61,7 @@ class Units(unittest.TestCase):
         text = open(p, encoding="utf-8").read()
         self.assertNotRegex(text, r"@[A-Z_]+@")
         for needle in ("0.9.0-rc10", "ngb-switch-0.9.0-rc10.nsp", "10 bytes", "ab" * 32, "0x" + t.title_id().upper(),
-                       "exFAT", "DBI", "sigpatches", "second time", "sdmc:/switch/ngb-switch", "boot-ui.log", "Fallback"):
+                       "exFAT", "DBI", "sigpatches", "second time", "sdmc:/switch/ngb-nx", "boot-ui.log", "Fallback"):
             self.assertIn(needle, text)
         self.assertIn(b"\r\n", open(p, "rb").read())
 

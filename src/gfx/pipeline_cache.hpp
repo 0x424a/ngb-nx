@@ -2,9 +2,10 @@
 // ngb-switch gfx: shader / pipeline cache storage (RENDERER.md §7).
 //
 // Layout on the SD card (runtime only; cache contents are game-derived and are never committed or shipped):
-//   sdmc:/switch/ngb-switch/cache/<epoch>/modules.bin    L1  ShaderKey -> SPIR-V / DKSH bytes      magic NGBM
-//   sdmc:/switch/ngb-switch/cache/<epoch>/pipelines.bin  L2  VkPipelineCache blob (one record)      magic NGBP
-//   sdmc:/switch/ngb-switch/cache/<epoch>/recipes.bin    L3  prewarm list (keys + rebuild state)    magic NGBR
+//   sdmc:/switch/ngb-nx/cache/<epoch>/modules.bin    L1  ShaderKey -> SPIR-V / DKSH bytes      magic NGBM
+//   sdmc:/switch/ngb-nx/cache/<epoch>/pipelines.bin  L2  VkPipelineCache blob (one record)      magic NGBP
+//   sdmc:/switch/ngb-nx/cache/<epoch>/recipes.bin    L3  prewarm list (keys + rebuild state)    magic NGBR
+//   (the folder name: platform/sd_root.hpp)
 // <epoch> = hex of SHA-256 over translator, IR, uber-shader and our versions, backend id, driver identity and
 // the title hash. Any change starts a new directory; older ones are pruned after a successful prewarm.
 //
@@ -12,6 +13,7 @@
 // u64 reserved}, little-endian, then records {u64 key_lo, u64 key_hi, u32 len, bytes}. Records are written
 // least-recently-used first, so the LRU order survives a restart without a per-record field.
 #pragma once
+#include "../platform/sd_root.hpp"
 #include "cache_fs.hpp"
 #include "hash.hpp"
 
@@ -25,7 +27,7 @@
 
 namespace ngb::gfx {
 
-constexpr const char* kSdCacheRoot = "sdmc:/switch/ngb-switch/cache";
+constexpr const char* kSdCacheRoot = "sdmc:/switch/" NGB_SD_ROOT_NAME "/cache";   // platform/sd_root.hpp
 constexpr std::uint16_t kCacheFileVersion = 1;
 constexpr std::uint64_t kCacheReadCap = 256ull * 1024 * 1024;  // RENDERER.md §7.2
 constexpr std::size_t kCacheHeaderBytes = 32;

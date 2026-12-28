@@ -37,7 +37,7 @@ that machine. This page describes that journey from the player's side.
    [8]  lift ............... toolkit lifter -> gen/                   available
    [9]  apply-annotations .. local hook split of gen/                 available
    [10] switch-build ....... devkitA64 -> build/ngb-switch.nro        lifted C + src/recomp_rt + src/ (ADR 0022)
-   [11] package ............ -> dist/sd/switch/ngb-switch/            available
+   [11] package ............ -> dist/sd/switch/ngb-nx/            available
 ```
 
 `ngb build` runs the stages in order and records each one in `<out>/state.json` with a fingerprint of its inputs
@@ -235,7 +235,7 @@ dist/
   MANIFEST.json            sizes, .nro SHA-256, input SHA-256, toolkit commit, warnings
   README.txt               where to copy it; do not share it
   sd/                      copy the CONTENTS of this folder to the SD card root
-    switch/ngb-switch/
+    switch/ngb-nx/
       ngb-switch.nro
       game/                the player's own disc files
       saves/  cache/  logs/  (empty; the game fills them)

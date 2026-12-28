@@ -81,7 +81,7 @@ TEST(epoch_changes_with_every_input) {
     b.translator_version = "a";
     b.ir_version = "bc";
     CHECK(cache_epoch(a) != cache_epoch(b));
-    CHECK(epoch_dir(kSdCacheRoot, base) == std::string("sdmc:/switch/ngb-switch/cache/") + base);
+    CHECK(epoch_dir(kSdCacheRoot, base) == std::string("sdmc:/switch/ngb-nx/cache/") + base);   // platform/sd_root.hpp
 }
 
 TEST(versioned_keys) {

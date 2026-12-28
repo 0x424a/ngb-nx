@@ -2,7 +2,9 @@
 #include "atomic_save.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -80,6 +82,31 @@ RecoverAction recover_save(IFileOps& fs, const std::string& path) {
     }
     if (fs.exists(tmp)) return fs.remove_file(tmp) ? RecoverAction::RemovedTmp : RecoverAction::Failed;  // first save never committed
     return RecoverAction::Nothing;
+}
+
+bool prepare_root(const std::string& root, std::string* err) {
+    PosixFileOps fs;
+    auto fail = [&](const std::string& path) {
+        if (err) *err = path + " (" + (errno ? std::strerror(errno) : "unknown error") + ")";
+        return false;
+    };
+    errno = 0;
+    if (!fs.make_dirs(root)) return fail(root);
+    for (const char* d : {"saves", "logs", "cache"}) {
+        errno = 0;
+        if (!fs.make_dirs(root + "/" + d)) return fail(root + "/" + d);
+    }
+    const std::string probe = root + "/.ngb-write-probe";
+    const uint8_t data[4] = {'n', 'g', 'b', '\n'};
+    errno = 0;
+    std::vector<uint8_t> back;
+    if (!fs.write_file(probe, data, sizeof data) || !fs.read_file(probe, back) || back.size() != sizeof data) {
+        fs.remove_file(probe);
+        return fail(probe);
+    }
+    errno = 0;
+    if (!fs.remove_file(probe)) return fail(probe);
+    return true;
 }
 
 bool PosixFileOps::make_dirs(const std::string& dir) {

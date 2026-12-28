@@ -395,7 +395,7 @@ class PackageVerify(V2Base):
                                              zpack_version=version)
 
     def app(self, *rel):
-        return os.path.join(self.pdir, "switch-sd", "switch", "ngb-switch", *rel)
+        return os.path.join(self.pdir, "switch-sd", "switch", "ngb-nx", *rel)
 
     def test_default_is_v2_and_version_1_switches_it_off(self):
         self.assertEqual(self.package.ZPACK_DEFAULT_VERSION, 2)

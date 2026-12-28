@@ -38,7 +38,7 @@ struct ReplaySummary {
 // Replays every <captures_dir>/*.ngbcap (sorted by name) on deko3d and judges its first flip against
 // <capture>.ngbcap.ref.pam (or <capture>.ref.pam) beside it, by the rule of src/gfx/capture_check.hpp (the Mac's
 // ngb-dk-replay rule). captures_dir: "romfs:/ngb/test/captures", or "<sd root>/captures" when the caller prefers it.
-// log_path: e.g. "sdmc:/switch/ngb-switch/logs/dkreplay.log" (its folder is created; the file is overwritten).
+// log_path: e.g. "sdmc:/switch/ngb-nx/logs/dkreplay.log" (its folder is created; the file is overwritten).
 // pack_path: the deko3d combiner pack to load first (empty or missing: the uber shader for every combiner).
 ReplaySummary run_replay(const std::string& captures_dir, const std::string& log_path, const std::string& pack_path = {},
                          const LineSink& on_line = {});
@@ -53,7 +53,7 @@ struct ProbeSummary {
 
 // The console-only checks of the deko3d probe (src/switch/dkprobe/probe_checks.hpp, handoff gap 8: front-face winding
 // and origin, depth sampling of a zeta buffer, raw draws with no vertex-buffer bind, the timestamp unit) on synthetic
-// scenes only. log_path: e.g. "sdmc:/switch/ngb-switch/logs/dkprobe.log".
+// scenes only. log_path: e.g. "sdmc:/switch/ngb-nx/logs/dkprobe.log".
 ProbeSummary run_probe(const std::string& log_path, const LineSink& on_line = {});
 
 // DK-BISECT run all (vehicle b1, RC16 deko3d hang; platform/dk_bisect.hpp): first the SURVIVE probe (a queue stalled on

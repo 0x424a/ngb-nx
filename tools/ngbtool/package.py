@@ -6,7 +6,7 @@ Layout (docs/architecture/PLATFORM_LAYER.md section 4), built under `<work>/dist
       MANIFEST.json            what was packaged: sizes, SHA-256 of the .nro, input hash, toolkit commit
       README.txt               where to copy it, and the legal reminder
       sd/                      copy the *contents* of this folder to the root of the SD card
-        switch/ngb-switch/
+        switch/ngb-nx/
           ngb-switch.nro
           game/                the player's own extracted disc files
           saves/               empty; the game writes UDATA and TDATA here
@@ -34,7 +34,7 @@ from . import paths, switchbuild, zpack
 from . import recipes as recipes_mod
 from . import version as version_mod
 
-APP_DIR = ("switch", "ngb-switch")
+APP_DIR = ("switch", "ngb-nx")
 NRO_NAME = "ngb-switch.nro"
 EMPTY_DIRS = ("saves", "cache", "logs")
 NRO_MAGIC_OFFSET = 0x10
@@ -131,8 +131,8 @@ def _place(src: str, dst: str, mode: str) -> None:
 README = """ngb-switch: your own build, for your own console
 
 Copy everything inside the sd/ folder to the root of your SD card, so that you get
-  sdmc:/switch/ngb-switch/ngb-switch.nro
-  sdmc:/switch/ngb-switch/game/default.xbe   (and the rest of your disc files)
+  sdmc:/switch/ngb-nx/ngb-switch.nro
+  sdmc:/switch/ngb-nx/game/default.xbe   (and the rest of your disc files)
 
 Launch it from the homebrew menu started through a game title (application mode), not from the Album:
 applet mode does not leave enough memory.
@@ -170,7 +170,7 @@ def assemble(work_dir: str, nro: Optional[str] = None, game_files: Optional[str]
     if game_mode != "skip":
         if not os.path.isfile(os.path.join(game_files, "default.xbe")):
             raise PackageError("no default.xbe in %s: run the extract stage first, or pass --game-files skip and "
-                               "copy your disc files into switch/ngb-switch/game/ yourself" % game_files)
+                               "copy your disc files into switch/ngb-nx/game/ yourself" % game_files)
         problems = [p for p in check_tree(game_files) if p.startswith("error")]
         if problems:
             raise PackageError("the game files cannot be copied to an SD card as they are:\n  " + "\n  ".join(problems))
@@ -213,7 +213,7 @@ def assemble(work_dir: str, nro: Optional[str] = None, game_files: Optional[str]
                     rep.bytes += os.path.getsize(sp)
         rep.warnings = [p for p in check_tree(os.path.join(tmp, "sd")) if p.startswith("warning")]
         manifest = {
-            "layout": "sd/switch/ngb-switch (docs/architecture/PLATFORM_LAYER.md section 4)",
+            "layout": "sd/switch/ngb-nx (docs/architecture/PLATFORM_LAYER.md section 4)",
             "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "nro_sha256": _sha256(nro),
             "nro_bytes": os.path.getsize(nro),
@@ -245,7 +245,7 @@ def assemble(work_dir: str, nro: Optional[str] = None, game_files: Optional[str]
 #       TEST-CHECKLIST.txt     what to try on the console, how to report, NRO sha256 and size
 #       MANIFEST.json          sizes, SHA-256 of every file, toolkit commit, toolchain image; no game bytes
 #       switch-sd/             copy its CONTENTS to the root of the SD card
-#         switch/ngb-switch/
+#         switch/ngb-nx/
 #           ngb-switch.nro     the only copy of the NRO in the package (updates: copy just this file)
 #           settings.toml      the defaults (src/settings/default_settings.toml)
 #           game/              your disc files; zpack containers by default (ADR 0020), default.xbe kept as it is
@@ -262,7 +262,7 @@ CONSOLE_OWNED = (CONSOLE_SD, NRO_NAME, NSP_NAME, "INSTALL.txt", "TEST-CHECKLIST.
 MANIFEST_VERSION = 2
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
 SETTINGS_NAME = "settings.toml"
-# Paths below switch-sd/switch/ngb-switch that the NRO resolves (src/platform/path_map.cpp: D: -> game, E: -> saves,
+# Paths below switch-sd/switch/ngb-nx that the NRO resolves (src/platform/path_map.cpp: D: -> game, E: -> saves,
 # X/Y/Z/C and P0 -> cache; src/switch/main.cpp and boot: settings.toml and logs/ next to the NRO). tools/tests pins them.
 REQUIRED_DIRS = ("game", "saves", "cache", "logs")
 # src/recomp_rt/rt_boot.cpp, game NRO built with NGB_HAVE_ZSTD. A v2 reader reads v1 containers too, so a v1 package
@@ -312,7 +312,7 @@ def renderer_check(prov: Optional[dict], nro: str) -> Optional[str]:
     return None
 
 
-LEGAL_DIR = "licenses"                    # switch-sd/switch/ngb-switch/licenses/: notices that travel with the program
+LEGAL_DIR = "licenses"                    # switch-sd/switch/ngb-nx/licenses/: notices that travel with the program
 LEGAL_FILES = ("NOTICES.txt", "LICENSE-GPL-3.0.txt")
 
 
@@ -400,7 +400,7 @@ def file_entries(root: str, rel_files: List[str]) -> List[dict]:
     for rel in rel_files:
         p = os.path.join(root, *rel.split("/"))
         e = {"path": rel, "size": os.path.getsize(p), "sha256": _sha256(p)}
-        if rel.startswith("switch-sd/switch/ngb-switch/game/") and zpack.is_container(p):
+        if rel.startswith("switch-sd/switch/ngb-nx/game/") and zpack.is_container(p):
             try:
                 h = zpack.read_header(p)
                 e["original_size"] = h.size
@@ -619,7 +619,7 @@ def assemble_console(package_dir: str, nro: str, game_files: str, compress: bool
             "version": version_mod.read_version(),
             "git_hash": version_mod.git_short_hash(),
             "manifest_version": MANIFEST_VERSION,
-            "layout": "switch-sd/switch/ngb-switch (copy the contents of switch-sd/ to the SD card root)",
+            "layout": "switch-sd/switch/ngb-nx (copy the contents of switch-sd/ to the SD card root)",
             "created_at": created,
             "nro_sha256": nro_sha,
             "nro_bytes": rep.nro_bytes,

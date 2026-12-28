@@ -7,12 +7,14 @@
 //   DKREPLAY open=ok|fail error="..." version=... build=...
 //   DKREPLAY capture=<file> flips=N draws=N ref=pam|none read=ok|fail max_delta=N over=N result=PASS|FAIL
 //   DKREPLAY result=PASS|FAIL captures=N passed=N fatal=0|1
-// <root> is the folder of this NRO when it holds captures/, else sdmc:/switch/ngb-switch. Plus exits after the run.
+// <root> is the folder of this NRO when it holds captures/, else sdmc:/switch/ngb-nx (platform/sd_root.hpp). Plus exits after the run.
 #include <switch.h>
 
 #include <sys/stat.h>
 
 #include <cstdio>
+
+#include "../../platform/sd_root.hpp"
 #include <string>
 
 #include "../dktest/dk_selftest.hpp"
@@ -30,7 +32,7 @@ std::string pick_root(int argc, char** argv) {
         const std::size_t slash = a.rfind('/');
         if (slash != std::string::npos && is_dir(a.substr(0, slash) + "/captures")) return a.substr(0, slash);
     }
-    return "sdmc:/switch/ngb-switch";
+    return ngb::platform::kSdRoot;   // platform/sd_root.hpp
 }
 
 }  // namespace

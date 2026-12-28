@@ -89,7 +89,7 @@ or **read XDVDFS in pure Python** (chosen; about 250 lines, read-only, bounds-ch
    `"0x…"` strings, bounded integers, short single-line text, no long hex/base64 runs, no per-instruction density).
    `tools/ngb lint-annotations` needs no disc, network or toolchain and passes on an empty `annotations/`, so CI can
    run it on every pull request.
-9. **Package**: `<out>/dist/sd/switch/ngb-switch/` with `ngb-switch.nro`, `game/` (copy, hard link, or skip),
+9. **Package**: `<out>/dist/sd/switch/ngb-nx/` with `ngb-switch.nro`, `game/` (copy, hard link, or skip),
    empty `saves/`, `cache/`, `logs/`, per PLATFORM_LAYER.md §4; `dist/MANIFEST.json` and `dist/README.txt` beside
    it. Names are checked for FAT32/exFAT rules and case collisions; files over 4 GiB are flagged. The settings file
    is left for the game to create on first run.

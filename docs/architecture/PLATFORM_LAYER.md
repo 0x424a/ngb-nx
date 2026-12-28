@@ -85,7 +85,7 @@ Mapping to the SD card, no cloud, no Switch save-data device for homebrew by def
 
 ## 4. Filesystem layout on the SD card
 ```
-sdmc:/switch/ngb-switch/
+sdmc:/switch/ngb-nx/
   ngb-switch.nro
   ngb-switch.toml          settings (SETTINGS.md)
   game/                    user-supplied disc contents (copied by the user; never shipped)
@@ -93,7 +93,7 @@ sdmc:/switch/ngb-switch/
   cache/                   shader caches, Z: data; safe to delete
   logs/ngb-switch.log      and one previous log
 ```
-Same shape as nfsmw-nx's `nfsmw.toml` beside the NRO and defjam-sw's installer layout (research). The root is derived from `argv[0]` (the NRO path) so a renamed folder works; fallback `sdmc:/switch/ngb-switch/`.
+Same shape as nfsmw-nx's `nfsmw.toml` beside the NRO and defjam-sw's installer layout (research). The root is derived from `argv[0]` (the NRO path) so a renamed folder works; fallback `sdmc:/switch/ngb-nx/`.
 Preflight at boot: check the folders, check free space (warn under 100 MB), check `game/` exists and show an on-screen message instead of crashing. Nothing in `game/` is validated here (that is the loader's job).
 
 ## 5. Display and applet lifecycle

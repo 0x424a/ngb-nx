@@ -55,7 +55,7 @@ the same window. Sources: Vulkan specification WSI chapter and NXVK `c3abea1e` (
 recreation shows a stale frame and the upload cost (one 8 MB copy per docked frame).
 
 ## 4. Hello NRO flow
-1. nxlink stdio if launched through nxlink; open `sdmc:/switch/ngb-switch/logs/hello.log`.
+1. nxlink stdio if launched through nxlink; open `sdmc:/switch/ngb-nx/logs/hello.log`.
 2. Vulkan build: open the Vulkan presenter at the current operation mode, `VK_DEVICE_OK` (device name, API, queue
    family, swapchain size, image count) and `VK_CAPS` (probe summary), or `VK_DEVICE_FAIL step=... vkresult=...` and the
    framebuffer presenter instead. Plain build: `VK_DEVICE_SKIPPED reason=built-without-nxvk` and the framebuffer.

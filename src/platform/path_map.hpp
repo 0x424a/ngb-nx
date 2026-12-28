@@ -6,6 +6,7 @@
 // title, Z/X/Y = cache partitions, C = system) follow the public xboxdevwiki/nxdk usage and are UNVERIFIED for this
 // game until its XBE is read; unknown drives are rejected, never guessed.
 #pragma once
+#include "sd_root.hpp"
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,7 +24,7 @@ const char* to_string(PathError);
 enum class Drive : char { D = 'D', E = 'E', T = 'T', U = 'U', Z = 'Z', X = 'X', Y = 'Y', C = 'C', P0 = '0' };
 
 struct PathRoots {
-    std::string root = "sdmc:/switch/ngb-switch";  // no trailing slash; derived from argv[0] by the backend
+    std::string root = kSdRoot;  // no trailing slash; derived from argv[0] by the backend (sd_root.hpp)
     std::string title_id = "00000000";             // 8 hex digits, used for U:\ ; replaced once the XBE is known
     // D:\ host directory when it is not <root>/game (an installed title serves the game files from romfs:/game).
     // Empty (the default) keeps the <root>/game mapping bit for bit.
@@ -59,9 +60,9 @@ bool fold_equal(std::string_view a, std::string_view b);
 
 // Root directory from argv[0] (the NRO path, e.g. "sdmc:/switch/ngb-switch/ngb-switch.nro" or
 // "/switch/ngb-switch/ngb-switch.nro"): its directory, so a renamed folder works. Falls back to
-// "sdmc:/switch/ngb-switch" when argv[0] is missing, has no directory, or contains control characters.
+// kSdRoot (sd_root.hpp, "sdmc:/switch/ngb-nx") when argv[0] is missing, has no directory, or contains control characters.
 std::string root_from_argv0(const char* argv0);
-constexpr const char* kFallbackRoot = "sdmc:/switch/ngb-switch";
+constexpr const char* kFallbackRoot = kSdRoot;   // sd_root.hpp: the one SD folder name
 
 // Save paths on the SD card (PLATFORM_CODE.md section 4): the folders the writable drives map to, relative to
 // roots.root, parents first: saves/ (E:\), saves/UDATA, saves/TDATA, saves/TDATA/<title id> (T:\) and
