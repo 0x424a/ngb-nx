@@ -2235,8 +2235,10 @@ int main(int argc, char** argv) {
     std::unique_ptr<pgraph::Compositor> compositor;   // the seam (src/pgraph/compositor.hpp); Vulkan here, deko3d plugs in later
     boot::GpuFrameRef gpu_frame;
     bool have_gpu_frame = false;
+    bool compositor_dk = false;   // RC16.2: the deko3d compositor lives on the renderer's device (exit order below)
     if (std::unique_ptr<pgraph::Compositor> dkc = display.take_deko3d_compositor()) {   // RC13: made with the deko3d presenter
         compositor = std::move(dkc);
+        compositor_dk = true;
         milestone("PRESENT_PATH", "zero-copy deko3d");
     } else if (frames.kind() == boot::GameFrames::Kind::Vulkan && display.vulkan()) {
         sw::VkBackend* vk = display.vulkan();
@@ -3971,9 +3973,16 @@ int main(int argc, char** argv) {
                                  std::to_string(ngb_boot_gate_state(NGB_GATE_AUDIO)));
     milestone("RENDERER_STATS", frames.summary() + " pad_publishes=" + std::to_string(pad_bridge.publishes()));
     display.release_deko3d();   // RC13: the deko3d consumer first (no presented image may still be read), then the renderer
+#if NGB_HAVE_PGRAPH_VK
+    // RC16.2: deko3d's compositor and presenter use the renderer's device, which frames.stop() destroys: they close first
+    // (after the consumer stopped above). Until RC16.1 they closed after it and deko3d aborted at every deko3d exit
+    // (Ryubing backtrace: DkBackend::destroy_swap -> dkQueueWaitIdle -> Queue::flush -> RaiseError). Vulkan: unchanged.
+    if (compositor_dk && compositor) compositor->close();
+#endif
+    display.close_deko3d();
     const bool renderer_down = step("renderer", [&] { frames.stop(); });   // joins the render thread; the shared device is idle after it
 #if NGB_HAVE_PGRAPH_VK
-    if (renderer_down && compositor) compositor->close();
+    if (renderer_down && compositor && !compositor_dk) compositor->close();   // a deko3d one closed before the renderer
 #endif
     milestone("AUDIO_STATS", audio.summary());
     {
