@@ -50,6 +50,8 @@ bool dk_read_presented(DkNvRenderer& r, overlay::Image* out, std::string* err);
 // One diag line, "DK_STATUS path=... presents=... draws=... fatal=... error=\"...\" ...": the renderer (error, draws,
 // submits, programs, work-buffer sizes) and the presenter (dk_present_status). For boot and every diag block.
 std::string dk_status_line(DkNvRenderer& r);
+// RC16.2: whether NGB_DK_PRESENT_FLIP=1 flips the zero-copy game-frame blit (for the boot log).
+bool dk_present_flip();
 // RC16 M0 present check: presents a known pattern through `p` (the presenter in use) and reads it back with
 // dk_read_presented; "DK_PRESENT_CHECK result=PASS|FAIL ..." in `line`. Needs the deko3d presenter (FAIL otherwise,
 // with the reason). Call from the presenter's thread, before game frames are shown (it presents one frame).
