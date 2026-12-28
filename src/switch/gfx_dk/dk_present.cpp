@@ -722,6 +722,8 @@ bool set_dk_consumer_active(DkNvRenderer& r, bool on) {
 }
 
 
+bool dk_present_flip() { return present_flip_y() != 0; }
+
 std::string dk_status_line(DkNvRenderer& r) {
     const DkPresentStatus ps = dk_present_status(r);
     const pgraph::GpuWorkCounters& w = r.work();

@@ -118,6 +118,7 @@ present::Presenter* DisplayStack::open_deko3d(DkNvRenderer& r, void* nwindow, pr
         active_ = dk_p_.get();
         gpu_status_ = "deko3d renderer and presenter (NGB_GFX_BACKEND=deko3d)";
         sink("PRESENT_DK", "presenter=deko3d zero-copy=1");
+        sink("PRESENT_FLIP", dk_present_flip() ? "1" : "0");   // RC16.2: NGB_DK_PRESENT_FLIP in force (founder logs)
         return active_;
     }
     sink("PRESENT_DK", std::string("open=fail step=") + (!p_ok ? "swapchain" : !c ? "compositor" : "consumer") + " keeping=framebuffer");
