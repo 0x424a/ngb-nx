@@ -1627,13 +1627,11 @@ DkDevice dkDeviceCreate(DkDeviceMaker const* maker) {
     auto* d = new tag_DkDevice();
     d->user = maker->userData;
     d->cb = maker->cbDebug;
-    // The stand-in runs Vulkan's clip conventions. On deko3d that is depth 0..1, upper-left origin AND the Y axis pointing
-    // down (YAxisPointsDown); the default (Y up) renders Vulkan-style shaders upside down (RC16.2, found on Ryubing).
-    const bool vulkan_like = (maker->flags & DkDeviceFlags_DepthMinusOneToOne) == 0 && (maker->flags & DkDeviceFlags_OriginLowerLeft) == 0 &&
-                             (maker->flags & DkDeviceFlags_YAxisPointsDown) != 0;
+    // The stand-in runs Vulkan's depth range and origin (deko3d's defaults: both flags 0). Clip-space Y is not modelled here:
+    // the console's DKSH carry the Y flip (glsl_vk_to_dk.py --clip-y-flip), the stand-in runs the unflipped Vulkan SPIR-V.
+    const bool vulkan_like = (maker->flags & DkDeviceFlags_DepthMinusOneToOne) == 0 && (maker->flags & DkDeviceFlags_OriginLowerLeft) == 0;
     if (!vulkan_like) {
-        report(d, DkResult_NotImplemented, "dkDeviceCreate",
-               "the shim runs Vulkan's clip conventions only (DepthZeroToOne | OriginUpperLeft | YAxisPointsDown)");
+        report(d, DkResult_NotImplemented, "dkDeviceCreate", "the shim runs Vulkan's clip conventions only (DepthZeroToOne | OriginUpperLeft)");
         delete d;
         return nullptr;
     }

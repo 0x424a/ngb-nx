@@ -68,4 +68,17 @@ for f in "$t/pgraph.frag" "$repo/src/pgraph/shaders/pgraph.vert" "$repo/src/pgra
   grep -q '^#version 460' "$t/o.glsl" || fail "version in $(basename "$f")"
   grep -q 'float v\[[0-9]*\] = float\[' "$t/o.code" && fail "selector array left in $(basename "$f")"
 done
+# RC16.2 --clip-y-flip: deko3d 0.5.0 has clip Y up; every deko3d vertex shader negates gl_Position.y after its main().
+$conv --clip-y-flip --pc-binding 9 --spec 0=1 "$t/in.vert" "$t/flip.vert"
+grep -q '^void ngb_vk_main() {' "$t/flip.vert" || fail "clip-y-flip: main renamed"
+grep -q '^void main() {$' "$t/flip.vert" || fail "clip-y-flip: new main"
+grep -q '^    ngb_vk_main();$' "$t/flip.vert" || fail "clip-y-flip: calls the original"
+grep -q '^    gl_Position.y = -gl_Position.y;' "$t/flip.vert" || fail "clip-y-flip: negation"
+for f in "$repo/src/pgraph/shaders/pgraph.vert" "$repo/src/pgraph/shaders/pgraph_ff.vert" "$repo/src/pgraph/shaders/pgraph_vp.vert" \
+         "$repo/src/pgraph/shaders/overlay.vert" "$repo/src/pgraph/shaders/fsr.vert" "$repo/src/gfx/shaders/fullscreen.vert"; do
+  $conv --clip-y-flip "$f" "$t/f.glsl" || fail "clip-y-flip on $(basename "$f")"
+  [ "$(grep -c 'gl_Position.y = -gl_Position.y' "$t/f.glsl")" = 1 ] || fail "clip-y-flip once in $(basename "$f")"
+done
+# The build flips EVERY deko3d vertex shader (a .vert converted without the flag would render upside down on the console).
+grep -E '\$conv .*\.vert' "$repo/scripts/gen-pgraph-dksh.sh" | grep -v -- '--clip-y-flip' | grep -q . && fail "gen-pgraph-dksh.sh: a .vert without --clip-y-flip"
 echo "test_glsl_vk_to_dk: ok"
