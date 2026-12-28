@@ -135,6 +135,7 @@ const FieldRow kFieldRows[] = {
     {Field::Exp25, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
     {Field::Exp26, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
     {Field::Exp27, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
+    {Field::Exp28, ItemKind::Choice, 0, 0, 1, Str::Title, Str::Count, ""},
     {Field::ActCaptureFrame, ItemKind::Action, 0, 0, 1, Str::ActCaptureFrame, Str::HelpActCapture, ""},
     {Field::ActExportLogs, ItemKind::Action, 0, 0, 1, Str::ActExportLogs, Str::HelpActExport, ""},
     {Field::ActReplayCheck, ItemKind::Action, 0, 0, 1, Str::ActReplayCheck, Str::HelpActReplayCheck, ""},
@@ -178,7 +179,7 @@ const char* const kXboxLabel[kControlCount] = {"Xbox A", "Xbox B", "Xbox X", "Xb
 const char* const kSwitchLabel[kControlCount] = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "+", "-", "L stick", "R stick"};
 
 bool is_profile_field(Field f) { return f >= Field::ResPreset && f <= Field::LowerDetail; }
-int exp_index(Field f) { return f >= Field::Exp0 && f <= Field::Exp27 ? static_cast<int>(f) - static_cast<int>(Field::Exp0) : -1; }
+int exp_index(Field f) { return f >= Field::Exp0 && f <= Field::Exp28 ? static_cast<int>(f) - static_cast<int>(Field::Exp0) : -1; }
 int choice_index(const Experiment& e, const std::string& v) {
     for (std::size_t i = 0; i < e.choices.size(); ++i)
         if (v == e.choices[i]) return static_cast<int>(i);
@@ -270,6 +271,9 @@ const std::vector<Experiment>& experiments() {
         // RC16 L1 (experimental, opt-in): the targeted device hold (NGB_PIPELINE, read at launch). Level 1 = the idle guest is not held
         // while the pusher only waits for the renderer; level 2 = that plus a 2 ms idle hold cap. Default removes the line (the hold as before).
         {"NGB_PIPELINE", Str::ExpPipeline, Str::HelpExpPipeline, {"", "Level 1", "Level 2"}, false},
+        // RC16.3: the async pusher's "slower" fallback to sync is off at the game's 30 cadence (NGB_PUSHER_SLOW_CADENCE, read at launch).
+        // Default = the build's rule (on for deko3d with the Performance preset, off elsewhere); Off = 0 (the old rule everywhere); On = 1.
+        {"NGB_PUSHER_SLOW_CADENCE", Str::ExpSlowCadence, Str::HelpExpSlowCadence, {"", "Off", "On"}, false},
     };
     return v;
 }
@@ -294,6 +298,7 @@ const std::vector<EnvSet>* grouped_sets(const Experiment& e) {
     static const std::vector<EnvSet> pusher_core = {{{"NGB_PUSHER_CORE", ""}}, {{"NGB_PUSHER_CORE", "2"}}};
     static const std::vector<EnvSet> pusher_timing = {{{"NGB_PUSHER_CPU_TIME", ""}}, {{"NGB_PUSHER_CPU_TIME", "1"}}};
     static const std::vector<EnvSet> audio_capture = {{{"NGB_AUDIO_CAPTURE", ""}}, {{"NGB_AUDIO_CAPTURE", "1"}}};
+    static const std::vector<EnvSet> slow_cadence = {{{"NGB_PUSHER_SLOW_CADENCE", ""}}, {{"NGB_PUSHER_SLOW_CADENCE", "0"}}, {{"NGB_PUSHER_SLOW_CADENCE", "1"}}};
     static const std::vector<EnvSet> pipeline = {{{"NGB_PIPELINE", ""}}, {{"NGB_PIPELINE", "1"}}, {{"NGB_PIPELINE", "2"}}};
     static const std::vector<EnvSet> apu_hold = {{{"NGB_APU_HOLD_MS", ""}}, {{"NGB_APU_HOLD_MS", "500"}}, {{"NGB_APU_HOLD_MS", "200"}}};
     static const std::vector<EnvSet> open_hint = {{{"NGB_IO_OPEN_HINT", ""}}, {{"NGB_IO_OPEN_HINT", "1"}}};
@@ -305,6 +310,7 @@ const std::vector<EnvSet>* grouped_sets(const Experiment& e) {
     if (k == "NGB_AUDIO_CAPTURE") return &audio_capture;
     if (k == "NGB_APU_HOLD_MS") return &apu_hold;
     if (k == "NGB_PIPELINE") return &pipeline;
+    if (k == "NGB_PUSHER_SLOW_CADENCE") return &slow_cadence;
     if (k == "NGB_PUSHER_CPU_TIME") return &pusher_timing;
     static const std::vector<EnvSet> speed_band = {
         {{"NGB_GAME_SPEED_UP_PCT", ""}, {"NGB_GAME_SPEED_DOWN_PCT", ""}},
@@ -1039,11 +1045,11 @@ std::vector<ItemView> Menu::items(Page p) const {
                 v.kind = ItemKind::Info; v.policy = ApplyPolicy::ReadOnly; v.focusable = false;
                 break;
             case Field::Exp0: case Field::Exp1: case Field::Exp2: case Field::Exp3: case Field::Exp4: case Field::Exp5:
-            case Field::Exp6: case Field::Exp7: case Field::Exp8: case Field::Exp9: case Field::Exp10: case Field::Exp11: case Field::Exp12: case Field::Exp13: case Field::Exp14: case Field::Exp15: case Field::Exp16: case Field::Exp17: case Field::Exp18: case Field::Exp19: case Field::Exp20: case Field::Exp21: case Field::Exp22: case Field::Exp23: case Field::Exp24: case Field::Exp25: case Field::Exp26: case Field::Exp27: {
+            case Field::Exp6: case Field::Exp7: case Field::Exp8: case Field::Exp9: case Field::Exp10: case Field::Exp11: case Field::Exp12: case Field::Exp13: case Field::Exp14: case Field::Exp15: case Field::Exp16: case Field::Exp17: case Field::Exp18: case Field::Exp19: case Field::Exp20: case Field::Exp21: case Field::Exp22: case Field::Exp23: case Field::Exp24: case Field::Exp25: case Field::Exp26: case Field::Exp27: case Field::Exp28: {
                 const Experiment& e = experiments()[static_cast<std::size_t>(exp_index(f))];
                 const std::string& val = experiment_value(exp_index(f));
                 v.label = std::string(tr(L, e.label)) + " (" + e.key + ")";
-                v.value = val.empty() ? tr(L, grouped_sets(e) && std::string(e.key) != "NGB_SCHED_DEVICE_HOLD_MS" && std::string(e.key) != "NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP" && std::string(e.key) != "NGB_IO_OPEN_HINT" && std::string(e.key) != "NGB_PUSHER_CORE" && std::string(e.key) != "NGB_PUSHER_CPU_TIME" && std::string(e.key) != "NGB_AUDIO_CAPTURE" && std::string(e.key) != "NGB_APU_HOLD_MS" && std::string(e.key) != "NGB_GAME_SPEED_UP_PCT / DOWN_PCT" && std::string(e.key) != "NGB_PRESENT_SCHED / NEW_ONLY" && std::string(e.key) != "NGB_PIPELINE" ? Str::Off : Str::ExpDefault) : val == "1" ? tr(L, Str::On) : val == "0" ? tr(L, Str::Off) : val;
+                v.value = val.empty() ? tr(L, grouped_sets(e) && std::string(e.key) != "NGB_SCHED_DEVICE_HOLD_MS" && std::string(e.key) != "NGB_IO_WR_CACHE / FAST_LIST / HDR_KEEP" && std::string(e.key) != "NGB_IO_OPEN_HINT" && std::string(e.key) != "NGB_PUSHER_CORE" && std::string(e.key) != "NGB_PUSHER_CPU_TIME" && std::string(e.key) != "NGB_AUDIO_CAPTURE" && std::string(e.key) != "NGB_APU_HOLD_MS" && std::string(e.key) != "NGB_GAME_SPEED_UP_PCT / DOWN_PCT" && std::string(e.key) != "NGB_PRESENT_SCHED / NEW_ONLY" && std::string(e.key) != "NGB_PIPELINE" && std::string(e.key) != "NGB_PUSHER_SLOW_CADENCE" ? Str::Off : Str::ExpDefault) : val == "1" ? tr(L, Str::On) : val == "0" ? tr(L, Str::Off) : val;
                 v.policy = !hooks.experiment ? ApplyPolicy::ReadOnly : e.live ? ApplyPolicy::Immediate : ApplyPolicy::Later;
                 v.focusable = static_cast<bool>(hooks.experiment);
                 v.can_dec = v.can_inc = v.focusable;

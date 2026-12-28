@@ -1085,17 +1085,26 @@ int run(const BootOptions& opt, BootReport& rep) {
         const int64_t stall_ms = wenv && *wenv ? std::strtoll(wenv, nullptr, 10) : 3000;
         const char* senv = std::getenv("NGB_PUSHER_SLOW_FALLBACK");
         const bool slow_rule = !(senv && senv[0] == '0');
+        // RC16.3 NGB_PUSHER_SLOW_CADENCE=1 (the front end sets it for deko3d with the Performance preset unless the file says otherwise;
+        // 0 = off): no "slower" fallback while the game runs its 30 cadence (two ticks a frame).
+        const char* cenv = std::getenv("NGB_PUSHER_SLOW_CADENCE");
+        const bool slow_cadence = cenv && cenv[0] == '1' && cenv[1] == '\0';
         if (stall_ms > 0 || slow_rule) {
-            watchdog = std::thread([rt, stall_ms, slow_rule, &watch_stop] {
-                dev::PusherSlowGuard guard;
+            watchdog = std::thread([rt, stall_ms, slow_rule, slow_cadence, &watch_stop] {
+                dev::PusherSlowGuard::Options go;
+                go.skip_at_cadence = slow_cadence;
+                dev::PusherSlowGuard guard(go);
                 while (!watch_stop.load(std::memory_order_acquire)) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(100));
                     const char* why = stall_ms > 0 ? rt->devices.nv2a.watchdog_reason(stall_ms) : nullptr;
                     if (!why && slow_rule && rt->devices.nv2a.async_mode()) {
                         const dev::MethodTap* tap = dev::method_tap();
                         const auto now = std::chrono::steady_clock::now().time_since_epoch();
+                        uint64_t gs_frames = 0, gs_ticks = 0;
+                        uint32_t ticks_now = 0;
+                        if (slow_cadence) game_speed_counters(&gs_frames, &gs_ticks, &ticks_now);
                         why = guard.feed(std::chrono::duration_cast<std::chrono::nanoseconds>(now).count(),
-                                         rt->devices.nv2a.stats().flips, tap ? tap->consumer_busy_us() : 0);
+                                         rt->devices.nv2a.stats().flips, tap ? tap->consumer_busy_us() : 0, static_cast<int>(ticks_now));
                     }
                     if (why) {
                         char line[224];
