@@ -1,0 +1,8 @@
+# Pinned Switch emulators for the macOS (Apple Silicon) test loop. tools/macos/setup-emulator.sh installs exactly
+# these, verifies them, and refuses anything else. Format: name|kind|version|url-or-repo|sha256-or-commit|licence
+# kind=archive: a release archive, sha256 checked. kind=source: a git repo built from the pinned commit.
+# Provenance notes: docs/architecture/EMULATOR_RUNS.md section 5.
+eden|archive|0.2.1|https://stable.eden-emu.dev/v0.2.1/Eden-macOS-v0.2.1.dmg|40575fc79a61550fbb9e332cbae94ccd20f5de20ff61b4b60fe1d42f2525c0b5|GPL-3.0-or-later
+ryubing|archive|1.4.0|https://git.ryujinx.app/projects/Ryubing/releases/download/1.4.0/ryujinx-1.4.0-macos_universal.app.tar.gz|93d324e89101a29c00b499e53798c6d0732e416e08aeaf76b5ca484497864e94|MIT
+banjo|source|banjo-nx-2026-10-21|https://github.com/ChanseyIsTheBest/ryujinx.git|20888e6d1f96bcf1a59f415c745c684e38529503|MIT
+dotnet-sdk|tool|10.0.301|https://dot.net/v1/dotnet-install.sh|-|MIT
