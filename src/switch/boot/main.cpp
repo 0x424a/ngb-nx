@@ -1557,7 +1557,7 @@ int main(int argc, char** argv) {
             // to sync is off unless ngb-env.txt / the Lab row (NGB_PUSHER_SLOW_CADENCE=0/1) says otherwise.
             const bool dk_docked = op_mode() == platform::OpMode::Docked;
             const settings::GraphicsProfile& gp = dk_docked ? rs.settings.docked : rs.settings.handheld;
-            if (dk_open && settings::detect_quality_preset(gp, dk_docked, true) == settings::QualityPreset::Performance &&
+            if (settings::deko_performance_default(dk_open, gp, dk_docked) &&
                 setenv("NGB_PUSHER_SLOW_CADENCE", "1", 0) == 0 && std::getenv("NGB_PUSHER_SLOW_CADENCE")[0] == '1')
                 milestone("PUSHER_SLOW", "cadence rule on (deko3d + Performance preset): no sync fallback at the 30 cadence");
         }

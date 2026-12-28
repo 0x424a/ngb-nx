@@ -169,6 +169,11 @@ ControlMap effective_control_map(const Input& in);
 // (no CPU saving, ADR 0004) and detection accepts either.
 void apply_quality_preset(GraphicsProfile& p, QualityPreset q, bool docked, bool two_tick);
 QualityPreset detect_quality_preset(const GraphicsProfile& p, bool docked, bool two_tick);
+// RC16.3: the three deko3d-only 30 fps defaults (no sync fallback at the 30 cadence, flip timeout 33 ms, dyn-res cadence budget) apply to deko3d
+// with the Performance preset and nothing else: not Vulkan, not Balanced / Quality / Enhanced / Custom (the 60 fps presets).
+inline bool deko_performance_default(bool deko3d_open, const GraphicsProfile& p, bool docked) {
+    return deko3d_open && detect_quality_preset(p, docked, true) == QualityPreset::Performance;
+}
 const char* to_string(QualityPreset);
 // What the file/menu call each preset, plus the experimental flag the menu and docs repeat.
 inline bool quality_is_experimental(QualityPreset q) { return q == QualityPreset::Enhanced; }
