@@ -1434,6 +1434,7 @@ int main(int argc, char** argv) {
     // RC16 safety net: deko3d that starts but shows nothing falls back to Vulkan like a crash (renderer_guard.hpp).
     platform::BlackScreenGuard black_guard;
     u64 black_t0 = 0, black_next = 0, dk_health_next = 0;
+    std::uint64_t black_ticks = 0;   // RC16.2: guard passes (a DK_STATUS milestone every 5th: about every 5 s)
     bool black_restart = false;
 #if NGB_HAVE_DEKO3D
     const bool dk_built = true;
@@ -3392,6 +3393,9 @@ int main(int argc, char** argv) {
         if (dk_diag && black_t0 && black_guard.verdict() == platform::BlackScreenGuard::Verdict::Watching && now_ms() >= black_next) {
             black_next = now_ms() + 1000;
             const sw::DkPresentStatus ps = sw::dk_present_status(*dk_diag);
+            // RC16.2: the deko3d state every 5 s while the guard watches (submits/completed/draws/presents/gpu_frames), so a
+            // log shows whether the renderer retires work and hands frames to the presenter, before any verdict.
+            if (++black_ticks % 5 == 0) milestone("DK_STATUS", sw::dk_status_line(*dk_diag).substr(10));
             platform::BlackScreenGuard::Verdict v;
             if (ps.backend_open) {   // zero-copy: the presented swapchain image itself
                 present::Image shot;
@@ -3406,8 +3410,12 @@ int main(int argc, char** argv) {
             }
             if (v == platform::BlackScreenGuard::Verdict::Clear) milestone("RENDERER", "black-screen guard: picture seen, clear");
         }
-        if (black_guard.verdict() == platform::BlackScreenGuard::Verdict::Tripped && !black_restart)
+        if (black_guard.verdict() == platform::BlackScreenGuard::Verdict::Tripped && !black_restart) {
+            static bool verdict_logged = false;   // once (with DK-BISECT on, this branch runs every pass)
+            if (dk_diag && !verdict_logged) milestone("DK_STATUS", sw::dk_status_line(*dk_diag).substr(10));   // RC16.2: the state at the verdict
+            verdict_logged = true;
             deko_fail_exit(platform::DekoFailKind::NoPicture, black_guard.reason());
+        }
 #endif
         if (exit_sm.update(session.quit_reason() != platform::QuitReason::None || black_restart, now_ms())) {
             exit_stage = bi.stage;
