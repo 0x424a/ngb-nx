@@ -3414,6 +3414,13 @@ int main(int argc, char** argv) {
             }
             if (v == platform::BlackScreenGuard::Verdict::Clear) milestone("RENDERER", "black-screen guard: picture seen, clear");
         }
+        {   // NGB_DK_TEX_CENSUS (RC16.2): the new uploads' DK_TEX lines, once a second, for the whole run
+            static u64 tex_next = 0;
+            if (dk_diag && !g_dkb && dk_diag->experiments().tex_census && now_ms() >= tex_next) {
+                tex_next = now_ms() + 1000;
+                for (const std::string& l : dk_diag->take_log_lines()) milestone("DK_TEX", l.compare(0, 7, "DK_TEX ") == 0 ? l.substr(7) : l);
+            }
+        }
         if (black_guard.verdict() == platform::BlackScreenGuard::Verdict::Tripped && !black_restart) {
             static bool verdict_logged = false;   // once (with DK-BISECT on, this branch runs every pass)
             if (dk_diag && !verdict_logged) milestone("DK_STATUS", sw::dk_status_line(*dk_diag).substr(10));   // RC16.2: the state at the verdict

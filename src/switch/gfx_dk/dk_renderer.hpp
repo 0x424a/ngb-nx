@@ -85,6 +85,16 @@ public:
     // NGB_DK_OPEN_PROBE: the open-time probe verdict ("scratch=<n> p1=ok(0.4ms) p2=timeout p3=ok(1.0ms) queue_error=0"),
     // "" without the switch. Set by open() even when open() then fails (the front end prints it as DK_OPEN_PROBE).
     const std::string& probe_line() const { return probe_line_; }
+    // RC16.2 texture census (the console's corrupted stairs): uploads by format, and the textures refused (the stage then
+    // samples the black dummy). Counted always (diagnostics only); DK_TEX detail lines with NGB_DK_TEX_CENSUS=1.
+    struct TexCensus {
+        std::uint64_t rgba = 0, bgra = 0, snorm = 0, bc1 = 0, bc2 = 0, bc3 = 0, movie = 0;
+        std::uint64_t rej_bc = 0, rej_short = 0, rej_size = 0, rej_desc = 0, npot_mips = 0, bc_small = 0, hash_fmt_clash = 0;
+    };
+    TexCensus tex_census() const {
+        std::lock_guard<std::mutex> g(log_mu_);
+        return census_;
+    }
     // NGB_DK_LATE_PROBE (main thread, after the presenter is up): an empty list fenced on a queue made NOW with this queue's
     // settings, then on the renderer queue itself; "fresh=ok(..ms) renderer=timeout(..ms) queue_error=0". A fresh queue that
     // completes while the open-time one does not points at when the queue was made (what changed in between), not how.
@@ -364,6 +374,8 @@ private:
     void stamp_start();
     void open_probe();   // NGB_DK_OPEN_PROBE (open() only, before any shader load)
     std::string probe_line_;
+    TexCensus census_;              // under log_mu_ (render thread writes, status line reads)
+    std::uint32_t census_lines_ = 0;
     std::uint32_t staging_align() const { return exp_.staging_align ? exp_.staging_align : 16u; }
 
     bool ok_ = false, fatal_ = false;
