@@ -90,6 +90,7 @@
 #include "atomic_save.hpp"   // platform::prepare_root (RC16.1)
 #include "slot_restore.hpp"  // stdout/stderr back after a console screen (RC16.1)
 #include <sys/iosupport.h>
+#include "background_thread.hpp"   // threads without std::thread::detach (ENOSYS on the console)
 #include "perf_backend.hpp"
 #include "perf_config.hpp"
 #include "relaunch.hpp"
@@ -1099,7 +1100,8 @@ int main(int argc, char** argv) {
                                      : std::string("It restarts by itself after each run.")),
                             false, 5000);
             // The hang watchdog, independent of the fence wait: flips (after the first) or main-loop passes stop for 8 s.
-            std::thread([] {
+            // Not std::thread::detach: it throws on the console (platform/background_thread.hpp).
+            platform::start_background_thread([] {
                 for (;;) {
                     svcSleepThread(200'000'000ull);
                     if (g_dkb->ended()) return;
@@ -1108,7 +1110,7 @@ int main(int argc, char** argv) {
                         return;
                     }
                 }
-            }).detach();
+            });
         }
     }
 #endif
