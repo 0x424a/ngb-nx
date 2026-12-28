@@ -36,6 +36,7 @@
 #include "../../pgraph/gpu_backend.hpp"
 #include "dk_cmd_mem.hpp"
 #include "dk_experiments.hpp"
+#include "dk_perf.hpp"
 #include "dk_present_slots.hpp"
 #include "../../pgraph/movie_ring.hpp"
 #include "../../pgraph/raw_draw.hpp"
@@ -208,6 +209,15 @@ public:
     // as on Vulkan (gpu_pass_prof.hpp). Timestamp unit [untested] on a console (dk_timestamp.hpp).
     bool gpu_pass_profiling() const override { return pass_marks_ != 0; }
     const pgraph::GpuPassStats& gpu_pass_stats() const { return pass_stats_; }
+    // NGB_DK_PERF=1 (read at open; dk_perf.hpp): any thread. The DK_PERF line for the flips since the last call, then reset;
+    // "" when off or before a flip.
+    bool dk_perf() const { return perf_on_; }
+    std::string take_perf_line() {
+        std::lock_guard<std::mutex> g(perf_mu_);
+        std::string l = perf_.line();
+        perf_.reset();
+        return l;
+    }
     void reset_gpu_pass_stats() { pass_stats_ = pgraph::GpuPassStats(); }
     pgraph::GpuPassTable& gpu_pass_table() override { return pass_table_; }
     const std::string& gpu_timestamp_status() const override { return ts_status_; }
@@ -413,6 +423,11 @@ private:
     static constexpr std::uint32_t kPassMarks = 1022;
     std::uint32_t pass_marks_ = 0;
     std::vector<pgraph::GpuSegMeta> segs_[kMaxCtx];
+    // NGB_DK_PERF (dk_perf.hpp): each segment's class, parallel to segs_; per-flip totals for the diag line.
+    bool perf_on_ = false;
+    std::vector<DkPerfClass> seg_cls_[kMaxCtx];
+    DkPerf perf_;
+    mutable std::mutex perf_mu_;
     const Img* seg_color_ = nullptr;
     const Img* seg_z_ = nullptr;
     pgraph::GpuPassStats pass_stats_;

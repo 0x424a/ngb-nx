@@ -305,7 +305,11 @@ OverlayOutput Session::update(int dt_ms, const PadFrame& in) {
         }
     }
     if (oc_ && oc_->active() == ngb::settings::OverclockProfile::Off) {
-        if (ctl_->menu.overclock_active() != ngb::settings::OverclockProfile::Off) refresh_oc_status("OC_FAIL");   // dropped by itself
+        if (ctl_->menu.overclock_active() != ngb::settings::OverclockProfile::Off) {
+            const ngb::platform::OverclockStatus sd = oc_->status();
+            refresh_oc_status(sd.stood_down ? "OC_STAND_DOWN" : "OC_FAIL");   // dropped by itself
+            if (sd.stood_down) ctl_->menu.notice(Str::NoticeOcStandDown);     // RC16.3: another clock manager owns the clocks
+        }
         ctl_->menu.overclock_released();
         ext_cap_noted_ = ngb::settings::OverclockProfile::Off;   // a later choice announces the cap again
     }

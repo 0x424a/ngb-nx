@@ -280,6 +280,8 @@ bool OverclockController::select(OverclockProfile p, OpMode mode, std::string* e
         }
     }
     note_.clear();
+    sel_reverts_ = 0;
+    stood_down_ = false;
     if (base_.valid()) {
         // rc10.1: the official configuration's rates, never a read-back (which can be a leftover of an earlier run).
         uint32_t emc = 0;
@@ -386,12 +388,25 @@ void OverclockController::note_revert(const char* dom, uint32_t expected, uint32
         else if (now.apm_conf != set_sensors_.apm_conf) reason = "apm_config_changed";
     }
     if (have_now && now.skin_mc >= kTempBackOffMc - 3000) reason = "thermal";
+    if (std::strcmp(reason, "os_unknown") == 0) ++sel_reverts_;   // only an unexplained revert counts towards a stand-down
     events_.push_back(std::string("OC_REVERT reason=") + reason + " domain=" + dom + " expected_mhz=" + mhz_str(expected) + " found_mhz=" + mhz_str(found) +
                       " since_set_ms=" + std::to_string(now_ms_ - last_set_ms_) + " count=" + std::to_string(reverts_) +
                       " fights=" + (os_fights() ? "1" : "0") + " temp_c=" + (have_now && now.skin_mc >= 0 ? std::to_string(now.skin_mc / 1000) : "?") +
                       " battery_pct=" + (have_now && now.battery_pct >= 0 ? std::to_string(now.battery_pct) : "?") +
                       " apm_mode=" + (have_now ? std::to_string(now.apm_mode) : "?") + " apm_conf=" + (have_now ? std::to_string(now.apm_conf) : "?") +
                       " interval_ms=" + std::to_string(interval_ms_));
+}
+
+std::string overclock_stand_down_text(const std::string& who) {
+    return "another clock manager" + (who.empty() ? std::string() : " (" + who + ")") + " keeps changing the clocks: overclock paused";
+}
+
+void OverclockController::stand_down() {
+    const std::string who = ext_found_ ? ext_.name : std::string();
+    events_.push_back("OC_STAND_DOWN reason=os_unknown_reverts count=" + std::to_string(sel_reverts_) + " profile=" + overclock_entry(active_).name + " ext=" + (who.empty() ? "inferred" : who));
+    restore("stand-down");
+    note_ = overclock_stand_down_text(who);
+    stood_down_ = true;
 }
 
 bool OverclockController::verify(OpMode mode) {
@@ -440,6 +455,10 @@ bool OverclockController::verify(OpMode mode) {
         if (want == cur[i]) { d.applied = cur[i]; d.changed = false; continue; }
         if (!apply(i, want)) { d.applied = cur[i]; d.changed = false; error_ = be_.last_error().empty() ? "set refused" : be_.last_error(); }
     }
+    if (again && sel_reverts_ >= kStandDownReverts) {
+        stand_down();
+        return true;
+    }
     if (again) {
         last_set_ms_ = now_ms_;
         interval_ms_ = os_fights() ? kVerifyStuckMs : kVerifyFastMs;
@@ -467,6 +486,7 @@ OverclockStatus OverclockController::status() const {
     s.error = error_;
     s.note = note_;
     s.os_fights = os_fights();
+    s.stood_down = stood_down_;
     for (int i = 0; i < kClockDomains; ++i) { s.last_req[i] = last_req_[i]; s.last_after[i] = last_after_[i]; s.last_set_ok[i] = last_set_ok_[i]; }
     if (ext_found_) { s.ext_name = ext_.name; s.ext_api = ext_.api; }
     s.charging = charging_;
