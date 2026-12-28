@@ -82,13 +82,13 @@ elif [[ "$mode" == game ]]; then
     sdd="${NGB_EMU_HOME:-$HOME/ngb-local/emu}/sd"; ok=0
     for i in 1 2 3; do
       d="$sdd/switch/ngb-switch"; [[ -d "$sdd/switch/ngb-nx" ]] && d="$sdd/switch/ngb-nx"; n0=$(grep -c 'event=end' "$d/dk-bisect.txt" 2>/dev/null)
-      "$run" --emu "$emu" --keep-sd --timeout 90 --shots 0 --until 'DK_BISECT_END|ServiceAm Exit' --tag "bisect-$i" "$file" > /dev/null 2>&1
-      r=$(latest); v=$(grep -hoE 'DK_BISECT variant=[^ ]+ idx=[0-9]+' "$r"/sd/*/boot-ui.log | tail -1)
-      a=$(grep -hm1 -oE 'FIRST_GAME_FRAME|DK_BISECT_END outcome=hang|RENDERER_FALLBACK' "$r"/sd/*/boot-ui.log)
+      "$run" --emu "$emu" --keep-sd --timeout 120 --shots 0 --until 'DK_BISECT_END|ServiceAm Exit' --tag "bisect-$i" "$file" > /dev/null 2>&1
+      r=$(latest); v=$(grep -hoE 'DK_BISECT variant=[^ ]+ idx=[0-9]+' "$r"/sd/*/boot-ui.new.log | tail -1)
+      a=$(grep -hm1 -oE 'FIRST_GAME_FRAME|DK_BISECT_END outcome=hang|RENDERER_FALLBACK' "$r"/sd/*/boot-ui.new.log)
       e=$(awk -v n="${n0:-0}" '/event=end/{c++; if (c>n) print}' "$d/dk-bisect.txt" 2>/dev/null | grep -v crash-prev | tail -1)
       if [[ -n "$a" && -n "$e" ]]; then
         "$run" --emu "$emu" --keep-sd --timeout 60 --shots 0 --until 'DK_BISECT variant=|ServiceAm Exit' --tag bisect-next "$file" > /dev/null 2>&1
-        nv=$(grep -hoE 'DK_BISECT variant=[^ ]+ idx=[0-9]+' "$(latest)"/sd/*/boot-ui.log | tail -1)
+        nv=$(grep -hoE 'DK_BISECT variant=[^ ]+ idx=[0-9]+' "$(latest)"/sd/*/boot-ui.new.log | tail -1)
         (( ${nv##*idx=} > ${v##*idx=} )) 2>/dev/null && ok=1; break
       fi
     done

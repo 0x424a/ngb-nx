@@ -151,7 +151,12 @@ envdirs="$(dirname "$place")"; [[ "$kind" == nsp ]] && envdirs="${NGB_ENV_DIR:-}
 find "$sd" -maxdepth 4 \( -type f -o -type l \) | sed "s|$sd|sdmc:|" | sort > "$out/sd-before.txt"
 echo "run-emulator: emu=$emu kind=$kind file=$file preset=$preset game=$game keys_copied=$nk timeout=${timeout}s"
 
-# Launch.
+# Launch. boot-ui.log is append-only across launches (--keep-sd): remember each file's line count so --until and the
+# verdict only look at this launch's lines (saved as sd/<root>/boot-ui.new.log).
+ui0f="$out/.ui0"; : > "$ui0f"
+for f in "$sd"/switch/*/boot-ui.log; do [[ -f "$f" ]] && printf '%s\t%s\n' "$(wc -l < "$f" | tr -d ' ')" "$f" >> "$ui0f"; done
+ui0() { awk -F'\t' -v p="$1" '$2==p{print $1}' "$ui0f" | head -1; }
+newui() { local f n; for f in "$sd"/switch/*/boot-ui.log; do [[ -f "$f" ]] || continue; n=$(ui0 "$f"); tail -n +$(( ${n:-0} + 1 )) "$f"; done; }
 start=$(date +%s)
 if [[ "$emu" == eden ]]; then
   ( cd "$out" && XDG_DATA_HOME="$prof/share" XDG_CONFIG_HOME="$prof/config" XDG_CACHE_HOME="$prof/cache" exec "$bin" -g "$launch" ) > "$out/emulator-stdout.txt" 2>&1 &
@@ -169,7 +174,7 @@ while :; do
   sleep 2; el=$(( $(date +%s) - start ))
   kill -0 "$epid" 2>/dev/null || { reason="emulator-exited"; break; }
   (( shots > 0 && el - last >= shots )) && { shot "t$el"; last=$el; }
-  if [[ -n "$until_re" ]] && { grep -Eaq "$until_re" "$elog" 2>/dev/null || grep -Eaqs "$until_re" "$sd"/switch/*/boot-ui.log; }; then reason="until-matched"; sleep 3; break; fi
+  if [[ -n "$until_re" ]] && { grep -Eaq "$until_re" "$elog" 2>/dev/null || grep -Eaq "$until_re" < <(newui); }; then reason="until-matched"; sleep 3; break; fi
   grep -Eaq "$crash_re" "$elog" 2>/dev/null && { reason="guest-crash"; sleep 3; break; }
   (( el >= timeout )) && break
 done
@@ -187,11 +192,12 @@ for d in "$sd"/switch/*/; do
   for f in boot-ui.log boot-stage.txt boot.log ngb-env.txt migrated-from.txt SEED-MARKER.txt; do [[ -f "$d/$f" ]] && cp "$d/$f" "$out/sd/$nm/"; done
   for f in "$d"/dk-bisect*.txt; do [[ -f "$f" ]] && cp "$f" "$out/sd/$nm/"; done
   for f in logs selftest; do [[ -d "$d/$f" ]] && cp -R "$d/$f" "$out/sd/$nm/"; done
+  if [[ -f "$d/boot-ui.log" ]]; then n0=$(ui0 "${d}boot-ui.log"); tail -n +$(( ${n0:-0} + 1 )) "$d/boot-ui.log" > "$out/sd/$nm/boot-ui.new.log"; fi
 done
 find "$sd" -maxdepth 4 \( -type f -o -type l \) | sed "s|$sd|sdmc:|" | sort > "$out/sd-after.txt"
 chmod -R go-rwx "$out"
 
-ui=$(cat "$out"/sd/*/boot-ui.log 2>/dev/null)
+ui=$(cat "$out"/sd/*/boot-ui.new.log 2>/dev/null)
 has() { grep -Eq "$1" <<<"$ui"; }
 verdict=UNKNOWN
 if has FIRST_GAME_FRAME; then verdict=REACHED_FIRST_GAME_FRAME
