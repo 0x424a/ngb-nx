@@ -1,0 +1,25 @@
+diff -ru a/source/main.cpp deko_examples/source/main.cpp
+--- a/source/main.cpp	2026-12-28 00:27:35
++++ b/source/main.cpp	2026-12-28 00:27:59
+@@ -131,8 +131,21 @@
+     }
+ };
+ 
++// HARNESS PATCH (ngb emu lane, not upstream): sdmc:/deko-example.txt holding "N" (1..9) runs Example N directly,
++// skipping the console menu, so the emulator harness can select an example without input injection.
++#include <cstdio>
++#include <cstdlib>
++static int harness_pick()
++{
++    FILE* f = fopen("sdmc:/deko-example.txt", "r");
++    if (!f) return 0;
++    int n = 0; if (fscanf(f, "%d", &n) != 1) n = 0; fclose(f);
++    return (n >= 1 && n <= int(Examples.size())) ? n : 0;
++}
++
+ int main(int argc, char* argv[])
+ {
++    if (int n = harness_pick()) { svcOutputDebugString("DEKO_HARNESS run example", 24); Examples[n-1].mainfunc(); return 0; }
+     for (;;)
+     {
+         ExampleFunc func = CMainMenu::Display();

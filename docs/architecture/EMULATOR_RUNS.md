@@ -97,3 +97,38 @@ timing that reads the clock often is distorted by this tick cost.
 | Vulkan capability probe (dynamic rendering, sync2, push descriptors, anisotropy) | console-only (NXVK). The emulator would report MoltenVK's features, not NXVK's |
 | `tools/fetch-upstream.sh` + `third_party/upstream.lock` | host/CI |
 | Patch lint and no-lifted-code lint | host/CI |
+
+## 5. deko3d on macOS: emulator loop (tools/macos/, 2026-12-28)
+
+Same rule as above: **emulator-verified, console unconfirmed**. Here the guest renderer is deko3d (Maxwell command
+streams and DKSH shaders). The host side is always the emulator's own Vulkan on MoltenVK. A guest build that renders
+through Vulkan (NXVK) proves nothing about deko3d. No emulator models GM20B preemption, nvservices timeouts, memory
+kinds or real local-memory limits, so a PASS clears nothing on its own. The evidence is a hang, a crash, a
+shader-translator error, or a difference between variants.
+
+| Emulator (pinned in `tools/macos/emulators.lock`) | Provenance | deko3d |
+|---|---|---|
+| Eden 0.2.1 | stable.eden-emu.dev dmg. No published checksum, so ours is pinned (two fetches). GPL-3.0+ | **Cannot run deko3d.** The official `deko_basic` and triangle samples abort Eden inside `Tegra::MacroEngine::Execute` (std::length_error), including with the macro JIT and macro HLE off. Eden also needs `prod.keys` to start anything. Useful only for boot-flow and SD checks on the Vulkan guest path |
+| Ryubing 1.4.0 | update.ryujinx.app -> git.ryujinx.app release asset. sha256 identical on 2026-12-17 and 2026-12-28. Tag commit a2b81272. MIT | `deko_basic` and the triangle render correctly. **No PRMT** (`Shader instruction Prmt* is not implemented`); uam emits PRMT, so any shader that hits it is invalid in this emulator |
+| banjo-nx (Ryubing fork) | github.com/ChanseyIsTheBest/ryujinx @ 20888e6d. Windows-only releases, so `setup-emulator.sh banjo` builds osx-arm64 from source with a local .NET SDK 10.0.301. MIT | Adds PRMT, the BGRA vertex swap and homebrew memory fixes. This is the build the fh1-nx deko3d port develops on. A local build must be ad-hoc signed with the fork's own `distribution/macos/entitlements.xml` (hypervisor entitlement), or every NRO load fails with "Denied"; `setup-emulator.sh` does this |
+
+Commands (paths come from the environment, defaults under `~/ngb-local/emu`):
+
+```
+tools/macos/setup-emulator.sh ryubing            # or eden | banjo | all ; --check to verify only
+tools/macos/build-switch.sh samples              # official deko3d samples in the pinned devkitA64 image (docker)
+tools/macos/smoke-test.sh samples --emu ryubing  # PASS/FAIL per sample (crash + rendered-output check, screenshots)
+NGB_GAME_DIR_HOST=<your game folder> tools/macos/smoke-test.sh game <ngb-switch.nro> --emu ryubing --backend deko3d
+tools/macos/run-emulator.sh --emu ryubing --env "NGB_GFX_BACKEND=deko3d" --game ngb-switch --timeout 240 <nro>
+```
+
+Artefacts go to `test-artifacts/macos-emu/` (git-ignored): the emulator log, the fake SD's boot-ui.log, dk-bisect*.txt,
+logs/ and selftest/, screenshots, and summary.txt. Keys are your own, read from `NGB_EMU_KEYS_DIR`, copied chmod 600
+into each run's private profile and deleted when the run ends. No firmware is used (HLE).
+
+Findings so far (Ryubing 1.4.0, emulator-verified, console unconfirmed):
+
+- **The game's deko3d renderer queue never retires a command list.** It reaches FIRST_GAME_FRAME at about 2 s. About 5 s later it logs "GPU fence wait timed out (3000 ms) … queue hang", with submits=3 and completed=0. This is the same symptom as on the console. The vertex program on the CPU and the E2 settings behave the same. The official samples' uploads do retire on the same emulator, so the cause is in our queue setup or first command list.
+- **`std::thread::detach()` ends the process.** `pthread_detach` in this libnx returns ENOSYS, so `detach()` throws and `std::terminate` follows, which looks like a clean exit. This caused the DK-BISECT "announces then exits" (fixed in #586). `smoke-test.sh game --elf <unstripped.elf>` scans for any remaining call sites (check C7).
+- An NRO without a RomFS makes Ryujinx-family emulators abort in `OpenDataStorageByCurrentProcess`. `run-emulator.sh` gives the SD copy an empty RomFS; the code bytes are unchanged.
+- Ryubing 1.4.0's GDB stub cannot debug these titles: the hypervisor backend never resumes, and the JIT backend crashes on resume. Use the SVC trace (`--enable-trace-logs`) and static disassembly of the unstripped ELF instead.
