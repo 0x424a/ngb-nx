@@ -741,6 +741,8 @@ u64 used_memory() {
 // The self-test chain's session (selftest_session.hpp) when ngb-env.txt has NGB_SELFTEST=1 and a mode runs, else null. Read on the
 // render thread by the on_flip hook below.
 platform::selftest::Session* g_selftest = nullptr;
+// RC16.3: deko3d is the renderer and the Performance preset (the 30 fps one) is the active profile; set once at launch.
+bool g_dk_performance = false;
 // ---- DK-BISECT (src/platform/dk_bisect.hpp): the self-running deko3d bisect chain. Null / unused unless it runs.
 platform::dkbisect::Chain* g_dkb = nullptr;
 platform::dkbisect::Relaunch g_dkb_how = platform::dkbisect::Relaunch::None;
@@ -766,6 +768,7 @@ boot::GameFrames* start_renderer(sw::DisplayStack& display, const std::function<
     boot::GameFrames* gf = new boot::GameFrames;
     boot::GameFrames::Options o;
     o.clock_ns = &now_ns;   // stamps each published frame (phase lock)
+    o.flip_wait_ms = pgraph::flip_timeout_ms(std::getenv("NGB_FLIP_TIMEOUT_MS"), native && g_dk_performance);   // RC16.3 (pgraph_tap.hpp)
     if (g_selftest || g_dkb)   // self-test: checkpoints read the frame back on the render thread; DK-BISECT: flips are progress
         o.on_flip = [](std::uint64_t flip, const boot::GameFrames::Options::FrameReader& rd) {
             if (g_dkb) g_dkb->on_flip(static_cast<std::int64_t>(now_ms()));
@@ -1557,7 +1560,8 @@ int main(int argc, char** argv) {
             // to sync is off unless ngb-env.txt / the Lab row (NGB_PUSHER_SLOW_CADENCE=0/1) says otherwise.
             const bool dk_docked = op_mode() == platform::OpMode::Docked;
             const settings::GraphicsProfile& gp = dk_docked ? rs.settings.docked : rs.settings.handheld;
-            if (settings::deko_performance_default(dk_open, gp, dk_docked) &&
+            g_dk_performance = settings::deko_performance_default(dk_open, gp, dk_docked);
+            if (g_dk_performance &&
                 setenv("NGB_PUSHER_SLOW_CADENCE", "1", 0) == 0 && std::getenv("NGB_PUSHER_SLOW_CADENCE")[0] == '1')
                 milestone("PUSHER_SLOW", "cadence rule on (deko3d + Performance preset): no sync fallback at the 30 cadence");
         }

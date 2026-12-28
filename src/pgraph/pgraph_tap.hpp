@@ -23,6 +23,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <thread>
 
@@ -153,5 +154,18 @@ private:
     Consumer* consumer_ = nullptr;
     std::thread thread_;
 };
+
+// RC16.3: how long a flip waits at most for the render thread (Options::flip_wait_ms). NGB_FLIP_TIMEOUT_MS (a whole number, 10..200)
+// wins; otherwise 33 ms for deko3d with the Performance preset (one frame of its 30 fps cadence), else the 50 ms of every earlier
+// build. A wait past one 30 fps frame period means the renderer is already a frame behind: the RC16.2 console run (deko3d, 30 cadence) had
+// 642 timeouts of 50 ms in 16,000 flips, each a frame that landed in the third slot instead of the second.
+inline int flip_timeout_ms(const char* env, bool deko_performance) {
+    if (env && *env >= '0' && *env <= '9') {   // digits only: no sign, no leading space
+        char* end = nullptr;
+        const long v = std::strtol(env, &end, 10);
+        if (end != env && *end == '\0' && v >= 10 && v <= 200) return static_cast<int>(v);
+    }
+    return deko_performance ? 33 : 50;
+}
 
 }  // namespace ngb::pgraph
