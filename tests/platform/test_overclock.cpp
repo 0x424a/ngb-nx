@@ -975,3 +975,76 @@ TEST(rc15_gpu_capped_by_sys_clk_and_cpu_held_are_both_in_the_info_note) {
     CHECK(t.find("GPU 614 MHz") == 0 && t.find("CPU 1785 MHz") != std::string::npos);
     CHECK(overclock_ext_hold_text(OverclockStatus()).empty());   // no manager, profile off: no note
 }
+
+// ---- RC16.3: stand down when something else keeps setting the clocks (the RC16.2 console log: 65 os_unknown reverts, the GPU found at
+// 230-307 MHz and the CPU at 612 MHz one second after each of our sets) ----
+namespace {
+bool event_has(OverclockController& c, const char* needle) {
+    for (const std::string& e : c.drain_events()) if (e.find(needle) != std::string::npos) return true;
+    return false;
+}
+}  // namespace
+
+TEST(rc16_3_unexplained_reverts_end_in_a_stand_down_to_stock) {
+    FakeClockBackend f;
+    sysclk_rig(f, 1020000000u, 460800000u, false);
+    OverclockController c(f);
+    c.set_baseline(official_baseline(kHandheldOfficialConf));
+    CHECK(c.select(OverclockProfile::High, OpMode::Handheld));
+    int pass = 0;
+    for (; pass < 30 && c.active() != OverclockProfile::Off; ++pass) {
+        f.os_sets(612000000u, 307200000u);   // whoever owns the clocks puts its own rates back
+        c.advance(10000);
+        c.verify(OpMode::Handheld);
+    }
+    CHECK(c.active() == OverclockProfile::Off && pass <= 8);   // 12 reverts: CPU and GPU each pass, so six or seven passes
+    const OverclockStatus st = c.status();
+    CHECK(st.stood_down && st.profile == OverclockProfile::Off);
+    CHECK(st.note.find("another clock manager") != std::string::npos && st.note.find("overclock paused") != std::string::npos);
+    CHECK(overclock_status_text(st).find("overclock paused") != std::string::npos);   // the Info row shows why
+    CHECK(f.cpu_hz == 1020000000u && f.gpu_hz == 460800000u);   // put back to the official stock, then hands off
+    CHECK(event_has(c, "OC_STAND_DOWN reason=os_unknown_reverts count=") );
+    const std::size_t calls = f.calls.size();
+    f.os_sets(612000000u, 307200000u);
+    c.advance(60000);
+    CHECK(!c.verify(OpMode::Handheld) && f.calls.size() == calls);   // nothing more is set once it stood down
+    // The user picking a profile again tries again (a fresh count).
+    CHECK(c.select(OverclockProfile::Mild, OpMode::Handheld));
+    CHECK(c.active() == OverclockProfile::Mild && !c.status().stood_down);
+}
+
+TEST(rc16_3_a_detected_sys_clk_is_named_in_the_stand_down) {
+    FakeClockBackend f;
+    sysclk_rig(f, 1020000000u, 460800000u, true);
+    f.ext_gpu_hz = 307200000u;
+    OverclockController c(f);
+    c.set_baseline(official_baseline(kHandheldOfficialConf));
+    CHECK(c.select(OverclockProfile::Boosted, OpMode::Handheld));
+    for (int pass = 0; pass < 30 && c.active() != OverclockProfile::Off; ++pass) {
+        f.os_sets(612000000u, 307200000u);
+        c.advance(10000);
+        c.verify(OpMode::Handheld);
+    }
+    CHECK(c.active() == OverclockProfile::Off && c.status().stood_down);
+    CHECK(c.status().note.find("(sys-clk)") != std::string::npos);
+    CHECK(event_has(c, "ext=sys-clk"));
+    CHECK(overclock_stand_down_text("").find("another clock manager keeps") == 0);
+}
+
+TEST(rc16_3_reverts_the_os_explains_do_not_count_towards_a_stand_down) {
+    FakeClockBackend f;
+    sysclk_rig(f, 1020000000u, 460800000u, false);
+    f.has_sensors = true;
+    f.sensors.apm_mode = 0;
+    f.sensors.apm_conf = 1;
+    OverclockController c(f);
+    c.set_baseline(official_baseline(kHandheldOfficialConf));
+    CHECK(c.select(OverclockProfile::High, OpMode::Handheld));
+    for (int pass = 0; pass < 25; ++pass) {
+        f.sensors.apm_conf = 2 + pass;   // a performance-configuration change the system made: an explained revert
+        f.os_sets(612000000u, 307200000u);
+        c.advance(10000);
+        c.verify(OpMode::Handheld);
+    }
+    CHECK(c.active() == OverclockProfile::High && !c.status().stood_down);
+}

@@ -146,6 +146,10 @@ constexpr int kBatteryMinPct = 20;
 constexpr uint32_t kVerifyFastMs = 1000, kVerifyMaxMs = 5000, kVerifyStuckMs = 10000;
 constexpr uint32_t kPersistentWindowMs = 60000;
 constexpr int kPersistentReverts = 8;
+// RC16.3 stand-down: after kStandDownReverts reverts of unknown cause since the profile was selected, something else (sys-clk, another
+// clock manager, the OS governor) keeps setting these clocks. Reasserting every second to no effect only adds work and leaves the GPU
+// and CPU at whatever the other party picks, so the controller puts the clocks back to the official stock, says so, and stops.
+constexpr uint32_t kStandDownReverts = 12;
 
 // The ladder (OC-4): picks a rung of the platform's own rate list. `rates` ascending; only rates above `stock` and at or below `cap`
 // count; `num`/`den` of them up (1/3, 2/3, 3/3 = the top rung). Returns 0 when no rung qualifies (leave the clock alone).
@@ -169,6 +173,7 @@ struct OverclockStatus {
     uint32_t reasserts = 0;                    // times verify() found the OS had moved a clock and put the target back
     std::string error;                         // last failure ("rc=..."), empty when none
     std::string note;                          // why a guard put stock back ("temperature 49 C"), empty when none
+    bool stood_down = false;                   // RC16.3: the controller stopped fighting another clock manager (profile is Off, note says why)
     bool os_fights = false;                    // many reverts in the last minute: the OS keeps undoing the clocks
     // OC_SAMPLE: the last set call per domain (requested, accepted, read back right after) and the external clock manager.
     uint32_t last_req[kClockDomains] = {0, 0, 0}, last_after[kClockDomains] = {0, 0, 0};
@@ -195,6 +200,8 @@ std::string overclock_ext_cap_text(const std::string& who, uint32_t gpu_hz, bool
 // RC15, Info page: the domains an external clock manager holds that ngb's overclock can't raise, "GPU 614 MHz, CPU 1785 MHz"
 // (only the held ones); empty when no manager is found, the profile is Off, or nothing is held. Technical text, not localised.
 std::string overclock_ext_hold_text(const OverclockStatus& s);
+// "another clock manager (sys-clk) keeps changing the clocks: overclock paused" (the Info note after a stand-down). `who` empty = unknown.
+std::string overclock_stand_down_text(const std::string& who);
 
 // rc11b: OC_SAMPLE, one diag line a minute while the game runs (always on, overclock or not), so a console log shows whether
 // something outside the game (the OS, another clock tool) moves the clocks during play.
@@ -321,6 +328,9 @@ private:
     std::string error_, note_;
     uint32_t now_ms_ = 0, since_verify_ms_ = 0, last_set_ms_ = 0, interval_ms_ = kVerifyFastMs;
     uint32_t reverts_ = 0, reasserts_ = 0;
+    uint32_t sel_reverts_ = 0;     // reverts of unknown cause since the last select()
+    bool stood_down_ = false;      // the last profile ended by standing down (another party owns the clocks)
+    void stand_down();
     std::vector<uint32_t> revert_at_;     // times of recent reverts (ms), pruned to the persistent window
     ClockSensors set_sensors_;            // sensors when the profile was applied, to tell why a revert happened
     bool have_set_sensors_ = false;
