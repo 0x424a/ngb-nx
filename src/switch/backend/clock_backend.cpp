@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 
 #include "perf_config.hpp"
 
@@ -43,7 +44,10 @@ LibnxClockBackend::LibnxClockBackend() {
         ok_ = R_SUCCEEDED(rc_init_);
     }
     psm_ok_ = R_SUCCEEDED(psmInitialize());
-    tc_ok_ = R_SUCCEEDED(tcInitialize());
+    // NGB_TC=0 (ngb-env.txt): skip the temperature service. Emulators without a "tc" service (Eden) block for ever in
+    // tcInitialize waiting for it; the skin temperature then reads as unavailable, as when tcInitialize fails.
+    const char* tc_env = std::getenv("NGB_TC");
+    tc_ok_ = !(tc_env && tc_env[0] == '0') && R_SUCCEEDED(tcInitialize());
     if (ok_) load_rates();   // OC-4: possible rates + SoC for the data-driven ladder (read once)
     rc_apm_ = apmInitialize();
     apm_ok_ = R_SUCCEEDED(rc_apm_);
