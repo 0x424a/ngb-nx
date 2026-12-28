@@ -39,6 +39,12 @@ enum class RecoverAction { Nothing, RemovedTmp, PromotedTmp, RestoredBackup, Fai
 const char* to_string(RecoverAction);
 RecoverAction recover_save(IFileOps& fs, const std::string& path);
 
+// The app folder at the very start of a launch (RC16.1: a deleted sdmc:/switch/ngb-switch was never made again, so
+// nothing persisted and the DK-BISECT chain started at launch 1 for ever): <root> at every level (sdmc:/switch too),
+// then saves/, logs/ and cache/, then a write probe (a small file written, read back and removed). False and *err =
+// "<path> (<errno text>)" when any step fails: the caller says so on screen instead of carrying on silently.
+bool prepare_root(const std::string& root, std::string* err);
+
 // Real implementation on stdio/POSIX (host and libnx/newlib on sdmc:).
 class PosixFileOps : public IFileOps {
 public:

@@ -27,6 +27,7 @@
 //   DKB v=1 event=note run=<R> idx=<i> id=<id> text="<a DK_BISECT line: on, first_submit, hang, prev, done>"
 //   DKB v=1 event=done run=<R> of=<N>
 // outcome=retry: the title restarted itself (first boot); the same variant runs again at the next start.
+// outcome=crash-prev: written by the NEXT start for a variant whose process died before its end line (why="no end line").
 // Pure logic and an Io interface: host-tested (tests/platform/test_dk_bisect.cpp).
 #pragma once
 #include <atomic>
@@ -71,6 +72,10 @@ struct State {
     std::uint64_t run = 0;  // launches so far
     bool done_logged = false;
     bool manual = false;    // a relaunch failed: the person reopens the game after each run (the start notice says so)
+    // The variant a launch started and has not ended yet (-1: none). A start that finds it set writes that variant's end
+    // line, outcome=crash-prev, first: every started variant ends with a result even when its process died (dec28).
+    long long in_progress = -1;
+    std::uint64_t in_progress_run = 0;
     std::string serialize() const;
     static bool parse(const std::string& text, State* out);
 };
@@ -123,10 +128,13 @@ std::string format_note(std::uint64_t run, std::size_t idx, const std::string& i
 class Chain {
 public:
     Chain(Io& io, std::string root, std::vector<Variant> list, Timing t = Timing{});
-    enum class Kind { Off, Run, Done };
+    // Error: the state file could not be written (the front end says so and stops: a chain that cannot advance would run
+    // launch 1 for ever, RC16.1 founder report). error_path() names the file.
+    enum class Kind { Off, Run, Done, Error };
     // `build_flag`: NGB_DK_BISECT_BUILD (creates the state file when missing). `how`: how this start can relaunch.
     Kind begin(bool build_flag, Relaunch how, std::int64_t now_ms);
     bool active() const { return kind_ == Kind::Run; }
+    const std::string& error_path() const { return error_path_; }
     Kind kind() const { return kind_; }
     const Variant& variant() const { return list_[idx_]; }
     std::size_t index() const { return idx_; }
@@ -166,6 +174,7 @@ private:
     Kind kind_ = Kind::Off;
     std::size_t idx_ = 0;
     std::int64_t start_ms_ = 0;
+    std::string error_path_;
     std::atomic<std::int64_t> first_flip_{-1}, last_flip_{-1}, beat_{-1};
     std::atomic<std::uint64_t> flips_{0};
     std::atomic<bool> ended_{false};

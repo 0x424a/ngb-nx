@@ -6,7 +6,7 @@
 // overlay on the chord (Minus+R; settings.toml on the SD card, ADR 0002, M6) and exits cleanly to hbmenu on + or after 30 s without input. Contains no game data.
 //
 // Milestones ("NGB_HELLO <NAME> ...", docs/architecture/PRESENTER.md section 5) go to three sinks: stdout (nxlink when
-// launched with nxlink -s), svcOutputDebugString (emulator logs) and sdmc:/switch/ngb-switch/logs/hello.log.
+// launched with nxlink -s), svcOutputDebugString (emulator logs) and sdmc:/switch/ngb-nx/logs/hello.log.
 #include <netinet/in.h>
 #include <switch.h>
 
@@ -18,6 +18,7 @@
 #include <string>
 
 #include "clock_backend.hpp"
+#include "sd_root.hpp"   // the SD data folder name (RC16.1: ngb-nx)
 #include "clock_crash_guard.hpp"
 #include "display_stack.hpp"
 #include "hello_scene.hpp"
@@ -33,9 +34,9 @@ namespace {
 using namespace ngb;
 
 constexpr int kIdleExitS = 30;
-constexpr const char* kLogDir = "sdmc:/switch/ngb-switch/logs";
-constexpr const char* kLogPath = "sdmc:/switch/ngb-switch/logs/hello.log";
-constexpr const char* kSettingsPath = "sdmc:/switch/ngb-switch/settings.toml";
+constexpr const char* kLogDir = "sdmc:/switch/" NGB_SD_ROOT_NAME "/logs";   // platform/sd_root.hpp
+constexpr const char* kLogPath = "sdmc:/switch/" NGB_SD_ROOT_NAME "/logs/hello.log";
+constexpr const char* kSettingsPath = "sdmc:/switch/" NGB_SD_ROOT_NAME "/settings.toml";
 
 sw::MilestoneLog g_ml;
 
@@ -72,7 +73,8 @@ int main(int argc, char** argv) {
     bool nxlink = false;
     if (__nxlink_host.s_addr != 0 && R_SUCCEEDED(socketInitializeDefault())) nxlink = nxlinkStdio() >= 0;
     mkdir("sdmc:/switch", 0777);
-    mkdir("sdmc:/switch/ngb-switch", 0777);
+    mkdir("sdmc:/switch", 0777);
+    mkdir(ngb::platform::kSdRoot, 0777);
     mkdir(kLogDir, 0777);
     g_ml.open(kLogPath);
 

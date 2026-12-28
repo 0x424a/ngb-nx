@@ -1,6 +1,6 @@
 // ngb-remote server: a session (command -> reply, no I/O) and a TCP listener (POSIX sockets: the host's, or libnx's BSD
 // sockets on the Switch after socketInitializeDefault). The game side implements IHost; src/switch/remote wires it.
-// Off by default: nothing here runs unless the platform glue starts it (sdmc:/switch/ngb-switch/remote.txt).
+// Off by default: nothing here runs unless the platform glue starts it (sdmc:/switch/ngb-nx/remote.txt).
 #pragma once
 
 #include <atomic>

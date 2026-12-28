@@ -2,7 +2,9 @@
 #include "path_map.hpp"
 
 #include <sys/stat.h>
+#include <unistd.h>
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -247,6 +249,30 @@ std::string game_dir_override(const std::string& root, const char* romfs_game) {
 std::string game_dir(const std::string& root, const char* romfs_game) {
     const std::string o = game_dir_override(root, romfs_game);
     return o.empty() ? root + "/game" : o;
+}
+
+Migrate migrate_sd_root(const std::string& from, const std::string& to, std::string* line) {
+    struct stat sb;
+    const bool have_from = ::stat(from.c_str(), &sb) == 0 && S_ISDIR(sb.st_mode);
+    const bool have_to = ::stat(to.c_str(), &sb) == 0;   // anything there (even a file) is never overwritten
+    auto name = [](const std::string& p) { return p.substr(p.find_last_of('/') + 1); };
+    if (line) line->clear();
+    if (!have_from) return Migrate::NotNeeded;
+    bool removed_empty = false;
+    if (have_to) {
+        // An empty `to` (made by an earlier failed start) is not a choice to keep: rmdir only ever removes an empty folder.
+        removed_empty = S_ISDIR(sb.st_mode) && ::rmdir(to.c_str()) == 0;
+        if (!removed_empty) {
+            if (line) *line = "MIGRATE skipped: both exist (" + name(from) + " kept as it is, " + name(to) + " in use)";
+            return Migrate::BothExist;
+        }
+    }
+    if (std::rename(from.c_str(), to.c_str()) != 0) {
+        if (line) *line = "MIGRATE failed: " + name(from) + " -> " + name(to) + " (" + std::strerror(errno) + ")";
+        return Migrate::Failed;
+    }
+    if (line) *line = "MIGRATE " + name(from) + " -> " + name(to) + (removed_empty ? " (removed empty " + name(to) + ")" : "");
+    return Migrate::Renamed;
 }
 
 std::string root_from_argv0(const char* argv0) {
