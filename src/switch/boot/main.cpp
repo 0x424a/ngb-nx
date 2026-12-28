@@ -3686,6 +3686,12 @@ int main(int argc, char** argv) {
                 f.layout = gpu_frame.layout;
                 f.w = gpu_frame.w;
                 f.h = gpu_frame.h;
+                // RC16.2: the frame number too. The deko3d compositor claims the renderer's present slot by (slot, seq)
+                // (PresentSlots::hold); seq was left 0, so no claim ever matched: every deko3d frame was dropped, the screen
+                // stayed black and the black-screen guard tripped ("no game frame shown"). The Vulkan compositor copies
+                // seq/has_alpha but never reads them (vk_compositor.cpp), so its output is unchanged.
+                f.seq = gpu_frame.seq;
+                f.has_alpha = gpu_frame.has_alpha;
                 const gfx::PicRect pr = gfx::picture_rect(t.extent.w, t.extent.h, widescreen_booted);
                 const pgraph::Compositor::Picture pic{pr.x0, pr.y0, pr.x1, pr.y1};
                 compositor->set_fsr_prewarm(stable30_on);   // Stable 30: the FSR objects before the level that needs them
