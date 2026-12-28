@@ -611,17 +611,6 @@ int main(int argc, char** argv) {
         std::printf("dk_shim: SKIP (%s)\n", dk.error().c_str());
         return 0;
     }
-    {   // RC16.2: deko3d's default device (Y axis up) must not pass for Vulkan's convention (the console flip).
-        Errors err;
-        DkDeviceMaker dm;
-        dkDeviceMakerDefaults(&dm);
-        dm.userData = &err;
-        dm.cbDebug = Errors::cb;
-        DkDevice d = dkDeviceCreate(&dm);
-        check(d == nullptr && err.last.find("YAxisPointsDown") != std::string::npos,
-              "orientation: a default (Y-up) device is refused; DkNvRenderer asks for YAxisPointsDown");
-        if (d) dkDeviceDestroy(d);
-    }
     ngb::pgraph::VkNvRenderer vk;
     const bool have_vk = vk.open(gipa);
     std::printf("dk_shim: DkNvRenderer on the deko3d stand-in; frame diff vs VkNvRenderer %s\n", have_vk ? vk.device_name().c_str() : "(no device)");
@@ -935,6 +924,17 @@ int main(int argc, char** argv) {
     detector_tests();
     overlay_tests();
     blit_tests();
+    {   // RC16.2 (last: its refusal counts as a stand-in error): deko3d's default device (Y axis up) must not pass for Vulkan's convention (the console flip).
+        Errors err;
+        DkDeviceMaker dm;
+        dkDeviceMakerDefaults(&dm);
+        dm.userData = &err;
+        dm.cbDebug = Errors::cb;
+        DkDevice d = dkDeviceCreate(&dm);
+        check(d == nullptr && err.last.find("YAxisPointsDown") != std::string::npos,
+              "orientation: a default (Y-up) device is refused; DkNvRenderer asks for YAxisPointsDown");
+        if (d) dkDeviceDestroy(d);
+    }
     std::printf("dk_shim: %s\n", g_failed ? "FAIL" : "ok");
     return g_failed ? 1 : 0;
 }
