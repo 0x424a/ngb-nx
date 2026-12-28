@@ -1,4 +1,4 @@
-// ngb-remote on the Switch (RC16 B1): starts the LAN remote control only when sdmc:/switch/ngb-switch/remote.txt exists
+// ngb-remote on the Switch (RC16 B1): starts the LAN remote control only when sdmc:/switch/ngb-nx/remote.txt exists
 // (first line = the token the client sends as AUTH <token>). Off otherwise: no socket service, no thread, nothing
 // changes (identity-neutral). When on: libnx BSD sockets (socketInitializeDefault), TCP 0.0.0.0:7000, LAN peers only,
 // one client at a time, on its own low-priority thread on core 2 (src/remote/remote_server.hpp holds the protocol).

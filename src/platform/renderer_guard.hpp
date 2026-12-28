@@ -7,7 +7,7 @@
 //
 // RC16 one-launch recovery, no menu needed (docs/architecture/SETTINGS.md "Renderer recovery"):
 //   - hold L+R (without Minus: L+R+Minus is the overclock skip) while the game starts, or
-//   - put an empty file named "force-vulkan" next to the NRO or in sdmc:/switch/ngb-switch/.
+//   - put an empty file named "force-vulkan" next to the NRO or in sdmc:/switch/ngb-nx/.
 // That launch uses Vulkan and changes no setting. The file is CONSUMED (deleted) when read, so the next launch is normal.
 #pragma once
 #include <cstddef>

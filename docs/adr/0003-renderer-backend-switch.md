@@ -50,7 +50,7 @@ How:
 - Our Switch patches:
   - presenter and pacer;
   - docked/handheld output and presets;
-  - cache paths under `sdmc:/switch/ngb-switch/cache/<epoch>/`, with validated headers;
+  - cache paths under `sdmc:/switch/ngb-nx/cache/<epoch>/`, with validated headers;
   - prewarm without shipped seeds;
   - a hybrid uber-shader fallback, as a later patch;
   - `MESA_SHADER_CACHE_DISABLE` measured against the cache patch;

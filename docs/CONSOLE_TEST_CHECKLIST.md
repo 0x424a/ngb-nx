@@ -15,7 +15,7 @@ fps feel per preset, memory, how to report); the sections below are the full lis
 ## 0. SD card layout
 
 ```
-sdmc:/switch/ngb-switch/        game NRO from dist/sd/ (ngb-switch.nro, game/, saves/, cache/, logs/)
+sdmc:/switch/ngb-nx/        game NRO from dist/sd/ (ngb-switch.nro, game/, saves/, cache/, logs/)
 sdmc:/switch/ngb-hello/         ngb-hello-fb.nro  and  ngb-hello-vk.nro   (renamed from ngb-switch.nro)
 sdmc:/switch/ngb-diag/          ngb-diag.nro
 sdmc:/switch/ngb-sched/         ngb-sched.nro
@@ -98,7 +98,7 @@ card to the Mac before the next run overwrites them (`diag.json` and `diag.log` 
   (the overlay combo, ADR 2-Q7): the settings overlay opens. Move through it (D-pad, `A`), change a value, switch
   pages with `ZL`/`ZR`, close with `B` or the combo again. Dock, then undock. Press `+`. Photograph the hello
   screen, the open overlay handheld and the open overlay docked.
-- **Look for:** `NGB_HELLO` lines in `sdmc:/switch/ngb-switch/logs/hello.log`: `START`, `VK_DEVICE_SKIPPED`,
+- **Look for:** `NGB_HELLO` lines in `sdmc:/switch/ngb-nx/logs/hello.log`: `START`, `VK_DEVICE_SKIPPED`,
   `DISPLAY_OK backend=... mode=handheld 1280x720`, `CLEAR_OK`, `BUTTON_READ`, `MODE_CHANGE mode=docked 1920x1080`
   then `mode=handheld 1280x720`, `EXIT_REQUESTED`, `EXIT_OK`. No `FAIL`.
 - **Attach:** `hello.log` (rename it `hello-fb.log`), the photos.
@@ -124,9 +124,9 @@ card to the Mac before the next run overwrites them (`diag.json` and `diag.log` 
 
 - **Run:** launch the game NRO (item 9) handheld. Open the overlay with **Minus + R**, change a Graphics value and
   one Input value, save from the Save page, close the overlay, press `+`. Launch again and open the overlay. Then
-  dock and open it once more. Last, on the Mac, replace `sdmc:/switch/ngb-switch/settings.toml` with a few random
+  dock and open it once more. Last, on the Mac, replace `sdmc:/switch/ngb-nx/settings.toml` with a few random
   bytes and launch once more.
-- **Look for:** in `sdmc:/switch/ngb-switch/boot-ui.log`: `SETTINGS_LOADED path=... ok=1`, `SETTINGS_SAVED`,
+- **Look for:** in `sdmc:/switch/ngb-nx/boot-ui.log`: `SETTINGS_LOADED path=... ok=1`, `SETTINGS_SAVED`,
   `SETTINGS_APPLIED mode=handheld ...` and, after docking, `MODE_CHANGE mode=docked` with `SETTINGS_APPLIED
   mode=docked render=...`. After the corrupt file: `ok=0 ... corrupt_kept=1`, a `settings.toml.bad` beside it, and
   the overlay shows defaults with a warning on its Info page.
@@ -163,7 +163,7 @@ card to the Mac before the next run overwrites them (`diag.json` and `diag.log` 
 
 ## 9. Game NRO: display, renderer, overlay pause, boot to title (M3/M4/M5/M6)
 
-- **Run:** launch `sdmc:/switch/ngb-switch/ngb-switch.nro` from a game title, handheld. Wait up to about 60 seconds
+- **Run:** launch `sdmc:/switch/ngb-nx/ngb-switch.nro` from a game title, handheld. Wait up to about 60 seconds
   (the boot has a 60 s guest-time limit). Open the overlay with **Minus + R** while the boot runs, wait 5 seconds,
   close it. Dock and undock once. Photograph the screen at each step, press `+`. Optional: a second run with a
   `--no-vulkan` build (framebuffer and CPU renderer), and one with a `--game-files compress` build for the zpack
@@ -399,7 +399,7 @@ rc6 baseline: `UNSUPPORTED fmt:2e*129963 mode:2*129963` (shadow-map stages drawn
 Use it only when asked to capture a scene that looks wrong (rc11: the red lake and the sliver on Ryu on level 2).
 - [ ] **Capture.** Stand where the problem shows. Open the menu, go to Lab, choose "Capture next frame" and close the
       menu. The game stops for about a second once. The diag shows `CAPTURE_ARMED path=...` and then
-      `CAPTURE path=sdmc:/switch/ngb-switch/capture/frame-<stamp>.ngbcap.zst bytes=...` (or `fail=` and a reason).
+      `CAPTURE path=sdmc:/switch/ngb-nx/capture/frame-<stamp>.ngbcap.zst bytes=...` (or `fail=` and a reason).
 - [ ] **Hand-off.** The file holds game data (the guest's memory). It stays on the SD card: copy it to the developer's
       machine by hand, never upload, attach or share it anywhere. Export logs does not include it.
 - [ ] **No capture, no change.** Without the Lab action nothing is recorded: frames, audio and the diag counters are as

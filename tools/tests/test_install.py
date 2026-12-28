@@ -54,7 +54,7 @@ class ConsolePackage(unittest.TestCase):
         return package.assemble_console(self.pdir, self.nro, self.game, **kw)
 
     def app(self, *rel):
-        return os.path.join(self.pdir, "switch-sd", "switch", "ngb-switch", *rel)
+        return os.path.join(self.pdir, "switch-sd", "switch", "ngb-nx", *rel)
 
     def test_profile_flag_in_settings_and_texts(self):
         self.make()
@@ -250,7 +250,7 @@ class Install(unittest.TestCase):
     def test_install_end_to_end_then_reuses_the_build(self):
         code, text = self.run_install()
         self.assertEqual(code, 0, text)
-        app = os.path.join(self.pdir, "switch-sd", "switch", "ngb-switch")
+        app = os.path.join(self.pdir, "switch-sd", "switch", "ngb-nx")
         self.assertTrue(os.path.isfile(os.path.join(app, "ngb-switch.nro")))
         self.assertTrue(os.path.isfile(os.path.join(app, "game", "default.xbe")))
         self.assertTrue(os.path.isfile(os.path.join(app, "game", "media", "intro.txt")))
@@ -292,7 +292,7 @@ class Install(unittest.TestCase):
     def test_install_compresses_by_request(self):
         code, text = self.run_install(compress=True)
         self.assertEqual(code, 0, text)
-        game = os.path.join(self.pdir, "switch-sd", "switch", "ngb-switch", "game")
+        game = os.path.join(self.pdir, "switch-sd", "switch", "ngb-nx", "game")
         self.assertFalse(zpack.is_container(os.path.join(game, "default.xbe")))
         self.assertTrue(zpack.is_container(os.path.join(game, "media", "intro.txt")))
 

@@ -22,7 +22,7 @@ namespace ngb::overlay {
 using ngb::settings::ResolvedGraphics;
 
 struct SessionConfig {
-    std::string settings_path;                   // e.g. sdmc:/switch/ngb-switch/settings.toml
+    std::string settings_path;                   // e.g. sdmc:/switch/ngb-nx/settings.toml
     OperationMode mode = OperationMode::Handheld;
     Lang system_lang = Lang::En;
     Capabilities caps;                           // what this build can honour

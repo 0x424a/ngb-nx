@@ -120,7 +120,7 @@ PY
 info=$(read_manifest "$pkg") || die "manifest check failed (see above)"
 nro_sha=${info% *}
 nro_bytes=${info#* }
-nro="$pkg/switch-sd/switch/ngb-switch/ngb-switch.nro"
+nro="$pkg/switch-sd/switch/ngb-nx/ngb-switch.nro"
 [[ -f "$nro" ]] || die "ngb-switch.nro missing from the package"
 [[ "$(sha "$nro")" = "$nro_sha" ]] || die "NRO sha256 differs from the manifest"
 say "manifest ok: smoke.ok, renderer=vulkan, annotation_set present, game_speed=on; NRO $nro_sha"
@@ -190,7 +190,7 @@ if [[ "$deep" = 1 ]]; then
   "$ngb" package --verify --deep --package-dir "$iso" || die "in-place deep verify FAILED"
 fi
 unzip -tq "$iso/$zipname" >/dev/null || die "in-place unzip -t failed"
-nro_here="$iso/switch-sd/switch/ngb-switch/ngb-switch.nro"
+nro_here="$iso/switch-sd/switch/ngb-nx/ngb-switch.nro"
 [[ "$(sha "$nro_here")" = "$nro_sha" ]] || die "NRO sha256 changed during delivery"
 zip_bytes=$(wc -c <"$iso/$zipname" | tr -d ' ')
 say "DELIVERED version $version into $iso"

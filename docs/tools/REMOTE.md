@@ -6,7 +6,7 @@ black screen) and is **off by default**.
 
 ## Turning it on
 
-Create `sdmc:/switch/ngb-switch/remote.txt` with a token of your choice on its first line. At the next launch the game
+Create `sdmc:/switch/ngb-nx/remote.txt` with a token of your choice on its first line. At the next launch the game
 logs `REMOTE on port=7000` in `boot-ui.log`. Delete the file to turn it off again. Without the file nothing starts:
 no socket service, no thread, no change to the game (identity-neutral).
 

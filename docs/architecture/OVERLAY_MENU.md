@@ -166,7 +166,7 @@ to English. The list of choices is `Capabilities::languages` (default auto, en, 
 
 ## 9. Integration (M6, Switch path)
 `session.*` (portable, host-tested) is the glue both NROs use. One `Session` per process:
-1. It loads `settings.toml` (hello NRO: `sdmc:/switch/ngb-switch/`; game NRO: next to the NRO, `root_from_argv0`). A file that does not parse
+1. It loads `settings.toml` (hello NRO: `sdmc:/switch/ngb-nx/`; game NRO: next to the NRO, `root_from_argv0`). A file that does not parse
    is moved to `settings.toml.bad` (an older `.bad` is replaced), defaults are used, and the error and a note appear on the Info page.
    A file from a newer version is read but never overwritten (the existing Save-page rule). Recoverable `.tmp`/`.bak` leftovers of an
    interrupted save are repaired by `load_from_file`.

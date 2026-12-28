@@ -37,7 +37,7 @@ class Package(unittest.TestCase):
 
     def test_layout(self):
         rep = package.assemble(self.work, provenance={"input_sha256": "ab" * 32})
-        app = os.path.join(self.work, "dist", "sd", "switch", "ngb-switch")
+        app = os.path.join(self.work, "dist", "sd", "switch", "ngb-nx")
         self.assertEqual(rep.sd_root, os.path.join(self.work, "dist", "sd"))
         self.assertTrue(os.path.isfile(os.path.join(app, "ngb-switch.nro")))
         self.assertTrue(os.path.isfile(os.path.join(app, "game", "default.xbe")))
@@ -57,7 +57,7 @@ class Package(unittest.TestCase):
 
     def test_link_and_skip(self):
         package.assemble(self.work, game_mode="link")
-        a = os.path.join(self.work, "dist", "sd", "switch", "ngb-switch", "game", "media", "a.bin")
+        a = os.path.join(self.work, "dist", "sd", "switch", "ngb-nx", "game", "media", "a.bin")
         self.assertEqual(os.stat(a).st_ino, os.stat(os.path.join(self.game, "media", "a.bin")).st_ino)
         rep = package.assemble(self.work, game_mode="skip", game_files=os.path.join(self.tmp, "none"))
         self.assertEqual(rep.files, 1)

@@ -4,7 +4,7 @@
 # labelled "emulator-verified, console unconfirmed".
 #
 #   NGB_EMU=/path/to/Ryujinx.app scripts/emu-run.sh [-t SECONDS] [--handheld] [--autoexit] <file.nro> [extra emulator args...]
-#   --autoexit: ngb-diag polls input for 2 s after its probes and exits cleanly (creates sdmc:/switch/ngb-switch/autoexit
+#   --autoexit: ngb-diag polls input for 2 s after its probes and exits cleanly (creates sdmc:/switch/ngb-nx/autoexit
 #               in the emulator's own SD folder); the log then shows BOOT_OK, BUTTON_READ and EXIT_OK.
 #   --no-fault-probe: ngb-diag skips its deliberate MMIO fault (the emulator aborts on it; see EMULATOR_RUNS.md).
 #
@@ -56,7 +56,7 @@ for d in "$data" "$logs"; do
   case "$real/" in "$repo"/*) echo "refusing: $d is inside the repo; emulator data and logs stay outside it"; exit 2 ;; esac
 done
 
-diagdir="$data/sdcard/switch/ngb-switch"
+diagdir="$data/sdcard/switch/ngb-nx"
 rm -f "$diagdir/autoexit" "$diagdir/nofault"
 if [[ "$autoexit" = 1 ]] || [[ "$nofault" = 1 ]]; then mkdir -p "$diagdir"; fi
 if [[ "$autoexit" = 1 ]]; then : > "$diagdir/autoexit"; fi

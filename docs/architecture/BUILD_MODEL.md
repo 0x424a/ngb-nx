@@ -37,8 +37,8 @@ We do not follow that pattern.
 | Toolchain image (devkitA64, libnx, NXVK, Python + capstone) | Docker Hub base image by digest + our Dockerfile | `docker/` | Dockerfile yes | We may publish the *image recipe*. The image itself contains no game data |
 | Analysis JSON, lifted C (`gen/`, ~2.2M lines) | Generated from the user's XBE | `~/ngb-local/build/gen/` | Never | Never |
 | Object files, `ngb-switch.nro` | Compiled locally | `~/ngb-local/build/out/` | Never (`*.nro` is blocked by the guard) | Never |
-| Shader/pipeline caches, Mesa disk cache | Created on the console at run time | SD: `/switch/ngb-switch/cache/` | Never | Never |
-| Saves, settings, logs | Console at run time | SD: `/switch/ngb-switch/{data,settings.toml,logs}` | Never | Never. Logs may be attached to issues only after removing guest memory dumps |
+| Shader/pipeline caches, Mesa disk cache | Created on the console at run time | SD: `/switch/ngb-nx/cache/` | Never | Never |
+| Saves, settings, logs | Console at run time | SD: `/switch/ngb-nx/{data,settings.toml,logs}` | Never | Never. Logs may be attached to issues only after removing guest memory dumps |
 
 ## 3. The user-side build, step by step
 
@@ -83,7 +83,7 @@ tools/build.sh --disc ~/ngb-local/disc/ngb.iso      # or a folder that holds def
    The output is `ngb-switch.nro`. Memory and parallelism are capped: ngbrecomp-nx uses `--memory=6g`, `-j2`, and
    the generated code is about 2.2M lines.
 6. **Stage** (`tools/stage-sd.sh`). It writes a folder the user copies to their SD card:
-   `switch/ngb-switch/{ngb-switch.nro, settings.toml (defaults)}`. Optionally it adds `disc/`, which is a copy of the
+   `switch/ngb-nx/{ngb-switch.nro, settings.toml (defaults)}`. Optionally it adds `disc/`, which is a copy of the
    user's own extracted files, from the user's own disc to the user's own card. This step never uploads anything.
 7. **Verify** (`tools/verify-build.sh`). It checks the NRO's size and symbols (e.g. that `sub_` count matches the
    lift) and prints the build manifest: upstream SHAs, our commit, XBE hash. The manifest goes in bug reports
