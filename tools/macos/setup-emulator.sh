@@ -54,11 +54,12 @@ setup_eden() {
   echo "eden: installed at $app ($(codesign -dv "$app" 2>&1 | grep -o 'Signature=.*'))"
 }
 setup_ryubing() {
-  local dir="$home/ryubing-$(pin ryubing 3)" tgz
+  local dir tgz
+  dir="$home/ryubing-$(pin ryubing 3)"
   if [[ -x "$dir/Ryujinx.app/Contents/MacOS/Ryujinx" ]]; then echo "ryubing: installed at $dir"; return; fi
   (( check )) && { echo "ryubing: not installed"; return; }
   tgz=$(fetch_verify ryubing)
-  tar -tzf "$tgz" | grep -qE '^/|(^|/)\.\./' && die "ryubing: unsafe paths in archive"
+  grep -qE '^/|(^|/)\.\./' < <(tar -tzf "$tgz") && die "ryubing: unsafe paths in archive"
   mkdir -p "$dir"; tar -xzf "$tgz" -C "$dir"
   xattr -dr com.apple.quarantine "$dir/Ryujinx.app" 2>/dev/null || true
   echo "ryubing: installed at $dir"

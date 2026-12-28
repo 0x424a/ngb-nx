@@ -7,7 +7,7 @@ Why: libnx romfsInit() in an NRO without hbloader falls back to fsOpenDataStorag
 an unhandled KeyNotFoundException there when the NRO has no RomFS, which kills the emulator. With an empty RomFS our app
 reports "GAME_FILES_SOURCE sdcard (romfs has no game/)" and reads the game from the SD, as a plain NRO does on a console.
 """
-import struct, sys
+import os, struct, sys
 
 def empty_romfs():
     # RomFS header (0x50) + tables: one dir bucket -> root dir at 0, one empty file bucket, root dir entry, no files.
@@ -26,9 +26,29 @@ def empty_romfs():
     body = hdr + dir_hash + root_dir + file_hash
     return body + b'\0' * (data_off - len(body))
 
+def write_out(path, blob):
+    with open(path, 'wb') as f:
+        f.write(blob)
+
+def checked_paths(src_arg, dst_arg):
+    # Only .nro files; the output must stay inside NGB_EMU_HOME (the emulator's fake SD lives there).
+    base = os.path.realpath(os.environ.get('NGB_EMU_HOME', os.path.join(os.path.expanduser('~'), 'ngb-local', 'emu')))
+    src = os.path.realpath(src_arg)
+    dst = os.path.realpath(dst_arg)
+    if not (src.endswith('.nro') and dst.endswith('.nro')):
+        sys.exit('nro-add-romfs: .nro paths only')
+    if not os.path.isfile(src):
+        sys.exit('nro-add-romfs: no such file')
+    if os.path.commonpath([base, dst]) != base or not dst.startswith(base + os.sep):
+        sys.exit('nro-add-romfs: output must be inside NGB_EMU_HOME')
+    return src, dst
+
 def main():
-    src, dst = sys.argv[1], sys.argv[2]
-    data = open(src, 'rb').read()
+    if len(sys.argv) != 3:
+        sys.exit('usage: nro-add-romfs.py <in.nro> <out.nro>')
+    src, dst = checked_paths(sys.argv[1], sys.argv[2])
+    with open(src, 'rb') as f:
+        data = f.read()
     if data[0x10:0x14] != b'NRO0':
         sys.exit('not an NRO')
     nro_size = struct.unpack_from('<I', data, 0x18)[0]
@@ -37,17 +57,17 @@ def main():
         aset = bytearray(data[nro_size:])
         ro, rs = struct.unpack_from('<QQ', aset, 0x28)
         if rs:
-            open(dst, 'wb').write(data); print('ASET already has a RomFS; copied unchanged'); return
+            write_out(dst, data); print('ASET already has a RomFS; copied unchanged'); return
         off = (len(aset) + 0xF) & ~0xF
         aset += b'\0' * (off - len(aset)) + romfs
         struct.pack_into('<QQ', aset, 0x28, off, len(romfs))
-        open(dst, 'wb').write(data[:nro_size] + bytes(aset))
+        write_out(dst, data[:nro_size] + bytes(aset))
         print(f'kept icon/NACP, added empty RomFS ({len(romfs)} bytes) at ASET+0x{off:x}'); return
     aset_hdr_size = 0x38
     aset = b'ASET' + struct.pack('<I', 0) + struct.pack('<QQ', 0, 0) + struct.pack('<QQ', 0, 0) \
         + struct.pack('<QQ', aset_hdr_size, len(romfs))
     assert len(aset) == aset_hdr_size
-    open(dst, 'wb').write(data[:nro_size] + aset + romfs)
+    write_out(dst, data[:nro_size] + aset + romfs)
     print(f'added ASET with empty RomFS ({len(romfs)} bytes) after NRO image ({nro_size} bytes)')
 
 main()

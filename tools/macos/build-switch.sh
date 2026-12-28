@@ -18,7 +18,11 @@ image="${NGB_DEVKITA64_IMAGE:-devkitpro/devkita64:20260219@sha256:1fc388c3a0d34b
 examples_repo=https://github.com/switchbrew/switch-examples.git
 examples_pin=669786898205b7beb25ff1731e72982e6d0397d3
 what="${1:?usage: build-switch.sh samples|dkprobe|dkreplay|game}"
-need_docker() { command -v docker >/dev/null && docker info >/dev/null 2>&1 || { echo "build-switch: docker is not running (on a Mac: start colima, build, stop it)"; exit 1; }; }
+need_docker() {
+  if ! command -v docker >/dev/null || ! docker info >/dev/null 2>&1; then
+    echo "build-switch: docker is not running (on a Mac: start colima, build, stop it)"; exit 1
+  fi
+}
 
 case "$what" in
   samples)

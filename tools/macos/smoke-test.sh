@@ -81,7 +81,7 @@ elif [[ "$mode" == game ]]; then
   if grep -hqE 'DK_BISECT_BUILD|DK_BISECT variant=' "$r1"/sd/*/boot-ui.log 2>/dev/null; then
     sdd="${NGB_EMU_HOME:-$HOME/ngb-local/emu}/sd"; ok=0
     for i in 1 2 3; do
-      d=$(ls -d "$sdd"/switch/ngb-nx "$sdd"/switch/ngb-switch 2>/dev/null | head -1); n0=$(grep -c 'event=end' "$d/dk-bisect.txt" 2>/dev/null)
+      d="$sdd/switch/ngb-switch"; [[ -d "$sdd/switch/ngb-nx" ]] && d="$sdd/switch/ngb-nx"; n0=$(grep -c 'event=end' "$d/dk-bisect.txt" 2>/dev/null)
       "$run" --emu "$emu" --keep-sd --timeout 90 --shots 0 --until 'DK_BISECT_END|ServiceAm Exit' --tag "bisect-$i" "$file" > /dev/null 2>&1
       r=$(latest); v=$(grep -hoE 'DK_BISECT variant=[^ ]+ idx=[0-9]+' "$r"/sd/*/boot-ui.log | tail -1)
       a=$(grep -hm1 -oE 'FIRST_GAME_FRAME|DK_BISECT_END outcome=hang|RENDERER_FALLBACK' "$r"/sd/*/boot-ui.log)
@@ -92,14 +92,16 @@ elif [[ "$mode" == game ]]; then
         (( ${nv##*idx=} > ${v##*idx=} )) 2>/dev/null && ok=1; break
       fi
     done
-    (( ok )) && res PASS C6-bisect-adv "$v -> $a; $(cut -c1-60 <<<"$e"); next: $nv" || res FAIL C6-bisect-adv "no launch reached a frame/hang, wrote its own event=end and advanced"
+    if (( ok )); then res PASS C6-bisect-adv "$v -> $a; $(cut -c1-60 <<<"$e"); next: $nv"
+    else res FAIL C6-bisect-adv "no launch reached a frame/hang, wrote its own event=end and advanced"; fi
   else res SKIP C6-bisect-adv "not a DK-BISECT build"; fi
   # C7 static: no std::thread::detach call sites (pthread_detach is ENOSYS in libnx: detach() -> std::terminate).
   [[ -z "$elf" && -f "$(dirname "$file")/ngb-switch.elf" ]] && elf="$(dirname "$file")/ngb-switch.elf"
   if [[ -f "$elf" ]]; then
     da=$(xcrun llvm-nm "$elf" 2>/dev/null | awk '/ [Tt] _ZNSt6thread6detachEv$/{print $1}' | sed 's/^0*//')
     sites=""; [[ -n "$da" ]] && sites=$(xcrun llvm-objdump -d --no-show-raw-insn "$elf" 2>/dev/null | awk -v t="bl\t0x$da" '/^[0-9a-f]+ <.*>:$/{fn=$2} index($0,t){print fn}' | sort -u | head -6 | tr '\n' ' ')
-    [[ -z "$sites" ]] && res PASS C7-no-detach "no std::thread::detach call sites" || res FAIL C7-no-detach "detach() called from: $sites"
+    if [[ -z "$sites" ]]; then res PASS C7-no-detach "no std::thread::detach call sites"
+    else res FAIL C7-no-detach "detach() called from: $sites"; fi
   else res SKIP C7-no-detach "no unstripped ELF (--elf)"; fi
 else echo "smoke-test: samples|game"; exit 2; fi
 echo "fails=$fails report=$rep" | tee -a "$rep"

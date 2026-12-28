@@ -56,7 +56,7 @@ case "$file" in *.nro) kind=nro ;; *.nsp) kind=nsp ;; *) echo "run-emulator: .nr
 case "$home/" in "$repo/"*) echo "run-emulator: NGB_EMU_HOME is inside the repo" >&2; exit 3 ;; esac
 case "$emu" in
   eden) bin="$home/eden.app/Contents/MacOS/eden" ;;
-  ryubing) bin="$(ls -d "$home"/ryubing-*/Ryujinx.app/Contents/MacOS/Ryujinx 2>/dev/null | tail -1)" ;;
+  ryubing) bins=("$home"/ryubing-*/Ryujinx.app/Contents/MacOS/Ryujinx); bin="${bins[${#bins[@]}-1]}" ;;
   banjo) bin="$home/banjo-nx/publish/Ryujinx"; export RYUBING_INTERACTIVE=1 ;;   # banjo-nx starts minimised otherwise
   *) echo "run-emulator: --emu eden|ryubing|banjo" >&2; exit 3 ;;
 esac
@@ -138,7 +138,7 @@ if [[ "$kind" == nro ]]; then
   if [[ "$emu" != eden ]]; then
     # Ryujinx-family emulators abort in OpenDataStorageByCurrentProcess for an NRO without a RomFS; give the SD copy an
     # empty one (code segments byte-identical; the app then reads its game files from the SD as a plain NRO does).
-    python3 -I "$here/nro-add-romfs.py" "$file" "$sd/$place" >/dev/null
+    NGB_EMU_HOME="$home" python3 -I "$here/nro-add-romfs.py" "$file" "$sd/$place" >/dev/null
   else cp -c "$file" "$sd/$place" 2>/dev/null || cp "$file" "$sd/$place"; fi
   launch="$sd/$place"
   [[ -d "$(dirname "$file")/cache" ]] && cp -Rc "$(dirname "$file")/cache" "$sd/$(dirname "$place")/" 2>/dev/null
@@ -167,10 +167,10 @@ reason=timeout n=0 last=0
 shot() { local id; id=$("$home/bin/winid" "$epid" 2>/dev/null) || return 0; n=$((n + 1)); screencapture -x -o -l"$id" "$out/shot-$(printf %02d $n)-$1.png" 2>/dev/null || true; }
 while :; do
   sleep 2; el=$(( $(date +%s) - start ))
-  kill -0 "$epid" 2>/dev/null || { reason=emulator-exited; break; }
+  kill -0 "$epid" 2>/dev/null || { reason="emulator-exited"; break; }
   (( shots > 0 && el - last >= shots )) && { shot "t$el"; last=$el; }
-  if [[ -n "$until_re" ]] && { grep -Eaq "$until_re" "$elog" 2>/dev/null || grep -Eaqs "$until_re" "$sd"/switch/*/boot-ui.log; }; then reason=until-matched; sleep 3; break; fi
-  grep -Eaq "$crash_re" "$elog" 2>/dev/null && { reason=guest-crash; sleep 3; break; }
+  if [[ -n "$until_re" ]] && { grep -Eaq "$until_re" "$elog" 2>/dev/null || grep -Eaqs "$until_re" "$sd"/switch/*/boot-ui.log; }; then reason="until-matched"; sleep 3; break; fi
+  grep -Eaq "$crash_re" "$elog" 2>/dev/null && { reason="guest-crash"; sleep 3; break; }
   (( el >= timeout )) && break
 done
 shot final
@@ -199,7 +199,8 @@ elif has 'DK_BISECT variant='; then verdict=ANNOUNCED_THEN_STOPPED
 elif has 'STAGE Start'; then verdict=STARTED_NO_FRAME
 elif [[ -z "$ui" ]]; then verdict=NO_BOOT_UI_LOG; fi
 guest=$(grep -ho 'GFX_BACKEND[^ ]* requested=[^ ]* active=[^ ]*' "$out"/sd/*/boot-ui.log 2>/dev/null | tail -1)
-img=$(ls "$out"/shot-*final*.png 2>/dev/null | tail -1); st=""; [[ -n "$img" ]] && st=$("$home/bin/imgstat" "$img" 60)
+img=""; for f in "$out"/shot-*final*.png; do [[ -f "$f" ]] && img="$f"; done
+st=""; [[ -n "$img" ]] && st=$("$home/bin/imgstat" "$img" 60)
 {
   echo "run=$(basename "$out") emu=$emu kind=$kind file=$file"
   echo "guest_backend=${guest:-unknown (no GFX_BACKEND line)} host_backend=$emu/vulkan-moltenvk"
