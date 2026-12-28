@@ -171,6 +171,13 @@ void DisplayStack::release_deko3d() {
 #endif
 }
 
+void DisplayStack::close_deko3d() {
+#if NGB_HAVE_DEKO3D
+    release_deko3d();
+    if (dk_p_) dk_p_->close();   // backend close: waits its queue idle and frees the swapchain, on the still-live device
+#endif
+}
+
 present::Presenter* DisplayStack::fallback_to_framebuffer(present::OutputMode mode, const Sink& sink) {
     namespace ms = present::milestone;
 #if NGB_HAVE_VULKAN
