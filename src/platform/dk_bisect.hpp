@@ -131,10 +131,14 @@ public:
     // Error: the state file could not be written (the front end says so and stops: a chain that cannot advance would run
     // launch 1 for ever, RC16.1 founder report). error_path() names the file.
     enum class Kind { Off, Run, Done, Error };
-    // `build_flag`: NGB_DK_BISECT_BUILD (creates the state file when missing). `how`: how this start can relaunch.
+    // `build_flag`: NGB_DK_BISECT_BUILD or the ngb-dkbisect.nro name (creates the state file when missing). `how`: how this
+    // start can relaunch. RC16.3: without the flag the chain NEVER runs. A state file left by a bisect build (the founder
+    // ran RC16.2 after the dbg NSP) is moved aside to dk-bisect-state.ignored-<run>.txt and begin() returns Off;
+    // stale_ignored() names where it went (the front end logs it once).
     Kind begin(bool build_flag, Relaunch how, std::int64_t now_ms);
     bool active() const { return kind_ == Kind::Run; }
     const std::string& error_path() const { return error_path_; }
+    const std::string& stale_ignored() const { return stale_ignored_; }
     Kind kind() const { return kind_; }
     const Variant& variant() const { return list_[idx_]; }
     std::size_t index() const { return idx_; }
@@ -175,6 +179,7 @@ private:
     std::size_t idx_ = 0;
     std::int64_t start_ms_ = 0;
     std::string error_path_;
+    std::string stale_ignored_;
     std::atomic<std::int64_t> first_flip_{-1}, last_flip_{-1}, beat_{-1};
     std::atomic<std::uint64_t> flips_{0};
     std::atomic<bool> ended_{false};

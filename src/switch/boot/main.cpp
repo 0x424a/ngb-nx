@@ -1069,6 +1069,8 @@ int main(int argc, char** argv) {
         const std::string kNamed = "/ngb-dkbisect.nro";
         const bool dkb_named = argv0.size() >= kNamed.size() && argv0.compare(argv0.size() - kNamed.size(), kNamed.size(), kNamed) == 0;
         const platform::dkbisect::Chain::Kind k = dkb.begin(dkb_build || dkb_named, g_dkb_how, static_cast<std::int64_t>(now_ms()));
+        if (!dkb.stale_ignored().empty())   // RC16.3: a bisect build's state file in a normal build: moved aside, the chain stays off
+            milestone("DK_BISECT", "stale state ignored (normal build) moved_to=" + dkb.stale_ignored());
         // begin() also removed the crash-loop markers a hung launch leaves (Run and Done: dk_bisect.hpp kCrashMarkers).
         if (k == platform::dkbisect::Chain::Kind::Error) {   // the chain cannot advance: never run launch 1 for ever
             milestone("DK_BISECT", "error=state-not-writable path=" + dkb.error_path());

@@ -62,11 +62,27 @@ TEST(build_flag_creates_state_and_advances_first) {
     CHECK(sd.env["NGB_GFX_BACKEND"] == "deko3d" && sd.env["NGB_DK_HANG_PROBE_MS"] == "2000");
 }
 
-TEST(state_file_alone_turns_it_on_and_sets_env) {
+TEST(normal_build_ignores_a_stale_state_file_and_moves_it_aside) {   // RC16.3 founder report: RC16.2 ran bisect launches
     Sd sd;
     sd.files["/sd/app/dk-bisect-state.txt"] = "ngb-dk-bisect 1\nnext=1\nrun=4\n";
     Chain c(sd, kRoot, three());
-    CHECK(c.begin(false, Relaunch::Applet, 0) == Chain::Kind::Run && c.index() == 1 && c.run() == 5);
+    CHECK(c.begin(false, Relaunch::Applet, 0) == Chain::Kind::Off && !c.active() && sd.env.empty());
+    CHECK(!sd.files.count("/sd/app/dk-bisect-state.txt"));
+    CHECK(sd.files["/sd/app/dk-bisect-state.ignored-4.txt"] == "ngb-dk-bisect 1\nnext=1\nrun=4\n");   // moved, not deleted
+    CHECK(c.stale_ignored() == "/sd/app/dk-bisect-state.ignored-4.txt" && !sd.files.count("/sd/app/dk-bisect.txt"));
+    sd.files["/sd/app/dk-bisect-state.txt"] = "ngb-dk-bisect 1\nnext=2\nrun=4\n";   // the same run again: a free name
+    Chain d(sd, kRoot, three());
+    CHECK(d.begin(false, Relaunch::Applet, 0) == Chain::Kind::Off && d.stale_ignored() == "/sd/app/dk-bisect-state.ignored-4-2.txt");
+    CHECK(sd.files.count("/sd/app/dk-bisect-state.ignored-4.txt"));   // the first one kept
+    Chain e(sd, kRoot, three());
+    CHECK(e.begin(false, Relaunch::Applet, 0) == Chain::Kind::Off && e.stale_ignored().empty());   // nothing left to move
+}
+
+TEST(bisect_build_with_a_state_file_runs_it_and_sets_env) {
+    Sd sd;
+    sd.files["/sd/app/dk-bisect-state.txt"] = "ngb-dk-bisect 1\nnext=1\nrun=4\n";
+    Chain c(sd, kRoot, three());
+    CHECK(c.begin(true, Relaunch::Applet, 0) == Chain::Kind::Run && c.index() == 1 && c.run() == 5 && c.stale_ignored().empty());
     CHECK(sd.env["NGB_DK_MSAA1"] == "1");
     CHECK(sd.count("event=start run=5 idx=1 of=3 id=v1 relaunch=applet env=\"NGB_DK_MSAA1=1\"") == 1);
 }
@@ -170,7 +186,7 @@ TEST(state_file_only_chain_ends_into_a_normal_start) {
     Sd sd;
     sd.files["/sd/app/dk-bisect-state.txt"] = "ngb-dk-bisect 1\nnext=3\nrun=7\n";
     Chain c(sd, kRoot, three());
-    CHECK(c.begin(false, Relaunch::Applet, 0) == Chain::Kind::Done);
+    CHECK(c.begin(true, Relaunch::Applet, 0) == Chain::Kind::Done);
     CHECK(!sd.files.count("/sd/app/dk-bisect-state.txt") && sd.files.count("/sd/app/dk-bisect-state.done.txt"));
     Chain d(sd, kRoot, three());
     CHECK(d.begin(false, Relaunch::Applet, 0) == Chain::Kind::Off && sd.count("event=done") == 1);
@@ -192,10 +208,10 @@ TEST(crash_markers_removed_at_each_start_and_at_done) {
     CHECK(a.begin(false, Relaunch::Nro, 0) == Chain::Kind::Off && !none_left(sd));   // off: nothing touched
     sd.files["/sd/app/dk-bisect-state.txt"] = "ngb-dk-bisect 1\nnext=2\nrun=2\n";
     Chain b(sd, kRoot, three());
-    CHECK(b.begin(false, Relaunch::Nro, 0) == Chain::Kind::Run && none_left(sd));     // a variant start
+    CHECK(b.begin(true, Relaunch::Nro, 0) == Chain::Kind::Run && none_left(sd));      // a variant start
     markers(sd);                                                                      // the last variant hung
     Chain c(sd, kRoot, three());
-    CHECK(c.begin(false, Relaunch::Nro, 0) == Chain::Kind::Done && none_left(sd));    // the done start
+    CHECK(c.begin(true, Relaunch::Nro, 0) == Chain::Kind::Done && none_left(sd));     // the done start
     CHECK(sd.files["/sd/app/settings.toml"] == "renderer = \"deko3d\"\n");
 }
 
@@ -297,7 +313,7 @@ TEST(unreadable_state_restarts) {
     Sd sd;
     sd.files["/sd/app/dk-bisect-state.txt"] = "garbage";
     Chain c(sd, kRoot, three());
-    CHECK(c.begin(false, Relaunch::None, 0) == Chain::Kind::Run && c.index() == 0);
+    CHECK(c.begin(true, Relaunch::None, 0) == Chain::Kind::Run && c.index() == 0);
     State st;
     CHECK(State::parse("ngb-dk-bisect 1\nnext=7\nrun=9\ndone=1\n", &st) && st.next == 7 && st.run == 9 && st.done_logged);
     CHECK(State::parse(st.serialize(), &st) && st.next == 7 && st.run == 9 && st.done_logged);
