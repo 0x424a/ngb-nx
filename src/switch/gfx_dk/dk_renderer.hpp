@@ -35,6 +35,7 @@
 
 #include "../../pgraph/gpu_backend.hpp"
 #include "dk_cmd_mem.hpp"
+#include "dk_experiments.hpp"
 #include "dk_present_slots.hpp"
 #include "../../pgraph/movie_ring.hpp"
 #include "../../pgraph/raw_draw.hpp"
@@ -71,6 +72,38 @@ public:
     // Device memory deko3d allocated for the queue when it was made (measured by the allocator below), and in all now.
     std::uint64_t queue_bytes() const { return queue_bytes_; }
     std::uint64_t device_bytes() const { return device_bytes_; }
+
+    // RC16 hang experiments (dk_experiments.hpp): the switches read at open() (all off: nothing changes).
+    const DkExperiments& experiments() const { return exp_; }
+    // Any thread. DK_BISECT lines since the last call (open, every 250 ops, the hang and the 16 ops before it); the front
+    // end prints them as milestones. Empty unless NGB_DK_BISECT is set.
+    std::vector<std::string> take_log_lines() {
+        std::lock_guard<std::mutex> g(log_mu_);
+        std::vector<std::string> v;
+        v.swap(log_lines_);
+        return v;
+    }
+    // Any thread: the DK_BISECT hang line ("" before a hang or without BISECT), the ops waited for so far, the last one
+    // that completed, and the hang probe's verdict (-1: no probe ran; 0: a stall; 1: the queue reported an error).
+    std::string bisect_hang() const {
+        std::lock_guard<std::mutex> g(log_mu_);
+        return hang_line_;
+    }
+    std::uint64_t bisect_ops() const { return bisect_ops_.load(std::memory_order_relaxed); }
+    std::int64_t bisect_last_ok() const { return bisect_last_ok_.load(std::memory_order_relaxed); }
+    int hang_probe_queue_error() const { return probe_queue_error_.load(std::memory_order_relaxed); }
+    // Any thread: fences seen complete (wait_ctx) since open: GPU progress for a watchdog.
+    std::uint64_t gpu_progress() const { return gpu_progress_.load(std::memory_order_relaxed); }
+    // deko3d's debug callback: how many reports, and the last one (the first one is also error()).
+    std::uint64_t dk_messages() const { return dk_msgs_.load(std::memory_order_relaxed); }
+    std::string dk_last_message() const {
+        std::lock_guard<std::mutex> g(log_mu_);
+        return dk_last_;
+    }
+    // The renderer's own queue is in deko3d's error state (0 when closed).
+    bool queue_error() const { return queue_ && dkQueueIsInErrorState(queue_); }
+    // Draws NGB_DK_DRAW_LIMIT skipped.
+    std::uint64_t limited_draws() const { return limited_draws_; }
 
     // gfx::NvRenderer
     void clear(const gfx::NvSurface& s, const gfx::IRect& rect, const gfx::Vec4& rgba, unsigned channel_mask) override;
@@ -241,6 +274,25 @@ private:
     static DkResult alloc_cb(void* user, std::size_t alignment, std::size_t size, void** out);
     static void free_cb(void* user, void* mem);
     static void add_mem_cb(void* user, DkCmdBuf cmdbuf, std::size_t min_bytes);
+    // NGB_DK_BISECT: `kind` and its fields describe the op just recorded; it is submitted alone and waited for (the
+    // timeout names it). bisect_note only describes it (the caller's own flush submits it). Off: nothing happens.
+    bool bisect_on() const { return exp_.bisect && bisect_ops_.load(std::memory_order_relaxed) < exp_.bisect; }
+    void bisect_op(const char* kind, const std::string& fields);
+    void bisect_note(const char* kind, const std::string& fields);
+    void bisect_log(const std::string& line) {
+        std::lock_guard<std::mutex> g(log_mu_);
+        if (log_lines_.size() < 256) log_lines_.push_back(line);
+    }
+    std::string img_desc(const Img* im) const;   // "<w>x<h>:<fmt>:s<n>" or "none"
+    // NGB_DK_BARRIER: a full barrier with every cache invalidated (after a copy, upload or resolve; before a draw).
+    void exp_barrier() {
+        dkCmdBufBarrier(cmd_, DkBarrier_Full,
+                        DkInvalidateFlags_Image | DkInvalidateFlags_Shader | DkInvalidateFlags_Descriptors | DkInvalidateFlags_L2Cache);
+    }
+    void after_copy() {
+        upload_since_draw_ = true;
+        if (exp_.barrier == DkExperiments::kBarrierFull) exp_barrier();
+    }
     // Before a draw or clear: a list past the high-water mark is submitted first (counted in ring_flushes too).
     bool flush_if_cmd_full() {
         if (!cmd_slices_[cur_].should_flush()) return true;
@@ -293,7 +345,7 @@ private:
     std::uint32_t upload_bytes_ = 0;
     std::uint64_t ring_draws_ = 0;
     // Ring bytes bind_raw() needs at most for this draw.
-    static std::uint32_t raw_bytes(const pgraph::raw::Ranges& rr, bool ff, bool vp, bool in_ring);
+    std::uint32_t raw_bytes(const pgraph::raw::Ranges& rr, bool ff, bool vp, bool in_ring) const;
     bool flush();
     void stamp_start();
 
@@ -303,6 +355,26 @@ private:
     DkQueue queue_ = nullptr;
     DkCmdBuf cmd_ = nullptr;
     DkMemBlock code_mem_ = nullptr, cmd_mem_ = nullptr, data_mem_ = nullptr, desc_mem_ = nullptr;
+    // Experiments (dk_experiments.hpp): read at open. The alignments and the slice size are deko3d's / kCmdSlice unless set.
+    DkExperiments exp_;
+    std::uint32_t ubo_align_ = DK_UNIFORM_BUF_ALIGNMENT, code_align_ = DK_SHADER_CODE_ALIGNMENT, cmd_slice_ = kCmdSlice;
+    std::int64_t fence_timeout_ns_ = kFenceTimeoutNs;
+    bool upload_since_draw_ = false;
+    std::uint64_t frame_draws_ = 0, limited_draws_ = 0;
+    struct OpRec {
+        std::uint64_t op = 0;
+        std::string text;   // "kind=... <fields>"
+    };
+    static constexpr std::size_t kOpRing = 16;
+    std::array<OpRec, kOpRing> op_ring_{};
+    std::size_t op_ring_n_ = 0;
+    OpRec pending_op_;   // the op in the list being submitted (op 0: none)
+    std::atomic<std::uint64_t> bisect_ops_{0}, gpu_progress_{0}, dk_msgs_{0};
+    std::atomic<std::int64_t> bisect_last_ok_{-1};
+    std::atomic<int> probe_queue_error_{-1};
+    mutable std::mutex log_mu_;
+    std::vector<std::string> log_lines_;
+    std::string hang_line_, dk_last_;
     CmdMemSlices cmd_slices_[kMaxCtx] = {{kCmdRegion, kCmdSlice, kCmdHighSlices, 0},
                                          {kCmdRegion, kCmdSlice, kCmdHighSlices, kCmdRegion},
                                          {kCmdRegion, kCmdSlice, kCmdHighSlices, 2 * kCmdRegion}};
@@ -330,6 +402,7 @@ private:
     void gpu_mark(pgraph::GpuSeg kind, const Img* im = nullptr, const Img* z = nullptr);
     pgraph::GpuSegMeta* gpu_seg() { return pass_marks_ && !segs_[cur_].empty() ? &segs_[cur_].back() : nullptr; }
     void upload_mark() {   // back-to-back uploads: one segment
+        upload_since_draw_ = true;
         if (pass_marks_ && (!gpu_seg() || gpu_seg()->kind != pgraph::GpuSeg::Upload)) gpu_mark(pgraph::GpuSeg::Upload);
     }
     void collect_passes(int ctx, const std::uint8_t* reports);

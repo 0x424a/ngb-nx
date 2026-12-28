@@ -733,7 +733,17 @@ std::string dk_status_line(DkNvRenderer& r) {
     std::string e = r.error();
     for (char& c : e)
         if (c == '"' || c == '\n') c = '\'';
-    return std::string(b) + sy + " error=\"" + e + "\"";
+    std::string out = std::string(b) + sy + " error=\"" + e + "\"";
+    // RC16 hang experiments: deko3d's debug-callback reports, the renderer queue's error state, the switches in force and
+    // the bisect position (dk_experiments.hpp). Appended after error= so earlier parsers see the same prefix.
+    std::string last = r.dk_last_message();
+    for (char& c : last)
+        if (c == '"' || c == '\n') c = '\'';
+    out += " dk_msgs=" + std::to_string(r.dk_messages()) + " dk_last=\"" + last + "\" queue_error=" + (r.queue_error() ? "1" : "0");
+    if (r.hang_probe_queue_error() >= 0) out += " probe_queue_error=" + std::to_string(r.hang_probe_queue_error());
+    if (r.experiments().bisect) out += " bisect_ops=" + std::to_string(r.bisect_ops()) + " bisect_last_ok=" + std::to_string(r.bisect_last_ok());
+    if (r.limited_draws()) out += " limited_draws=" + std::to_string(r.limited_draws());
+    return out + r.experiments().line();
 }
 
 bool dk_present_check(DkNvRenderer& r, present::Presenter& p, std::string* line) {
