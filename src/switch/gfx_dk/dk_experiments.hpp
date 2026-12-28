@@ -58,13 +58,14 @@ struct DkExperiments {
     bool scratch_force = false;     // NGB_DK_SCRATCH_FORCE=<KiB>: the queue scratch AND no per-shader scratch check (probe use)
     bool no_ts = false;             // NGB_DK_NO_TS=1: no timestamp reports at list start/end (gpu_ms reads 0)
     bool no_open_dummy = false;     // NGB_DK_OPEN_DUMMY=0: open() records no dummy-texture upload
+    bool late_probe = false;        // NGB_DK_LATE_PROBE=1: after the present check, an empty list on a NEW queue and on the renderer queue
     std::uint32_t staging_align = 0;   // NGB_DK_STAGING_ALIGN=<pow2>: texture/movie staging alignment (0: 16)
     std::string error;                 // values that were ignored (named in line())
 
     bool any() const {
         return bisect || scratch_kb || queue_kb || cmd_slice_kb || msaa1 || scale1 || nodepth || nopack || hang_probe_ms || nofsr || barrier || ubo_align ||
                code_align || desc_mem || data_mem || code_mem || draw_limit || present_readback || open_probe || scratch_force || no_ts ||
-               no_open_dummy || staging_align;
+               no_open_dummy || staging_align || late_probe;
     }
     // " exp=bisect:1/500ms,msaa1,..." for the GFX_DEKO3D and DK_STATUS lines; "" when every switch is off.
     std::string line() const {
@@ -93,6 +94,7 @@ struct DkExperiments {
         if (scratch_force) add("scratch_force");
         if (no_ts) add("no_ts");
         if (no_open_dummy) add("no_open_dummy");
+        if (late_probe) add("late_probe");
         if (staging_align) add("staging_align:" + std::to_string(staging_align));
         if (!error.empty()) add("ignored:" + error);
         return " exp=" + s;
@@ -190,6 +192,7 @@ inline DkExperiments dk_experiments_from(const std::function<const char*(const c
         }
     }
     e.no_ts = flag("NGB_DK_NO_TS");
+    e.late_probe = flag("NGB_DK_LATE_PROBE");
     if (const char* v = get("NGB_DK_OPEN_DUMMY"); v && *v) {
         if (!std::strcmp(v, "0")) e.no_open_dummy = true;
         else if (std::strcmp(v, "1") != 0) bad("NGB_DK_OPEN_DUMMY");

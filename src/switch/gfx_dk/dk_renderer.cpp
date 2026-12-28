@@ -1001,6 +1001,33 @@ void DkNvRenderer::open_probe() {
     probe_line_ = out;
 }
 
+std::string DkNvRenderer::late_probe() {
+    if (!dev_ || !queue_) return "no-device";
+    auto one = [](DkQueue q) {
+        const auto t0 = std::chrono::steady_clock::now();
+        DkFence f{};
+        dkQueueSignalFence(q, &f, true);   // an empty submission: deko3d's own queue commands and the fence only
+        const DkResult r = dkFenceWait(&f, 500'000'000);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        char b[40];
+        std::snprintf(b, sizeof b, "%s(%.1fms)", r == DkResult_Success ? "ok" : r == DkResult_Timeout ? "timeout" : "fail", ms);
+        return std::string(b);
+    };
+    DkQueueMaker qm;
+    dkQueueMakerDefaults(&qm, dev_);
+    qm.flags = DkQueueFlags_Graphics;
+    qm.perWarpScratchMemorySize = scratch_per_warp_;
+    DkQueue fresh = dkQueueCreate(&qm);
+    std::string out = "fresh=" + (fresh ? one(fresh) : std::string("nocreate"));
+    if (fresh && out.find("=ok") != std::string::npos) dkQueueDestroy(fresh);   // a stuck one is left (destroy would wait for ever)
+    {
+        std::lock_guard<std::mutex> g(snap_mu_);   // the record thread may submit on queue_: not at the same time
+        out += " renderer=" + one(queue_);
+    }
+    out += std::string(" queue_error=") + (dkQueueIsInErrorState(queue_) ? "1" : "0");
+    return out;
+}
+
 // The start report of the next command list (it is not a recorded draw: an empty list is still never submitted), and
 // with per-pass profiling its first segment (marks of a list that was never submitted are dropped here).
 void DkNvRenderer::stamp_start() {

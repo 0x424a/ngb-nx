@@ -1586,6 +1586,7 @@ int main(int argc, char** argv) {
             std::string pc;
             const bool pc_ok = sw::dk_present_check(dkr, *pres, &pc);
             milestone("DK_PRESENT_CHECK", pc.substr(17));
+            if (dkr.experiments().late_probe) milestone("DK_LATE_PROBE", dkr.late_probe());   // RC16.2 hang investigation
             const std::size_t rp = pc.find("reason=\"");
             black_guard.present_check(pc_ok || pc.find("not active") != std::string::npos,   // framebuffer presenter: no verdict
                                       rp == std::string::npos ? pc : pc.substr(rp + 8, pc.find('"', rp + 8) - rp - 8));

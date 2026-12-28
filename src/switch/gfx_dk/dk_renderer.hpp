@@ -78,6 +78,10 @@ public:
     // NGB_DK_OPEN_PROBE: the open-time probe verdict ("scratch=<n> p1=ok(0.4ms) p2=timeout p3=ok(1.0ms) queue_error=0"),
     // "" without the switch. Set by open() even when open() then fails (the front end prints it as DK_OPEN_PROBE).
     const std::string& probe_line() const { return probe_line_; }
+    // NGB_DK_LATE_PROBE (main thread, after the presenter is up): an empty list fenced on a queue made NOW with this queue's
+    // settings, then on the renderer queue itself; "fresh=ok(..ms) renderer=timeout(..ms) queue_error=0". A fresh queue that
+    // completes while the open-time one does not points at when the queue was made (what changed in between), not how.
+    std::string late_probe();
     // Any thread. DK_BISECT lines since the last call (open, every 250 ops, the hang and the 16 ops before it); the front
     // end prints them as milestones. Empty unless NGB_DK_BISECT is set.
     std::vector<std::string> take_log_lines() {
