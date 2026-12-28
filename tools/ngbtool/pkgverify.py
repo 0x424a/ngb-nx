@@ -5,7 +5,7 @@
 Checks, each problem reported as one line (exit 1 when there is any, 0 and "package OK" otherwise):
   - the paths the NRO resolves exist under switch-sd/ (package.REQUIRED_DIRS, settings.toml, ngb-switch.nro,
     game/default.xbe), and default.xbe is a plain file (the NRO reads it outside the VFS);
-  - switch-sd/switch/ngb-switch/ngb-switch.nro (the only NRO) has the NRO0 magic and matches the manifest;
+  - switch-sd/switch/ngb-nx/ngb-switch.nro (the only NRO) has the NRO0 magic and matches the manifest;
   - every file in MANIFEST.json's file_list exists with the listed size and SHA-256, and nothing else is in the package;
   - with zpack game files, each container's header and block table validate (zpack.parse, the checks ZpackVfs makes),
     the decoded size and SHA-256 recorded in its header match the manifest's original size and hash, and the NRO
@@ -29,7 +29,7 @@ from typing import Callable, Dict, List, Optional
 from . import dkpack, forwarder, package, paths, zpack
 from . import recipes as recipes_mod
 
-APP = "/".join(("switch-sd",) + package.APP_DIR)        # switch-sd/switch/ngb-switch
+APP = "/".join(("switch-sd",) + package.APP_DIR)        # switch-sd/switch/ngb-nx
 GAME = APP + "/game"
 
 

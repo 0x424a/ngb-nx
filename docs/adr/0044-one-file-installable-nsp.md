@@ -23,7 +23,7 @@ icon checks. A forwarder is the wrong base here: it loads an NRO from `sdmc:`, s
    hacBrewPack. Keys are never copied, committed, uploaded, logged or echoed. hacBrewPack is a C build from source
    (needs a C compiler and OpenSSL-free build, it bundles mbedtls); building on macOS arm64 is (U), fallback is the
    Linux docker image already used for the Switch build.
-2. **Two outputs.** (a) Public launcher NSP: NSO + icon + NACP, no game data, reads `sdmc:/switch/ngb-switch/game`.
+2. **Two outputs.** (a) Public launcher NSP: NSO + icon + NACP, no game data, reads `sdmc:/switch/ngb-nx/game`.
    (b) Private all-in-one NSP: the same plus game data in RomFS; local only, never published, never in the repo or CI.
    Publishing (a) stays the founder's explicit go.
 3. **RomFS reader (separate PR, game-data path, not merged without the supervisor).** The reader is the
@@ -31,7 +31,7 @@ icon checks. A forwarder is the wrong base here: it loads an NRO from `sdmc:`, s
    (`read_game_file_head`, first-boot check, archive open), `src/switch/boot/boot_runtime.cpp` (`xbe_path`). Plan: one
    `game_root()` helper that returns `romfs:` when `romfsInit()` succeeds and `romfs:/default.xbe` or
    `romfs:/game.zpk.000` exists, else `<root>/game`. Saves, logs, cache, settings and `ngb-env.txt` stay on
-   `sdmc:/switch/ngb-switch`. Zpack stays read-only, so RomFS fits. Default (no romfs) is unchanged.
+   `sdmc:/switch/ngb-nx`. Zpack stays read-only, so RomFS fits. Default (no romfs) is unchanged.
 4. **Size and FAT32.** The data is about 4.7 GB, over the 4 GiB FAT32 file limit. Options: (i) exFAT SD (single NSP, no
    split); (ii) split NSP: a folder `ngb-switch.nsp/` with parts `00`, `01` (archive bit set on the folder; produced by
    splitting the finished NSP at 4 GiB minus one byte, e.g. with the NSP split tool of the user's choice). Installer
@@ -77,7 +77,7 @@ on macOS arm64, FAT32 split, one console test. The reader change is a game-data 
 A test build installs as one NSP, with nothing copied to the SD card.
 - **Cache files.** `make-title-nsp --game-dir` puts the package's `cache/` files beside the game folder into
   `romfs:/ngb/`: `shader-recipes.bin`, `pipeline-seed.bin` and, new, the deko3d `combiner-pack-dk.bin` (only with at
-  least one program). The game reads each from `sdmc:/switch/ngb-switch/cache` first, then from `romfs:/ngb/`
+  least one program). The game reads each from `sdmc:/switch/ngb-nx/cache` first, then from `romfs:/ngb/`
   (src/switch/boot).
 - **Test inputs.** `--test-dir <local folder>` (needs `--game-dir`) places test inputs in `romfs:/ngb/test/`, in a fixed
   layout (`titlensp.TEST_LAYOUT`):

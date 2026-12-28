@@ -51,7 +51,7 @@ class Base(unittest.TestCase):
             zpack.find_backend = orig
 
     def app(self, *rel):
-        return os.path.join(self.pdir, "switch-sd", "switch", "ngb-switch", *rel)
+        return os.path.join(self.pdir, "switch-sd", "switch", "ngb-nx", *rel)
 
     def manifest(self):
         with open(os.path.join(self.pdir, "MANIFEST.json")) as fh:
@@ -175,15 +175,15 @@ class Verify(Base):
         self.assertEqual(m["manifest_version"], 2)
         paths_ = [e["path"] for e in m["file_list"]]
         self.assertNotIn("ngb-switch.nro", paths_)
-        self.assertIn("switch-sd/switch/ngb-switch/ngb-switch.nro", paths_)
+        self.assertIn("switch-sd/switch/ngb-nx/ngb-switch.nro", paths_)
         self.assertFalse(os.path.exists(os.path.join(self.pdir, "ngb-switch.nro")))
         self.assertIn("TEST-CHECKLIST.txt", paths_)
-        self.assertIn("switch-sd/switch/ngb-switch/game/Media/Stage.dat", paths_)
+        self.assertIn("switch-sd/switch/ngb-nx/game/Media/Stage.dat", paths_)
         by = {e["path"]: e for e in m["file_list"]}
-        st = by["switch-sd/switch/ngb-switch/game/Media/Stage.dat"]
+        st = by["switch-sd/switch/ngb-nx/game/Media/Stage.dat"]
         self.assertEqual(st["original_size"], len(BIG))
         self.assertEqual(set(st), {"path", "size", "sha256", "original_size", "original_sha256"})
-        self.assertNotIn("original_size", by["switch-sd/switch/ngb-switch/game/default.xbe"])
+        self.assertNotIn("original_size", by["switch-sd/switch/ngb-nx/game/default.xbe"])
         for k in ("nro_sha256", "repo_commit", "toolkit_commit", "toolchain", "toolchain_image", "toolchain_image_id"):
             self.assertIn(k, m["reproducibility"])
         self.assertNotIn(BIG[:40].decode(), json.dumps(m))
@@ -204,15 +204,15 @@ class Verify(Base):
         self.make()
         os.rmdir(self.app("logs"))
         os.remove(self.app("settings.toml"))
-        self.expect("missing directory switch-sd/switch/ngb-switch/logs")
-        self.expect("missing file switch-sd/switch/ngb-switch/settings.toml")
-        self.expect("missing: switch-sd/switch/ngb-switch/settings.toml")
+        self.expect("missing directory switch-sd/switch/ngb-nx/logs")
+        self.expect("missing file switch-sd/switch/ngb-nx/settings.toml")
+        self.expect("missing: switch-sd/switch/ngb-nx/settings.toml")
 
     def test_tampered_file(self):
         self.make()
         with open(self.app("game", "Media", "Deep", "b.txt"), "r+b") as fh:
             fh.write(b"X")
-        p = self.expect("sha256 differs: switch-sd/switch/ngb-switch/game/Media/Deep/b.txt")
+        p = self.expect("sha256 differs: switch-sd/switch/ngb-nx/game/Media/Deep/b.txt")
         self.assertTrue(all("b.txt" in x for x in p), p)
         with open(self.app("game", "Media", "Deep", "b.txt"), "ab") as fh:
             fh.write(b"more")
@@ -222,7 +222,7 @@ class Verify(Base):
         self.make()
         with open(self.app("extra.bin"), "wb") as fh:
             fh.write(b"x")
-        self.expect("not in the manifest: switch-sd/switch/ngb-switch/extra.bin")
+        self.expect("not in the manifest: switch-sd/switch/ngb-nx/extra.bin")
         with open(self.app("ngb-switch.nro"), "ab") as fh:
             fh.write(b"!")
         self.expect("does not match nro_sha256")
@@ -242,7 +242,7 @@ class Verify(Base):
         with open(fp, "r+b") as fh:                     # break the header checksum
             fh.seek(10)
             fh.write(b"\xff")
-        self.expect("zpack switch-sd/switch/ngb-switch/game/Media/Stage.dat")
+        self.expect("zpack switch-sd/switch/ngb-nx/game/Media/Stage.dat")
 
     def test_zpack_size_vs_manifest(self):
         self.make()
@@ -282,7 +282,7 @@ class Verify(Base):
                 fh.seek(os.path.getsize(fp) - 5)
                 fh.write(bytes([b[0] ^ 0xFF]))
             self.assertEqual([p for p in pkgverify.verify(self.pdir) if "zpack" in p], [])
-            self.expect("zpack switch-sd/switch/ngb-switch/game/Media/Stage.dat", deep=True)
+            self.expect("zpack switch-sd/switch/ngb-nx/game/Media/Stage.dat", deep=True)
         finally:
             zpack.find_backend = orig
 
@@ -374,14 +374,20 @@ class Texts(Base):
         self.assertIn('prefix = "game"', pm)
         self.assertIn('prefix = "saves"', pm)
         self.assertIn('"cache/Z"', pm)
+        # The SD folder is one constant (src/platform/sd_root.hpp, RC16.1): NGB_SD_ROOT_NAME = the package folder name,
+        # kSdRoot = "sdmc:/switch/" NGB_SD_ROOT_NAME, the installed title's root (path_map.hpp: kFallbackRoot = kSdRoot).
+        with open(os.path.join(paths.REPO_ROOT, "src", "platform", "sd_root.hpp"), encoding="utf-8") as fh:
+            sr = fh.read()
+        self.assertIn('#define NGB_SD_ROOT_NAME "%s"' % package.APP_DIR[1], sr)
+        self.assertIn('kSdRoot[] = "sdmc:/switch/" NGB_SD_ROOT_NAME', sr)
         with open(os.path.join(paths.REPO_ROOT, "src", "platform", "path_map.hpp"), encoding="utf-8") as fh:
-            self.assertIn('"sdmc:/switch/ngb-switch"', fh.read())
+            self.assertIn("kFallbackRoot = kSdRoot", fh.read())
         with open(os.path.join(paths.REPO_ROOT, "src", "switch", "main.cpp"), encoding="utf-8") as fh:
             mc = fh.read()
-        self.assertIn("sdmc:/switch/ngb-switch/settings.toml", mc)
-        self.assertIn("sdmc:/switch/ngb-switch/logs", mc)
+        self.assertIn('"sdmc:/switch/" NGB_SD_ROOT_NAME "/settings.toml"', mc)
+        self.assertIn('"sdmc:/switch/" NGB_SD_ROOT_NAME "/logs"', mc)
         self.assertEqual(package.REQUIRED_DIRS, ("game", "saves", "cache", "logs"))
-        self.assertEqual(package.APP_DIR, ("switch", "ngb-switch"))
+        self.assertEqual(package.APP_DIR, ("switch", "ngb-nx"))
 
 
 def _toolchain_ok():

@@ -165,7 +165,8 @@ std::string quote_safe(std::string s) {
 
 std::string State::serialize() const {
     return "ngb-dk-bisect 1\nnext=" + std::to_string(next) + "\nrun=" + std::to_string(run) + "\n" + (done_logged ? "done=1\n" : "") +
-           (manual ? "manual=1\n" : "");
+           (manual ? "manual=1\n" : "") +
+           (in_progress >= 0 ? "in_progress=" + std::to_string(in_progress) + "\nin_progress_run=" + std::to_string(in_progress_run) + "\n" : "");
 }
 
 bool State::parse(const std::string& text, State* out) {
@@ -191,6 +192,8 @@ bool State::parse(const std::string& text, State* out) {
         else if (num("run=", &v)) s.run = v;
         else if (line == "done=1") s.done_logged = true;
         else if (line == "manual=1") s.manual = true;
+        else if (num("in_progress=", &v)) s.in_progress = static_cast<long long>(v);
+        else if (num("in_progress_run=", &v)) s.in_progress_run = v;
     }
     *out = s;
     return true;
@@ -237,6 +240,15 @@ Chain::Kind Chain::begin(bool build_flag, Relaunch how, std::int64_t now_ms) {
     if (!have || !io_.read(sp, &text) || !State::parse(text, &state_)) state_ = State{};   // new, or unreadable: from the start
     ++state_.run;
     for (const char* m : kCrashMarkers) io_.remove(path(m));
+    if (state_.in_progress >= 0) {   // the last launch died before its end line: its result, before anything else
+        const std::size_t p = static_cast<std::size_t>(state_.in_progress);
+        if (p < list_.size())
+            io_.append(path(kResultFile), format_end(state_.in_progress_run, p, list_.size(), list_[p].id, "crash-prev",
+                                                     "no end line: the process died or was closed during the run", -1, -1, 0,
+                                                     Snapshot{}));
+        state_.in_progress = -1;
+        state_.in_progress_run = 0;
+    }
     if (state_.next >= list_.size()) {
         kind_ = Kind::Done;
         if (!state_.done_logged) {
@@ -252,7 +264,13 @@ Chain::Kind Chain::begin(bool build_flag, Relaunch how, std::int64_t now_ms) {
     // Advance before the variant runs: a launch that never comes back (hard hang, crash) is not retried for ever.
     adv_ = state_;
     adv_.next = idx_ + 1;
-    io_.write(sp, adv_.serialize());
+    adv_.in_progress = static_cast<long long>(idx_);
+    adv_.in_progress_run = state_.run;
+    if (!io_.write(sp, adv_.serialize())) {   // never run a variant the chain cannot move past
+        error_path_ = sp;
+        kind_ = Kind::Error;
+        return kind_;
+    }
     io_.append(path(kResultFile), start_line(how));
     for (const auto& kv : common_env()) io_.set_env(kv.first, kv.second);
     for (const auto& kv : list_[idx_].env) io_.set_env(kv.first, kv.second);
@@ -302,6 +320,9 @@ bool Chain::end(const std::string& outcome, const std::string& why, const Snapsh
     ended_.store(true);
     for (const std::string& n : notes) io_.append(path(kResultFile), format_note(state_.run, idx_, list_[idx_].id, n));
     io_.append(path(kResultFile), end_line(outcome, why, s, now_ms));
+    adv_.in_progress = -1;   // ended: nothing for the next start to report
+    adv_.in_progress_run = 0;
+    io_.write(path(kStateFile), adv_.serialize());
     return true;
 }
 
@@ -312,6 +333,9 @@ bool Chain::retry(const std::string& why, std::int64_t now_ms) {
     ended_.store(true);
     State back = state_;
     back.next = idx_;
+    back.in_progress = -1;
+    back.in_progress_run = 0;
+    back.manual = adv_.manual;
     io_.write(path(kStateFile), back.serialize());
     io_.append(path(kResultFile), end_line("retry", why, Snapshot{}, now_ms));
     return true;

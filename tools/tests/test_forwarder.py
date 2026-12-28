@@ -49,7 +49,7 @@ class Units(unittest.TestCase):
         self.assertEqual(len(fw.LANGUAGES), 16)
         for i in range(16):
             self.assertEqual(n[i * 0x300:i * 0x300 + 18], b"Ninja Gaiden Black")
-        self.assertEqual(fw.romfs_files()["nextNroPath"], b"sdmc:/switch/ngb-switch/ngb-switch.nro")
+        self.assertEqual(fw.romfs_files()["nextNroPath"], b"sdmc:/switch/ngb-nx/ngb-switch.nro")
         self.assertEqual(fw.romfs_files()["nextArgv"], fw.romfs_files()["nextNroPath"])
 
     def test_icon_checks(self):
@@ -82,7 +82,7 @@ class Units(unittest.TestCase):
             self.assertEqual(set(h), {"exefs/main", "exefs/main.npdm", "control/control.nacp", "romfs/nextNroPath",
                                       "romfs/nextArgv"} | {"control/icon_%s.dat" % lang for lang in fw.LANGUAGES})
             with open(os.path.join(d, "in", "romfs", "nextNroPath"), "rb") as fh:
-                self.assertEqual(fh.read(), b"sdmc:/switch/ngb-switch/ngb-switch.nro")
+                self.assertEqual(fh.read(), b"sdmc:/switch/ngb-nx/ngb-switch.nro")
         finally:
             shutil.rmtree(d)
 

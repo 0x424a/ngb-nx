@@ -225,7 +225,7 @@ def run_route(exe: str, game_files: str, script: str, work: str, preset: str, en
 
 # ---- package update -----------------------------------------------------------------------------------------------
 
-APP_REL = "switch-sd/switch/ngb-switch"
+APP_REL = "switch-sd/switch/ngb-nx"
 
 
 def update_package(package_dir: str, data: bytes, count: int) -> str:

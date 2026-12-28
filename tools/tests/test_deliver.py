@@ -74,7 +74,7 @@ class Deliver(Base):
         self.assertIn("zip sha256", r.stdout)
         self.assertIn("version 1.2.3", r.stdout)
         z = subprocess.run(["unzip", "-l", os.path.join(self.iso, "ngb-switch-1.2.3.zip")], capture_output=True, text=True)
-        self.assertIn("switch/ngb-switch/ngb-switch.nro", z.stdout)
+        self.assertIn("switch/ngb-nx/ngb-switch.nro", z.stdout)
         self.assertNotIn("switch-sd/", z.stdout)
         leftovers = [n for n in os.listdir(self.tmp) if n.startswith(".deliver-scratch")]
         self.assertEqual(leftovers, [])
@@ -126,7 +126,7 @@ class Deliver(Base):
         self.refused("game_speed")
 
     def test_refuses_a_package_that_fails_verify(self):
-        with open(os.path.join(self.pdir, "switch-sd", "switch", "ngb-switch", "ngb-switch.nro"), "ab") as fh:
+        with open(os.path.join(self.pdir, "switch-sd", "switch", "ngb-nx", "ngb-switch.nro"), "ab") as fh:
             fh.write(b"tampered")
         self.refused("verify failed")
 

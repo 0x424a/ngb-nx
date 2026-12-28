@@ -38,7 +38,7 @@ before quoting).
   games. Specific wording **unverified** (not fetched).
 
 ## What a package carries (rc10)
-`ngb package` / `ngb install` put `switch-sd/switch/ngb-switch/licenses/NOTICES.txt` (project licence, source location, notices for libnx,
+`ngb package` / `ngb install` put `switch-sd/switch/ngb-nx/licenses/NOTICES.txt` (project licence, source location, notices for libnx,
 NXVK/Mesa, zstd with its BSD-3-Clause text, the forwarder and hacBrewPack, and the statement that no font or key is bundled) and
 `LICENSE-GPL-3.0.txt` into the package; `ngb package --verify` fails without them. The NSP's `INSTALL-NSP.txt` is written
 with the same `licenses/` folder next to it. Source of the texts: `tools/ngbtool/templates/NOTICES.txt` and the repo `LICENSE`.

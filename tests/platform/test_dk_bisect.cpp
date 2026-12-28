@@ -8,6 +8,8 @@
 #include <map>
 #include <set>
 #include <string>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "../../src/platform/dk_bisect.hpp"
 
@@ -150,7 +152,10 @@ TEST(hard_hang_moves_on_and_chain_ends) {
         CHECK(c.begin(true, Relaunch::Nro, 0) == Chain::Kind::Run && c.index() == static_cast<std::size_t>(launch));
         CHECK(c.more() == (launch < 2));
     }
-    CHECK(sd.count("event=start") == 3 && sd.count("event=end") == 0);
+    // Each start reports the launch before it (dec28: died after the notice, no end line): crash-prev for v0 and v1 so far.
+    CHECK(sd.count("event=start") == 3 && sd.count("event=end") == 2 && sd.count("outcome=crash-prev") == 2);
+    CHECK(sd.count("DKB v=1 event=end run=1 idx=0 of=3 id=v0 outcome=crash-prev") == 1 &&
+          sd.count("DKB v=1 event=end run=2 idx=1 of=3 id=v1 outcome=crash-prev") == 1);
     Chain d(sd, kRoot, three());
     CHECK(d.begin(true, Relaunch::Nro, 0) == Chain::Kind::Done && !d.active());
     CHECK(sd.count("DKB v=1 event=done run=4 of=3") == 1);
@@ -233,6 +238,59 @@ TEST(in_process_skips_variants_the_replay_never_touches) {
     std::size_t run = 0;
     for (const std::string& r : real) run += r.empty() ? 1 : 0;
     CHECK(run >= 30 && run < real.size());   // the split / movie / present / overlay / FSR ones go
+}
+
+TEST(unwritable_state_is_an_error_not_a_silent_launch_1) {
+    struct ReadOnly final : Io {
+        bool exists(const std::string&) override { return false; }
+        bool read(const std::string&, std::string*) override { return false; }
+        bool write(const std::string&, const std::string&) override { return false; }
+        bool append(const std::string&, const std::string&) override { return false; }
+        void set_env(const std::string& n, const std::string&) override { set.push_back(n); }
+        bool remove(const std::string&) override { return false; }
+        std::vector<std::string> set;
+    } ro;
+    Chain c(ro, kRoot, three());
+    CHECK(c.begin(true, Relaunch::None, 0) == Chain::Kind::Error && !c.active());
+    CHECK(c.error_path() == "/sd/app/dk-bisect-state.txt" && ro.set.empty());   // no variant env set: nothing runs
+}
+
+TEST(empty_card_real_files) {   // StdioIo on a root whose parent does not exist: Error, then fine once the folder exists
+    char tmpl[] = "/tmp/ngb-dkb-XXXXXX";
+    const char* sd = mkdtemp(tmpl);
+    CHECK(sd != nullptr);
+    if (!sd) return;
+    const std::string root = std::string(sd) + "/switch/ngb-switch";
+    StdioIo io;
+    Chain a(io, root, three());
+    CHECK(a.begin(true, Relaunch::None, 0) == Chain::Kind::Error);
+    mkdir((std::string(sd) + "/switch").c_str(), 0777);
+    mkdir(root.c_str(), 0777);
+    Chain b(io, root, three());
+    CHECK(b.begin(true, Relaunch::None, 0) == Chain::Kind::Run && b.index() == 0);
+    Chain c(io, root, three());
+    CHECK(c.begin(true, Relaunch::None, 0) == Chain::Kind::Run && c.index() == 1);   // advanced: not launch 1 again
+    for (const char* f : {"/dk-bisect-state.txt", "/dk-bisect.txt"}) std::remove((root + f).c_str());
+    rmdir(root.c_str());
+    rmdir((std::string(sd) + "/switch").c_str());
+    rmdir(sd);
+}
+
+TEST(a_variant_that_ended_is_not_reported_again) {
+    Sd sd;
+    {
+        Chain c(sd, kRoot, three());
+        c.begin(true, Relaunch::None, 0);
+        State st;
+        CHECK(State::parse(sd.files["/sd/app/dk-bisect-state.txt"], &st) && st.in_progress == 0 && st.in_progress_run == 1);
+        CHECK(c.end("ok", "ok", Snapshot{}, 100));
+        CHECK(State::parse(sd.files["/sd/app/dk-bisect-state.txt"], &st) && st.in_progress == -1 && st.next == 1);
+    }
+    Chain d(sd, kRoot, three());
+    CHECK(d.begin(true, Relaunch::None, 0) == Chain::Kind::Run && d.index() == 1 && sd.count("crash-prev") == 0);
+    CHECK(d.retry("first boot", 10));   // retry: the same variant again, nothing left in progress
+    Chain e(sd, kRoot, three());
+    CHECK(e.begin(true, Relaunch::None, 0) == Chain::Kind::Run && e.index() == 1 && sd.count("crash-prev") == 0);
 }
 
 TEST(unreadable_state_restarts) {

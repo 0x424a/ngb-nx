@@ -66,7 +66,7 @@ purpose: Vulkan stays). `renderer = "deko3d"` stays. The boot line says what was
 
 Renderer recovery (RC16, no menu needed), one launch, no setting changed:
 - hold L + R (without Minus: L+R+Minus is the overclock skip) while the game starts;
-- or put an empty file named `force-vulkan` next to the .nro or in `sdmc:/switch/ngb-switch/`. It is consumed
+- or put an empty file named `force-vulkan` next to the .nro or in `sdmc:/switch/ngb-nx/`. It is consumed
   (deleted) when read, so the next start is normal again.
 Safety nets on deko3d: the crash guard below; a deko3d that cannot open; and the black-screen guard
 (`platform::BlackScreenGuard`): the boot present check fails, nothing is presented for 20 s, or every presented game frame

@@ -87,6 +87,9 @@
 #include "ngb/version.h"
 #include "pad_backend.hpp"
 #include "path_map.hpp"
+#include "atomic_save.hpp"   // platform::prepare_root (RC16.1)
+#include "slot_restore.hpp"  // stdout/stderr back after a console screen (RC16.1)
+#include <sys/iosupport.h>
 #include "perf_backend.hpp"
 #include "perf_config.hpp"
 #include "relaunch.hpp"
@@ -104,7 +107,7 @@
 #include <unistd.h>
 #include "env_edit.hpp"
 #include "log_bundle.hpp"
-#include "remote_service.hpp"   // ngb-remote (RC16 B1): off unless sdmc:/switch/ngb-switch/remote.txt exists
+#include "remote_service.hpp"   // ngb-remote (RC16 B1): off unless sdmc:/switch/ngb-nx/remote.txt exists
 #include "remote_toml.hpp"
 #include "png.hpp"   // overlay::encode_png: the ngb-remote SCREENSHOT of the presented image
 #include "../../gfx/image.hpp"
@@ -639,6 +642,10 @@ bool set_next_load_self(const std::string& nro, int count) {
 // this thread; with it (the guest boot thread already started in parallel with the display, BOOT_TIME.md section 11) the
 // guest is waited for here instead, never booted a second time: it runs headless, its gates released by the caller.
 int console_fallback(int argc, char** argv, const char* version, BootJob* running = nullptr) {
+    // stdout/stderr back after consoleExit (RC16.1, platform/slot_restore.hpp): anything printed on the way out of main
+    // must not land on the freed console.
+    const devoptab_t** streams[2] = {&devoptab_list[STD_OUT], &devoptab_list[STD_ERR]};
+    platform::SlotRestore<const devoptab_t*, 2> keep_streams(streams);
     consoleInit(NULL);
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     PadState pad;
@@ -872,8 +879,12 @@ std::vector<std::string> dkb_pump() {
     return v;
 }
 
-// The console's text screen before the display opens: the chain is done (wait for +), or a notice for `ms`.
+// The console's text screen before the display opens: the chain is done (wait for +), or a notice for `ms`. stdout and
+// stderr are put back afterwards (platform/slot_restore.hpp): consoleExit leaves them on the freed console, and the next
+// milestone (MilestoneLog::emit writes to stdout) killed the process (dec28: every DK-BISECT launch died after the notice).
 void dkb_text_screen(const char* l1, const std::string& l2, bool wait_plus, u64 ms) {
+    const devoptab_t** streams[2] = {&devoptab_list[STD_OUT], &devoptab_list[STD_ERR]};
+    platform::SlotRestore<const devoptab_t*, 2> keep(streams);
     consoleInit(NULL);
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     PadState pad;
@@ -937,6 +948,32 @@ int main(int argc, char** argv) {
     ngb_version_string(version, sizeof version);
     const std::string argv0 = argc > 0 ? argv[0] : "";
     const std::string root = platform::root_from_argv0(argv0.c_str());
+    // RC16.1: the SD data folder is sdmc:/switch/ngb-nx (platform/sd_root.hpp). First thing, before anything can create the
+    // new folder: an installed title (no .nro in argv[0], so the fixed root) moves the RC16 folder sdmc:/switch/ngb-switch
+    // there once (one rename; never a delete or an overwrite). An NRO keeps its own folder and migrates nothing.
+    std::string migrate_line;
+    platform::Migrate migrated = platform::Migrate::NotNeeded;
+    if (root == platform::kSdRoot && argv0.find(".nro") == std::string::npos)
+        migrated = platform::migrate_sd_root(platform::kLegacySdRoot, platform::kSdRoot, &migrate_line);
+    {   // RC16.1: the app folder at every level (sdmc:/switch too), saves/ logs/ cache/, and a write probe, before anything
+        // writes there. A card that cannot take them says so and waits for +: carrying on silently lost every log and save
+        // and kept a deleted folder's DK-BISECT chain at launch 1 for ever.
+        std::string err;
+        if (!platform::prepare_root(root, &err)) {
+            dkb_text_screen("SD card not writable", err + "\n\n  Check the card (write lock, free space, errors) and start the game again.", true, 0);
+            return 1;
+        }
+        // Both folders exist (the new one already in use): nothing moved, so say once where the old saves are.
+        const std::string seen = root + "/.migrate-notice-shown";
+        struct stat sb;
+        if (migrated == platform::Migrate::BothExist && ::stat(seen.c_str(), &sb) != 0) {
+            dkb_text_screen("Old data folder found",
+                            std::string("old folder ") + platform::kLegacySdRoot + " still exists: your old saves are there.\n  This version uses " +
+                                platform::kSdRoot + " (nothing was moved or deleted).",
+                            false, 8000);
+            if (std::FILE* f = std::fopen(seen.c_str(), "wb")) std::fclose(f);
+        }
+    }
     // Installed as a title (the all-in-one NSP): mount its RomFS before anything opens game files, so
     // platform::game_dir() finds romfs:/game. In an NRO without a RomFS this fails and the files stay on the SD card.
     const Result romfs_rc = romfsInit();
@@ -989,6 +1026,8 @@ int main(int argc, char** argv) {
     const int relaunches = boot::relaunch_count(argc, argv);
     ngb_boot_set_log_append(relaunches > 0);   // boot.log keeps the boot that asked for the relaunch
     milestone(ms::kStart, std::string(version) + " game-build relaunch=" + std::to_string(relaunches));
+    if (!migrate_line.empty()) milestone("SD_ROOT", migrate_line);   // RC16.1 migration (platform/sd_root.hpp)
+    milestone("SD_ROOT", "root=" + root);
     // The relaunch-pending marker (relaunch.hpp): written before a chained start, removed by the start it led to. A start
     // without the argument that finds it means the chain was dropped.
     const std::string marker_path = boot::relaunch_marker_path(root);
@@ -1030,6 +1069,15 @@ int main(int argc, char** argv) {
         const bool dkb_named = argv0.size() >= kNamed.size() && argv0.compare(argv0.size() - kNamed.size(), kNamed.size(), kNamed) == 0;
         const platform::dkbisect::Chain::Kind k = dkb.begin(dkb_build || dkb_named, g_dkb_how, static_cast<std::int64_t>(now_ms()));
         // begin() also removed the crash-loop markers a hung launch leaves (Run and Done: dk_bisect.hpp kCrashMarkers).
+        if (k == platform::dkbisect::Chain::Kind::Error) {   // the chain cannot advance: never run launch 1 for ever
+            milestone("DK_BISECT", "error=state-not-writable path=" + dkb.error_path());
+            ml.close();
+            dkb_text_screen("SD card not writable", "DK-BISECT cannot write " + dkb.error_path() +
+                                                        "\n\n  Check the card (write lock, free space, errors) and start the game again.",
+                            true, 0);
+            romfsExit();
+            return 1;
+        }
         if (k == platform::dkbisect::Chain::Kind::Done) {
             milestone("DK_BISECT", "chain=done");
             ml.close();
@@ -1046,7 +1094,8 @@ int main(int argc, char** argv) {
             dkb_text_screen("DK-BISECT test run", "Launch " + std::to_string(dkb.index() + 1) + " of " + std::to_string(dkb.count()) + " (" +
                                 dkb.variant().id + "). Launches left after this one: " + std::to_string(dkb.left_after()) + ".\n\n  " +
                                 (g_dkb_how == platform::dkbisect::Relaunch::None || dkb.manual()
-                                     ? std::string(platform::dkbisect::kRelaunchMeMessage) + "\n  When the game closes, open it again from HOME."
+                                     ? std::string(platform::dkbisect::kRelaunchMeMessage) + "\n  When the game closes, open it again from HOME." +
+                                           "\n  (On a fresh folder the first start only sets the game up and closes: open it again.)"
                                      : std::string("It restarts by itself after each run.")),
                             false, 5000);
             // The hang watchdog, independent of the fence wait: flips (after the first) or main-loop passes stop for 8 s.
@@ -2759,7 +2808,7 @@ int main(int argc, char** argv) {
             boot_progress_set(BootStage::Done, b);
         }
     };
-    // ngb-remote (RC16 B1, src/remote + src/switch/remote): the LAN remote control, only with sdmc:/switch/ngb-switch/remote.txt
+    // ngb-remote (RC16 B1, src/remote + src/switch/remote): the LAN remote control, only with sdmc:/switch/ngb-nx/remote.txt
     // (first line = token). Without the file nothing starts (no socket service, no thread): identity-neutral.
     std::unique_ptr<sw::RemoteService> remote_svc;
     {

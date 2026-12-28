@@ -88,7 +88,7 @@ synthetic goldens as the oracle; every Kelvin stream runs on both paths in the V
 - **Disk cache:** `<root>/<epoch>/pipelines.bin` (VkPipelineCache blob, used only when its header matches the driver)
   and `recipes.bin` (the specialised pipelines a run needed, first-seen order), with the epoch over our shaders' SPIR-V
   and the driver identity (RENDERER.md §7.2) and older epochs pruned. Root: host `NGB_PGRAPH_CACHE_DIR`, else
-  `~/Library/Caches/ngb-switch/pipelines` or `$XDG_CACHE_HOME`/`~/.cache`; Switch `sdmc:/switch/ngb-switch/cache/pipelines`.
+  `~/Library/Caches/ngb-switch/pipelines` or `$XDG_CACHE_HOME`/`~/.cache`; Switch `sdmc:/switch/ngb-nx/cache/pipelines`.
   Runtime, game-derived files: never committed or shipped. Saved by the worker every 64 new pipelines or 60 s and at
   close. Opening the cache prewarms every recipe on the worker.
 - **Hook for ADR 0030 item (i):** `VkNvRenderer::prewarm_recipes()` plus `wait_pipelines()` build every recorded
