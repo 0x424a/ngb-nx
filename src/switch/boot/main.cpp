@@ -1515,7 +1515,10 @@ int main(int argc, char** argv) {
         native_gpu = pgraph::open_native_backend(choice, ff && ff[0] == '1', [&](std::string* err) -> std::unique_ptr<pgraph::GpuBackend> {
 #if NGB_HAVE_DEKO3D
             auto dk = std::make_unique<sw::DkNvRenderer>();
-            if (!dk->open()) {
+            const bool dk_ok = dk->open();
+            // NGB_DK_OPEN_PROBE: the open-time probe verdict, also when open() then failed (RC16.2 hang investigation).
+            if (!dk->probe_line().empty()) milestone("DK_OPEN_PROBE", dk->probe_line());
+            if (!dk_ok) {
                 *err = dk->error();
                 return nullptr;   // ~DkNvRenderer closes what open() left
             }
@@ -1583,6 +1586,7 @@ int main(int argc, char** argv) {
             std::string pc;
             const bool pc_ok = sw::dk_present_check(dkr, *pres, &pc);
             milestone("DK_PRESENT_CHECK", pc.substr(17));
+            if (dkr.experiments().late_probe) milestone("DK_LATE_PROBE", dkr.late_probe());   // RC16.2 hang investigation
             const std::size_t rp = pc.find("reason=\"");
             black_guard.present_check(pc_ok || pc.find("not active") != std::string::npos,   // framebuffer presenter: no verdict
                                       rp == std::string::npos ? pc : pc.substr(rp + 8, pc.find('"', rp + 8) - rp - 8));

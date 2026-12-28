@@ -179,7 +179,9 @@ void DkNvRenderer::free_cb(void* user, void* mem) {
 
 bool DkNvRenderer::load_shader(const unsigned char* dksh, std::size_t size, DkShader* out) {
     // A program needing more scratch than the queue has would run past the queue's scratch buffer: never loaded.
-    return dk_load_shader(code_mem_, kCodeBytes, &code_used_, dksh, size, scratch_per_warp_, out, code_align_);
+    // NGB_DK_SCRATCH_FORCE (probe use only): every program loads whatever the queue was made with.
+    return dk_load_shader(code_mem_, kCodeBytes, &code_used_, dksh, size, exp_.scratch_force ? 0xFFFFFFFFu : scratch_per_warp_, out,
+                          code_align_);
 }
 
 std::size_t DkNvRenderer::load_combiner_pack(const char* path) {
@@ -228,6 +230,7 @@ bool DkNvRenderer::open() {
     close();
     err_.clear();
     fatal_ = false;
+    probe_line_.clear();
     exp_ = dk_experiments_from_env();
     ubo_align_ = std::max<std::uint32_t>(DK_UNIFORM_BUF_ALIGNMENT, exp_.ubo_align);
     code_align_ = std::max<std::uint32_t>(DK_SHADER_CODE_ALIGNMENT, exp_.code_align);
@@ -314,6 +317,7 @@ bool DkNvRenderer::open() {
     cm.cbAddMem = add_mem_cb;
     cmd_ = dkCmdBufCreate(&cm);
     if (!cmd_ || !ok_) return close(), fail("dkCmdBufCreate");
+    if (exp_.open_probe) open_probe();   // before anything else is recorded on this queue
     if (std::getenv("NGB_DK_WAIT_IDLE") || exp_.bisect) nctx_ = 1;   // BISECT: every flush waits for its own submit
     else nctx_ = nctx_ <= 1 ? 1 : pgraph::submit::contexts_from_env(nctx_);
     cur_ = 0;
@@ -353,8 +357,10 @@ bool DkNvRenderer::open() {
         std::memcpy(p, black, 4);
         const DkCopyBuf src{a, 0, 0};
         const DkImageRect r{0, 0, 0, 1, 1, 1};
-        dkCmdBufCopyBufferToImage(cmd_, &src, &v, &r, 0);
-        recorded_ = true;
+        if (!exp_.no_open_dummy) {   // NGB_DK_OPEN_DUMMY=0: never sampled, its pixels may stay undefined
+            dkCmdBufCopyBufferToImage(cmd_, &src, &v, &r, 0);
+            recorded_ = true;
+        }
     }
     if (exp_.bisect) {
         bisect_log("DK_BISECT on ops=" + std::to_string(exp_.bisect) + " timeout_ms=" + std::to_string(exp_.bisect_ms) +
@@ -857,7 +863,7 @@ DkNvRenderer::Img* DkNvRenderer::texture(const std::shared_ptr<const gfx::NvText
         const std::uint32_t lbytes = static_cast<std::uint32_t>(pgraph::tex::level_bytes(t, l));
         if (px.size() < lbytes) break;
         DkGpuAddr a = 0;
-        std::uint8_t* dst = ring(lbytes, 16, &a);   // may flush: the image and its earlier levels are already recorded
+        std::uint8_t* dst = ring(lbytes, staging_align(), &a);   // may flush: the image and its earlier levels are already recorded
         if (!dst) {   // never fits: the image goes (after the copies recorded so far)
             retire_texture(*p);
             textures_.erase(t.hash);
@@ -949,10 +955,85 @@ void DkNvRenderer::add_mem_cb(void* user, DkCmdBuf cmdbuf, std::size_t min_bytes
         dkCmdBufAddMemory(cmdbuf, self->cmd_mem_, off, self->cmd_slice_);
 }
 
+// NGB_DK_OPEN_PROBE (RC16.2, dk-hang-plan.md; Ryubing: the renderer queue never completes even its first list, while the
+// presenter's queue on the same device and deko3d's own samples do). Three one-item lists on this queue before anything
+// else, each submitted, fenced and waited for 500 ms: p1 empty (the queue alone, with deko3d's queue setup that goes out
+// with its first submit, the local-memory window sized by perWarpScratchMemorySize among it), p2 one timestamp report
+// (3D class, what every list of ours starts and ends with), p3 one 1x1 buffer-to-image copy (open()'s dummy upload). A
+// list that does not complete leaves the queue stuck; the later ones then time out behind it (read p1 first).
+void DkNvRenderer::open_probe() {
+    constexpr std::uint32_t kProbeCmd = 64u << 10;
+    const std::uint32_t base = kCmdBytes - 3 * kProbeCmd;   // the top of the command memory: no context slice yet
+    std::string out = "scratch=" + std::to_string(scratch_per_warp_) + (exp_.scratch_force ? " forced=1" : "");
+    auto* stage = static_cast<std::uint8_t*>(dkMemBlockGetCpuAddr(data_mem_)) + kDataBytes - 256;
+    const std::uint8_t px[4] = {0, 0, 0, 255};
+    std::memcpy(stage, px, sizeof px);
+    Img img;
+    const bool have_img = make_image(1, 1, DkImageFormat_RGBA8_Unorm, 0, 1, &texture_pool_, &img);   // stays in the pool (4 KiB)
+    for (int p = 1; p <= 3 && ok_; ++p) {
+        if (p == 3 && !have_img) {
+            out += " p3=noimage";
+            break;
+        }
+        dkCmdBufClear(cmd_);
+        dkCmdBufAddMemory(cmd_, cmd_mem_, base + static_cast<std::uint32_t>(p - 1) * kProbeCmd, kProbeCmd);
+        if (p == 2) dkCmdBufReportCounter(cmd_, DkCounter_Timestamp, ts_addr(0, 0));
+        if (p == 3) {
+            DkImageView v;
+            dkImageViewDefaults(&v, &img.image);
+            const DkCopyBuf src{dkMemBlockGetGpuAddr(data_mem_) + kDataBytes - 256, 0, 0};
+            const DkImageRect r{0, 0, 0, 1, 1, 1};
+            dkCmdBufCopyBufferToImage(cmd_, &src, &v, &r, 0);
+        }
+        const auto t0 = std::chrono::steady_clock::now();
+        dkQueueSubmitCommands(queue_, dkCmdBufFinishList(cmd_));
+        DkFence f{};
+        dkQueueSignalFence(queue_, &f, true);
+        dkQueueFlush(queue_);   // the kickoff (signalFence's `flush` is a cache flush only)
+        const DkResult r = dkFenceWait(&f, 500'000'000);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        char b[48];
+        std::snprintf(b, sizeof b, " p%d=%s(%.1fms)", p, r == DkResult_Success ? "ok" : r == DkResult_Timeout ? "timeout" : "fail", ms);
+        out += b;
+    }
+    out += std::string(" queue_error=") + (queue_ && dkQueueIsInErrorState(queue_) ? "1" : "0");
+    if (!ok_) out += " dk_error=1";
+    dkCmdBufClear(cmd_);   // open() adds context 0's slice next
+    probe_line_ = out;
+}
+
+std::string DkNvRenderer::late_probe() {
+    if (!dev_ || !queue_) return "no-device";
+    auto one = [](DkQueue q) {
+        const auto t0 = std::chrono::steady_clock::now();
+        DkFence f{};
+        dkQueueSignalFence(q, &f, true);   // an empty submission: deko3d's own queue commands and the fence only
+        dkQueueFlush(q);
+        const DkResult r = dkFenceWait(&f, 500'000'000);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        char b[40];
+        std::snprintf(b, sizeof b, "%s(%.1fms)", r == DkResult_Success ? "ok" : r == DkResult_Timeout ? "timeout" : "fail", ms);
+        return std::string(b);
+    };
+    DkQueueMaker qm;
+    dkQueueMakerDefaults(&qm, dev_);
+    qm.flags = DkQueueFlags_Graphics;
+    qm.perWarpScratchMemorySize = scratch_per_warp_;
+    DkQueue fresh = dkQueueCreate(&qm);
+    std::string out = "fresh=" + (fresh ? one(fresh) : std::string("nocreate"));
+    if (fresh && out.find("=ok") != std::string::npos) dkQueueDestroy(fresh);   // a stuck one is left (destroy would wait for ever)
+    {
+        std::lock_guard<std::mutex> g(snap_mu_);   // the record thread may submit on queue_: not at the same time
+        out += " renderer=" + one(queue_);
+    }
+    out += std::string(" queue_error=") + (dkQueueIsInErrorState(queue_) ? "1" : "0");
+    return out;
+}
+
 // The start report of the next command list (it is not a recorded draw: an empty list is still never submitted), and
 // with per-pass profiling its first segment (marks of a list that was never submitted are dropped here).
 void DkNvRenderer::stamp_start() {
-    dkCmdBufReportCounter(cmd_, DkCounter_Timestamp, ts_addr(cur_, 0));
+    if (!exp_.no_ts) dkCmdBufReportCounter(cmd_, DkCounter_Timestamp, ts_addr(cur_, 0));   // NGB_DK_NO_TS: none
     segs_[cur_].clear();
     seg_color_ = seg_z_ = nullptr;
     if (pass_marks_) gpu_mark(pgraph::GpuSeg::Other);
@@ -1100,11 +1181,18 @@ bool DkNvRenderer::wait_idle() {
 bool DkNvRenderer::flush() {
     if (!ok_) return false;
     if (recorded_) {
-        dkCmdBufReportCounter(cmd_, DkCounter_Timestamp, ts_addr(cur_, 1));
+        if (!exp_.no_ts) dkCmdBufReportCounter(cmd_, DkCounter_Timestamp, ts_addr(cur_, 1));
         const auto s0 = std::chrono::steady_clock::now();
         dkQueueSubmitCommands(queue_, dkCmdBufFinishList(cmd_));
         Ctx& c = ctx_[cur_];
         dkQueueSignalFence(queue_, &c.fence, true);
+        // RC16.2 ROOT CAUSE of the deko3d hang (console RC15/RC16, Ryubing): dkQueueSignalFence's `flush` argument only adds
+        // a cache flush to the fence; nothing reaches the GPU until the queue is FLUSHED (dkQueueFlush, dkQueueWaitIdle or
+        // dkQueuePresentImage: deko3d dk_queue.cpp Queue::flush, the only nvGpuChannelKickoff). This queue never presents
+        // or waits idle, so no list of ours ever ran: completed=0 from the first submit, the 3 s fence timeout at the first
+        // context wrap. The presenter's queue worked because dkQueuePresentImage flushes. (The host stand-in submitted at
+        // signal time, so the tests never saw it.)
+        dkQueueFlush(queue_);
         work_.ns_submit += static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - s0).count());
         ++submits_;
@@ -1681,7 +1769,7 @@ DkNvRenderer::Img* DkNvRenderer::movie_texture(const gfx::NvTexture& t) {
         ++work_.movie_images;
     }
     DkGpuAddr a = 0;
-    std::uint8_t* dst = ring(bytes, 16, &a);
+    std::uint8_t* dst = ring(bytes, staging_align(), &a);
     if (!dst) return nullptr;
     std::memcpy(dst, t.rgba.data(), bytes);
     DkImageView v;
@@ -1931,6 +2019,7 @@ bool DkNvRenderer::snapshot_frame(const NvSurface& s, pgraph::GpuFrameHandle* ou
         return false;
     }
     dkQueueSignalFence(queue_, &p.fence, true);   // the presenter's queue waits on it before sampling
+    dkQueueFlush(queue_);   // kick it off: the presenter's queue waits for this fence on the GPU
     out->kind = static_cast<std::uint32_t>(pgraph::GpuBackendKind::Deko3d);
     out->image = reinterpret_cast<std::uint64_t>(&p.im.image);
     out->view = 0;
