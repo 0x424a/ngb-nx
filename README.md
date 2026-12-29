@@ -4,7 +4,7 @@
 unofficial, open-source native port, still in development. It is not an emulator: the game's code is translated ahead of
 time from your own disc and built as a Switch program, with its own renderer, sound, saves, controls and a settings menu.
 
-**[Open the browser installer](https://0x424a.github.io/ngb-switch/)** in English, Español, 日本語, Português, Français
+**[Open the browser installer](https://0x424a.github.io/ngb-nx/)** in English, Español, 日本語, Português, Français
 or Deutsch. It checks your own disc image and prepares the SD card. Your files never leave your device.
 
 > **You need your own copy of the game.** This repository, the installer and every release contain no game data and no
@@ -35,11 +35,11 @@ a release candidate in active development, not a finished port.
 
 | Problem | Where it stands |
 |---|---|
-| Some textures are corrupted on a real console with deko3d | Being traced ([#597](https://github.com/0x424a/ngb-switch/pull/597), [#603](https://github.com/0x424a/ngb-switch/pull/603)). Vulkan is the fallback |
-| Heavy scenes miss 30 fps, and frames can arrive unevenly | RC16.3 work ([#602](https://github.com/0x424a/ngb-switch/pull/602), [#604](https://github.com/0x424a/ngb-switch/pull/604)) |
-| Long dark shapes cut across parts of Chapter 2 | A fix exists behind a test switch ([#561](https://github.com/0x424a/ngb-switch/pull/561)) |
+| Some textures are corrupted on a real console with deko3d | Being traced ([#597](https://github.com/0x424a/ngb-nx/pull/597), [#603](https://github.com/0x424a/ngb-nx/pull/603)). Vulkan is the fallback |
+| Heavy scenes miss 30 fps, and frames can arrive unevenly | RC16.3 work ([#602](https://github.com/0x424a/ngb-nx/pull/602), [#604](https://github.com/0x424a/ngb-nx/pull/604)) |
+| Long dark shapes cut across parts of Chapter 2 | A fix exists behind a test switch ([#561](https://github.com/0x424a/ngb-nx/pull/561)) |
 | Only the USA release is supported | [Known releases](docs/known-hashes.md). Others are on the roadmap |
-| No build by anyone else is confirmed yet | The list of addresses the build needs is now [in this repository](annotations/README.md). If you try a build, please [say how it went](https://github.com/0x424a/ngb-switch/issues) |
+| No build by anyone else is confirmed yet | The list of addresses the build needs is now [in this repository](annotations/README.md). If you try a build, please [say how it went](https://github.com/0x424a/ngb-nx/issues) |
 
 There are no performance figures here, because none have been measured on a console along a fixed route. That is a
 [roadmap](#roadmap) goal.
@@ -60,7 +60,7 @@ There are no performance figures here, because none have been measured on a cons
 
 ### 1. Prepare the card in your browser
 
-Open the [installer](https://0x424a.github.io/ngb-switch/) and choose your disc image or folder. The page:
+Open the [installer](https://0x424a.github.io/ngb-nx/) and choose your disc image or folder. The page:
 
 1. reads the disc and checks that its program is the supported release;
 2. lets you pick the first settings: game language, menu language, button layout, skip the opening;
@@ -73,8 +73,8 @@ It uploads nothing. Its security policy forbids every connection, and it keeps w
 `ngb-switch.nro` holds code translated from the game, so nobody can hand it out. You make it from the same disc:
 
 ```sh
-git clone https://github.com/0x424a/ngb-switch
-cd ngb-switch
+git clone https://github.com/0x424a/ngb-nx
+cd ngb-nx
 tools/ngb doctor                                  # is this computer ready?
 tools/ngb verify-input ~/ngb-local/disc/NGB.iso   # is this the supported release?
 tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir ~/ngb-switch-package
@@ -88,7 +88,7 @@ recipe is in the [user guide](docs/USER_GUIDE.md) and [FINAL_BUILD.md](docs/FINA
 
 1. Unpack the zip at the root of the card and put your `ngb-switch.nro` in `switch/ngb-nx`. On a Mac, use
    `unzip -o`, because Finder replaces the whole `switch` folder.
-2. On the HOME menu, hold **R** while you open any game, then choose ngb-switch. Started from the Album it does not get
+2. On the HOME menu, hold **R** while you open any game, then choose **Ninja Gaiden Black**. Started from the Album it does not get
    enough memory.
 3. The first start sets itself up, may restart once and prepares shaders. A few seconds of black are normal. Hold **Y** to
    see what it is doing.
@@ -121,7 +121,7 @@ The game still thinks it has an Xbox pad. Choose the layout in the hidden menu, 
 
 Hold **−** and **R** for half a second anywhere in the game. The game pauses, and the port's own menu opens. The game never
 sees the combination, and no layout can remove it. You can change it with `overlay_chord` in `settings.toml`.
-[Try a copy of the menu in your browser](https://0x424a.github.io/ngb-switch/#menu).
+[Try a copy of the menu in your browser](https://0x424a.github.io/ngb-nx/#menu).
 
 The D-pad moves and changes values, **A** selects, **B** goes back, **ZL** and **ZR** change the page, **X** restores a default
 and **Y** switches between the docked and handheld profile. A green **+** applies at once, a yellow **!** needs a scene
@@ -337,7 +337,7 @@ Planned means intended, not promised, and there are no dates. The exit criteria 
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) first. Commits need a sign-off (`git commit -s`), and CI
-refuses anything that comes from the game. For a [bug report](https://github.com/0x424a/ngb-switch/issues), attach the text
+refuses anything that comes from the game. For a [bug report](https://github.com/0x424a/ngb-nx/issues), attach the text
 file from **Lab > Export logs**. Never attach the program, game files or saves.
 
 ## Credits

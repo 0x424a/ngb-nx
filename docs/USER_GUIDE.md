@@ -47,11 +47,11 @@ Anywhere **outside** this repository. The default work area is `~/ngb-local/`:
 ```
 
 Set `NGB_LOCAL=/some/big/disk/ngb-local` to move the whole area. Never place the dump or the build folder inside
-the `ngb-switch` folder or any other git repository.
+the `ngb-nx` folder or any other git repository.
 
 ## The commands
 
-Run them from the `ngb-switch` folder.
+Run them from the `ngb-nx` folder.
 
 ```sh
 # 1. Is my computer ready? (installs nothing)
@@ -118,7 +118,7 @@ tools/ngb build ... --game-files link                # hard-link your disc files
 tools/ngb build ... --force                          # start over
 ```
 
-**Updating:** pull the new `ngb-switch`, run the same `ngb build` command (only what changed is redone), and copy
+**Updating:** pull the new `ngb-nx`, run the same `ngb build` command (only what changed is redone), and copy
 the new `ngb-switch.nro` over the old one. Your `saves/` folder on the SD card is not touched.
 
 ## Controls layouts, quality presets and the frame-time readout
