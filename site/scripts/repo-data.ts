@@ -4,18 +4,18 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseKnownReleases } from '../src/core/releases.ts';
+import { REPOSITORY } from './repository.ts';
 
 const root = new URL('../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8').replace(/\r\n/g, '\n');
-export const REPOSITORY = 'https://github.com/0x424a/ngb-switch';
 
 const data = {
   version: read('VERSION').trim(),
   repository: REPOSITORY,
   releases: parseKnownReleases(read('docs/known-hashes.md')),
   settings: read('src/settings/default_settings.toml'),
-  // The account behind the repository was renamed; the notices should point at its current address.
-  notices: read('tools/ngbtool/templates/NOTICES.txt').replace(/https:\/\/github\.com\/[\w-]+\/ngb-switch/g, REPOSITORY),
+  // The notices may still name the repository as it was called before; they should point at its current address.
+  notices: read('tools/ngbtool/templates/NOTICES.txt').replace(/https:\/\/github\.com\/[\w-]+\/ngb-(?:switch|nx)(?![\w-])/g, REPOSITORY),
   license: read('LICENSE'),
 };
 if (data.releases.length === 0) throw new Error('docs/known-hashes.md has no populated release');

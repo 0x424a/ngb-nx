@@ -15,9 +15,6 @@ export type Destination =
   | { readonly kind: 'download'; readonly name: string }
   | { readonly kind: 'folder'; readonly handle: FileSystemDirectoryHandle };
 
-/** One file's place on the disc, for the drawing. */
-export type DiscMark = readonly [offset: number, size: number];
-
 export interface GameReport {
   readonly verdict: Verdict;
   readonly titleName: string;
@@ -26,7 +23,6 @@ export interface GameReport {
   readonly sha256: string;
   readonly files: number;
   readonly bytes: number;
-  readonly marks: readonly DiscMark[];
   readonly imageBytes: number;
 }
 

@@ -4,6 +4,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { LANGUAGES } from '../src/content/languages.ts';
+import { PAGES, pathOf } from '../src/content/pages.ts';
 import { fixtures, trustTheSyntheticDisc } from './support.ts';
 
 const SCREENS = [[320, 568], [360, 740], [390, 844], [600, 960], [768, 1024], [844, 390], [1024, 768], [1180, 820], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440]] as const;
@@ -11,7 +12,7 @@ const SCREENS = [[320, 568], [360, 740], [390, 844], [600, 960], [768, 1024], [8
 const stickingOut = (page: Page) =>
   page.evaluate(() => {
     const width = document.documentElement.clientWidth;
-    const inScroller = (e: Element) => e.closest('pre, .scroll, .scene, .temple, .embers, .disc, .art, h1, .kicker, .skip') !== null;
+    const inScroller = (e: Element) => e.closest('pre, .scroll, .shot, .cover-art, .skip') !== null;
     return [...document.querySelectorAll('body *')]
       .filter((e) => !inScroller(e) && e.getClientRects().length > 0)
       .filter((e) => { const r = e.getBoundingClientRect(); return r.right > width + 1 || r.left < -1; })
@@ -20,16 +21,32 @@ const stickingOut = (page: Page) =>
       .slice(0, 8);
   });
 
+/** On the first page everything stands over the picture, so nothing may run into anything else or leave the screen. */
+const overlaps = (page: Page) =>
+  page.evaluate(() => {
+    const boxes = ['.top', '.poster h1 span:nth-child(1)', '.poster h1 span:nth-child(2)', '.poster h1 span:nth-child(3)', '.enter', '.credit']
+      .map((selector) => ({ selector, r: document.querySelector(selector)!.getBoundingClientRect() }));
+    const meet = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    return [
+      ...boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => meet(a.r, b.r)).map((b) => `${a.selector} meets ${b.selector}`)),
+      ...boxes.filter(({ r }) => r.top < 0 || r.bottom > Math.max(innerHeight, document.documentElement.scrollHeight) + 1).map(({ selector }) => `${selector} leaves the screen`),
+    ];
+  });
+
 for (const [width, height] of SCREENS) {
   test(`fits ${width} x ${height} in every language`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    for (const { code, page: path } of LANGUAGES) {
-      await page.goto(`/${path}`);
-      await page.evaluate(() => document.fonts.ready);
-      await page.screenshot({ path: `shots/${width}-${code}.png` });
-      expect(await stickingOut(page), code).toEqual([]);
-      if (code === 'en') await page.screenshot({ path: `shots/${width}-${code}-full.jpg`, fullPage: true, quality: 70 });
+    for (const language of LANGUAGES) {
+      for (const p of PAGES) {
+        await page.goto(`/${pathOf(language, p)}`);
+        await page.evaluate(() => document.fonts.ready);
+        const name = `shots/${width}-${p.id}-${language.code}`;
+        await page.screenshot({ path: `${name}.png` });
+        expect(await stickingOut(page), `${p.id} ${language.code}`).toEqual([]);
+        if (p.id === 'home') expect(await overlaps(page), language.code).toEqual([]);
+        else if (language.code === 'en') await page.screenshot({ path: `${name}-full.jpg`, fullPage: true, quality: 70 });
+      }
     }
   });
 }
@@ -39,7 +56,7 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
     await trustTheSyntheticDisc(page);
     await page.addInitScript(() => delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker);
     await page.setViewportSize({ width, height });
-    await page.goto('/');
+    await page.goto('/install/');
     await page.locator('[data-pick="image"]').setInputFiles(fixtures().path('trimmed.iso'));
     await expect(page.locator('.slip.good')).toBeVisible();
     await page.waitForTimeout(600);
@@ -52,23 +69,14 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
   });
 }
 
-test('the capture stays in place when motion or WebGL is off', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/');
-  const capture = page.locator('.shot img');
-  await expect(capture).toBeVisible();
-  expect(await capture.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth)).toBe(1600);
-  await expect(page.locator('.live')).toHaveCSS('opacity', '0');
-});
-
 test('the picture for link previews', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 630 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   // Styles set from a test, because the page's policy refuses added style sheets.
   await page.evaluate(() => {
-    for (const e of document.querySelectorAll<HTMLElement>('.top nav, .languages, #stage, .lede, .note, .credit')) e.style.visibility = 'hidden';
+    for (const e of document.querySelectorAll<HTMLElement>('.top, .enter, .credit')) e.style.visibility = 'hidden';
   });
-  await page.waitForTimeout(2500);
   await expect(page.locator('h1')).toBeVisible();
   await page.screenshot({ path: 'shots/preview.png', type: 'png' });
 });

@@ -1,11 +1,16 @@
 {
   "meta": {
-    "title": "Ninja Gaiden Black en Switch: instalador en el navegador",
-    "description": "Prepara el port no oficial de Ninja Gaiden Black para Nintendo Switch desde tu propio disco de Xbox, en tu navegador. No se sube nada."
+    "site": "Ninja Gaiden Black para Nintendo Switch",
+    "title": "Ninja Gaiden Black en Nintendo Switch: instalador en el navegador",
+    "description": "Prepara el port no oficial de Ninja Gaiden Black para Nintendo Switch desde tu propio disco de Xbox, en tu navegador. No se sube nada.",
+    "menu": "Ajustes, combinaciones de botones y controles del port no oficial de Ninja Gaiden Black para Nintendo Switch, con una copia de su menú oculto para probar.",
+    "status": "Qué funciona, qué falla todavía y qué está previsto en el port no oficial de Ninja Gaiden Black para Nintendo Switch, con respuestas a preguntas frecuentes."
   },
   "nav": {
-    "skip": "Ir al instalador",
+    "skip": "Ir al contenido",
     "label": "Secciones de la página",
+    "home": "Inicio",
+    "install": "Instalar",
     "program": "Programa",
     "copy": "Tarjeta SD",
     "menu": "Menú oculto",
@@ -27,32 +32,15 @@
     "note": "El port sigue en desarrollo. Esta página prepara todo menos el programa del juego, que compilas tú.",
     "noteLink": "Por qué y cómo",
     "noScript": "El instalador necesita JavaScript. La guía de abajo funciona sin él.",
-    "discAlt": "Mapa de los archivos de tu disco",
     "kicker": "Port no oficial para Nintendo Switch",
     "shotAlt": "Captura del juego: un ninja de negro, de espaldas, en una caverna de luz roja, con una espada a la espalda y una hoja dentada en la mano",
-    "shotCredit": "Captura del juego. Arte del juego © Koei Tecmo."
+    "shotCredit": "Captura del juego. Arte del juego © Koei Tecmo.",
+    "start": "Empezar la instalación",
+    "checkTitle": "Comprueba tu disco"
   },
   "about": {
     "title": "No es un emulador. Es el propio juego, reconstruido.",
-    "text": "El código de tu disco se traduce de antemano y se compila como programa de Switch. Lo que ves y oyes sale de tu propia copia.",
-    "facts": [
-      [
-        "Pantalla ancha",
-        "16:9 o el 4:3 original, con ajustes separados para sobremesa y portátil."
-      ],
-      [
-        "60 o 30 fps",
-        "Las escenas ligeras llegan a 60. Las cargadas apuntan a 30 y todavía no siempre lo mantienen."
-      ],
-      [
-        "Dos renderizadores",
-        "deko3d es el predeterminado. Si falla, el siguiente inicio usa Vulkan."
-      ],
-      [
-        "Un menú oculto",
-        "Gráficos, botones, trucos y velocidad de la consola, sin salir del juego."
-      ]
-    ]
+    "text": "El código de tu disco se traduce de antemano y se compila como programa de Switch. Lo que ves y oyes sale de tu propia copia."
   },
   "check": {
     "reading": "Leyendo tu disco",
@@ -145,8 +133,8 @@
     "stepGet": "Descarga el port",
     "stepCheck": "Comprueba el ordenador y el disco",
     "stepBuild": "Compila y crea el paquete",
-    "closedTitle": "El último paso aún no está abierto para todos",
-    "closedText": "La compilación también necesita una lista de direcciones de esta edición del juego, llamada «annotation set». No se ha publicado, así que en cualquier ordenador que no sea el del desarrollador se detiene antes de crear el programa. Comprobar el disco y preparar la tarjeta ya funciona.",
+    "firstTitle": "Sé de los primeros en compilarlo",
+    "firstText": "Todo lo que necesita la compilación está ya en el repositorio, menos tu disco. Hasta ahora solo el desarrollador ha terminado una compilación completa. Nadie más ha confirmado una desde una copia nueva, así que puede que encuentres algún problema. Cuéntanos cómo te fue.",
     "guide": "Guía completa de compilación"
   },
   "copy": {
@@ -162,7 +150,7 @@
       ],
       "launch": [
         "Ábrelo con toda la memoria",
-        "En el menú HOME, mantén R mientras abres cualquier juego. Elige ngb-switch en el menú homebrew. Desde el Álbum no recibe memoria suficiente."
+        "En el menú HOME, mantén R mientras abres cualquier juego. Elige Ninja Gaiden Black en el menú homebrew. Desde el Álbum no recibe memoria suficiente."
       ],
       "first": [
         "Deja terminar el primer inicio",
@@ -305,7 +293,7 @@
       "Las escenas pesadas no llegan a 30 fps y los cuadros pueden llegar de forma irregular.",
       "Unas formas oscuras y alargadas cruzan partes del capítulo 2.",
       "Solo es compatible la edición de EE. UU.",
-      "Hoy solo el desarrollador puede terminar la compilación."
+      "Aparte del desarrollador, nadie ha confirmado todavía una compilación completa desde una copia nueva."
     ],
     "planned": "Previsto",
     "plannedList": [
@@ -369,7 +357,7 @@
     "creditsText": "El port se apoya en el trabajo público de gamboozino (ngbrecomp), sp00nznet (xboxrecomp), los proyectos xemu y Cxbx-Reloaded, devkitPro y switchbrew, PalindromicBreadLoaf (NXVK) y AMD (FSR 1). La idea de un instalador en el navegador viene de nfsmw-nx, de StevensND.",
     "allCredits": "Todas las fuentes y licencias",
     "license": "Software libre bajo GPL-3.0 o posterior.",
-    "art": "La captura del principio la hizo el autor del proyecto mientras jugaba; su arte pertenece a Koei Tecmo. El resto del arte de esta página es original."
+    "art": "Las capturas del juego las hizo el autor del proyecto mientras jugaba; su arte pertenece a Koei Tecmo."
   },
   "install": {
     "lines": [
@@ -380,7 +368,7 @@
       "",
       "1. Los archivos van en la raíz de la tarjeta SD, en switch/ngb-nx.",
       "2. Si ngb-switch.nro no está ahí, compílalo desde tu propio disco y cópialo.",
-      "3. En el menú HOME, mantén R mientras abres cualquier juego y elige ngb-switch.",
+      "3. En el menú HOME, mantén R mientras abres cualquier juego y elige Ninja Gaiden Black.",
       "   No lo abras desde el Álbum: ahí no recibe memoria suficiente.",
       "4. El primer inicio se configura, puede reiniciarse una vez y prepara los shaders.",
       "5. Menú oculto: mantén Menos y R durante medio segundo.",

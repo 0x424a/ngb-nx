@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The installer: a place to drop a disc, then one panel per step (src/ui/views.ts). */
+#stage { position: relative; }
+.start, .slip { padding: clamp(1.3rem, 2.8vw, 2.6rem); background: var(--cave); }
+.start { outline: 2px dashed rgb(246 237 227 / .38); outline-offset: -2px; }
+.drop { font: 800 clamp(1.7rem, 1.4rem + 1.1vw, 2.6rem)/1.05 var(--narrow); }
+.actions { display: flex; flex-wrap: wrap; gap: .8rem; }
+.start .actions { margin-top: 1.4rem; }
+.start .button { min-height: 3.8rem; }
+.hint { margin-top: .9rem; font-size: .92em; color: var(--ash); }
+.start .quiet { margin-top: .6rem; }
+[data-hover-drop] #stage::after { content: attr(data-over); position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 1rem; background: var(--gold); color: var(--night); font: 800 clamp(1.7rem, 1.4rem + 1.1vw, 2.6rem)/1.05 var(--narrow); text-align: center; }
+.slip { border-top: 5px solid var(--lava); }
+.slip.good { border-color: #6fd08c; }
+.slip.warn { border-color: #ffd34a; }
+.slip > * + * { margin-top: .85rem; }
+.slip h3 { font: 400 clamp(1.4rem, 1.15rem + .9vw, 2.1rem)/1.15 var(--display); }
+.slip h4 { padding-top: .5rem; font: 800 clamp(1.5rem, 1.35rem + .55vw, 2.05rem)/1.08 var(--narrow); }
+.slip .places p { font-size: .9em; line-height: 1.4; color: var(--ash); }
+.print summary, .settings summary { min-height: 2.5rem; padding-block: .35rem; cursor: pointer; }
+.print code { font-size: .78rem; overflow-wrap: anywhere; }
+.settings summary { font: 800 clamp(1.5rem, 1.35rem + .55vw, 2.05rem)/1.2 var(--narrow); }
+summary::marker { color: var(--lava); }
+.program-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1.2rem; }
+.program-row > div { flex: 1 1 15rem; overflow-wrap: anywhere; }
+.warning { color: #ffd34a; font-weight: 600; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .9rem 1.2rem; padding-top: .5rem; }
+.fields label { display: grid; gap: .25rem; font-size: .95em; }
+.fields .tick { grid-column: 1 / -1; grid-template-columns: auto 1fr; align-items: center; gap: .7rem; min-height: 2.75rem; }
+.tick input { width: 1.4rem; height: 1.4rem; margin: 0; accent-color: var(--lava); }
+select, input[type='text'] { width: 100%; min-height: 2.9rem; padding: .5rem .7rem; border: 1px solid #97797f; border-radius: 0; background: var(--night); color: var(--bone); font: inherit; }
+.places { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem 1.4rem; padding-top: .5rem; }
+.places .button { width: 100%; }
+.places p { margin-top: .5rem; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1.5rem; }
+.bar { height: .9rem; overflow: hidden; background: var(--stone); }
+.bar i { display: block; height: 100%; background: var(--lava); transform-origin: 0 0; scale: var(--done, 0) 1; }
+.bar.endless i { width: 35%; scale: 1; animation: sweep 1.3s ease-in-out infinite alternate; }
+@keyframes sweep { to { translate: 186% 0; } }
+.amount { font-variant-numeric: tabular-nums; }
+.amount strong { margin-inline-end: .4em; font: 800 1.6em/1 var(--narrow); color: var(--gold); }
+.now { overflow: hidden; color: var(--ash); font-size: .9em; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: none) { .drop { display: none; } .start .actions { margin-top: 0; } }
+@media (max-width: 560px) { .actions .button { flex: 1 1 14rem; } }
