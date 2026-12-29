@@ -6,7 +6,8 @@
 @import '@fontsource/vt323/latin.css';
 @import '@fontsource/vt323/latin-ext.css';
 @import './base.css';
-@import './hero.css';
+@import './captures.css';
+@import './installer.css';
 @import './guide.css';
 @import './menu.css';
 @import './controls.css';

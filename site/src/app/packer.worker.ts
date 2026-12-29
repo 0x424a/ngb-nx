@@ -59,7 +59,6 @@ async function inspectGame(input: GameInput): Promise<GameReport> {
     sha256: identity.sha256,
     files: copy.files.length,
     bytes: copy.files.reduce((sum, f) => sum + f.size, 0),
-    marks: copy.files.flatMap((f) => (f.offset === null || f.size === 0 ? [] : [[f.offset, f.size] as const])),
     imageBytes: input.kind === 'image' ? input.file.size : 0,
   };
 }

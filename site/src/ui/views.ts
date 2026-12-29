@@ -3,7 +3,7 @@
 
 import { fill } from '../content/dictionary-fill.ts';
 import { html, type Markup } from '../content/html.ts';
-import type { RuntimeTexts } from '../content/page.ts';
+import type { InstallTexts } from '../content/install.ts';
 import type { FaultCode } from '../core/errors.ts';
 import { GAME_LANGUAGES, LAYOUTS, MENU_LANGUAGES, type Choices } from '../core/settings.ts';
 import { formatBytes } from './format.ts';
@@ -14,7 +14,7 @@ export interface Abilities {
   readonly card: boolean;
 }
 export interface ViewContext {
-  readonly texts: RuntimeTexts;
+  readonly texts: InstallTexts;
   readonly language: string;
   readonly can: Abilities;
   readonly choices: Choices;
@@ -43,13 +43,14 @@ export function view(state: State, c: ViewContext): Markup {
 }
 
 const slip = (inside: Markup, tone = ''): Markup => html`<div class="slip ${tone}">${inside}</div>`;
-const heading = (text: string): Markup => html`<h2 tabindex="-1" data-focus>${text}</h2>`;
+const heading = (text: string): Markup => html`<h3 tabindex="-1" data-focus>${text}</h3>`;
 const button = (act: string, text: string, kind = ''): Markup => html`<button type="button" class="button ${kind}" data-act="${act}">${text}</button>`;
 const link = (act: string, text: string): Markup => html`<button type="button" class="quiet" data-act="${act}">${text}</button>`;
 const picker = (pick: string, text: string, kind = '', folder = false): Markup =>
   html`<label class="button ${kind}"><input type="file" data-pick="${pick}" ${folder ? html`webkitdirectory` : ''}><span>${text}</span></label>`;
 
 const idle = ({ texts: { hero }, can }: ViewContext): Markup => html`<div class="start">
+<p class="drop">${hero.drop}</p>
 <div class="actions">${picker('image', hero.pickImage, 'main')}${can.folders && picker('folder', hero.pickFolder, '', true)}</div>
 <p class="hint">${hero.formats}</p>
 <p>${link('update', hero.update)}</p></div>`;
@@ -92,7 +93,7 @@ function options(program: Program | null, fault: FaultCode | null, c: ViewContex
   const layouts = c.texts.layouts;
   const select = (name: keyof Choices, label: string, ids: readonly string[], text: (id: string) => string) =>
     html`<label>${label}<select data-choice="${name}">${ids.map((id) => html`<option value="${id}" ${c.choices[name] === id ? html`selected` : ''}>${text(id)}</option>`)}</select></label>`;
-  return html`<h3>${pack.program}</h3>${programRow(program, fault, c, pack.programNone, pack.programAdd)}
+  return html`<h4>${pack.program}</h4>${programRow(program, fault, c, pack.programNone, pack.programAdd)}
 <details class="settings"><summary>${pack.settings}</summary><div class="fields">
 ${select('gameLanguage', pack.gameLanguage, GAME_LANGUAGES, languageName)}
 ${select('menuLanguage', pack.menuLanguage, MENU_LANGUAGES, languageName)}
