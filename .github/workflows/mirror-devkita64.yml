@@ -18,7 +18,7 @@ jobs:
       packages: write
     env:
       DIGEST: sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
-      DST: ghcr.io/jairbarco/devkita64:20260219
+      DST: ghcr.io/0x424a/devkita64:20260219
     steps:
       - name: Log in to GHCR with the workflow token
         env:
