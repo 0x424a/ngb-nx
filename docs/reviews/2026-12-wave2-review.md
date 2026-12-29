@@ -86,7 +86,7 @@ No blockers. Nothing game-derived is in the tree, and no copied code without att
 ### F5 (major, open): PR history is not scanned
 - **Where:** `guard.yml` runs `--all` on the PR tip only.
 - **Problem:** a PR whose commit 1 adds a dump and whose commit 2 deletes it passes. The repo allows merge commits
-  and rebase merges (`gh api repos/JairBarco/ngb-switch`: `allow_merge_commit` and `allow_rebase_merge` are both
+  and rebase merges (`gh api repos/0x424a/ngb-switch`: `allow_merge_commit` and `allow_rebase_merge` are both
   `true`), so that blob enters `main`'s history for good.
 - **Suggested fix:**
   - A PR mode that scans every blob added in `base..head` (`git rev-list` plus `git diff-tree -r --diff-filter=AM`).
