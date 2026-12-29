@@ -39,7 +39,7 @@ a release candidate in active development, not a finished port.
 | Heavy scenes miss 30 fps, and frames can arrive unevenly | RC16.3 work ([#602](https://github.com/0x424a/ngb-switch/pull/602), [#604](https://github.com/0x424a/ngb-switch/pull/604)) |
 | Long dark shapes cut across parts of Chapter 2 | A fix exists behind a test switch ([#561](https://github.com/0x424a/ngb-switch/pull/561)) |
 | Only the USA release is supported | [Known releases](docs/known-hashes.md). Others are on the roadmap |
-| Only the developer can finish a build | The build needs the annotation set, a list of addresses for this release of the game. It is not published yet ([details](docs/FINAL_BUILD.md)) |
+| No build by anyone else is confirmed yet | The list of addresses the build needs is now [in this repository](annotations/README.md). If you try a build, please [say how it went](https://github.com/0x424a/ngb-switch/issues) |
 
 There are no performance figures here, because none have been measured on a console along a fixed route. That is a
 [roadmap](#roadmap) goal.
@@ -81,7 +81,7 @@ tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir ~/ngb-switch-pa
 ```
 
 `install` also writes a complete SD card folder, so on the computer where you build you can use it in place of the page.
-Today the build stops at `lint-annotations` without the annotation set (see [Known problems](#current-state)). The full
+The list of addresses it needs is in [annotations](annotations/README.md) and is used by default. The full
 recipe is in the [user guide](docs/USER_GUIDE.md) and [FINAL_BUILD.md](docs/FINAL_BUILD.md).
 
 ### 3. Start it
@@ -328,7 +328,7 @@ Planned means intended, not promised, and there are no dates. The exit criteria 
 | Milestone | Goal | State |
 |---|---|---|
 | M0 to M2 | Repository, toolchain, Switch platform layer | Done or in daily use |
-| M3 | Translate the game from the player's own disc | Works for the developer. Publishing the annotation set is undecided |
+| M3 | Translate the game from the player's own disc | Works for the developer. The annotation set is public, and a build by someone else is still to be confirmed |
 | M4 | Boot to the title and into the game | Reached |
 | M5 | Chapters 1 to 3 from start to finish, stable at stock clocks | In progress. RC16.3 works on textures and a steadier 30 fps |
 | M6 | Every setting in the hidden menu, with measured presets | The menu is there. Tuning on a console is planned |
