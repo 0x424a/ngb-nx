@@ -152,6 +152,6 @@ RUN useradd --create-home --uid 1000 --user-group ngb
 USER ngb
 WORKDIR /home/ngb
 LABEL org.opencontainers.image.title="ngb-switch toolchain (devkitA64 + NXVK)" \
-      org.opencontainers.image.source="https://github.com/0x424a/ngb-switch" \
+      org.opencontainers.image.source="https://github.com/0x424a/ngb-nx" \
       org.opencontainers.image.licenses="GPL-3.0-or-later AND GPL-2.0-or-later AND MIT AND BSD-3-Clause" \
       ngb.nxvk.commit="c3abea1efde44027b7e3e20b48eb55beeecd5ab4"
