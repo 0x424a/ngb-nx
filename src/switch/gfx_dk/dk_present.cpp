@@ -759,6 +759,18 @@ std::string dk_status_line(DkNvRenderer& r) {
     if (r.hang_probe_queue_error() >= 0) out += " probe_queue_error=" + std::to_string(r.hang_probe_queue_error());
     if (r.experiments().bisect) out += " bisect_ops=" + std::to_string(r.bisect_ops()) + " bisect_last_ok=" + std::to_string(r.bisect_last_ok());
     if (r.limited_draws()) out += " limited_draws=" + std::to_string(r.limited_draws());
+    {   // RC16.2 texture census: uploads by format, refusals (they sample the black dummy), and layout flags
+        const DkNvRenderer::TexCensus c = r.tex_census();
+        char t[320];
+        std::snprintf(t, sizeof t,
+                      " tex=rgba:%llu,bgra:%llu,snorm:%llu,bc1:%llu,bc2:%llu,bc3:%llu,movie:%llu tex_rej=bc_off:%llu,short:%llu,size:%llu,desc:%llu"
+                      " tex_npot_mips=%llu tex_bc_small=%llu tex_hash_fmt_clash=%llu",
+                      (unsigned long long)c.rgba, (unsigned long long)c.bgra, (unsigned long long)c.snorm, (unsigned long long)c.bc1,
+                      (unsigned long long)c.bc2, (unsigned long long)c.bc3, (unsigned long long)c.movie, (unsigned long long)c.rej_bc,
+                      (unsigned long long)c.rej_short, (unsigned long long)c.rej_size, (unsigned long long)c.rej_desc,
+                      (unsigned long long)c.npot_mips, (unsigned long long)c.bc_small, (unsigned long long)c.hash_fmt_clash);
+        out += t;
+    }
     return out + r.experiments().line();
 }
 

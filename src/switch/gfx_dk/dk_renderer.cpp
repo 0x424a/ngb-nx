@@ -238,7 +238,10 @@ bool DkNvRenderer::open() {
     if (cmd_slice_ > kCmdRegion / 4) cmd_slice_ = kCmdRegion / 4;
     for (int i = 0; i < kMaxCtx && cmd_slices_[i].slice_bytes() != cmd_slice_; ++i)   // NGB_DK_CMD_SLICE_KB only
         cmd_slices_[i] = CmdMemSlices(kCmdRegion, cmd_slice_, (kCmdRegion / cmd_slice_) * 3 / 4, static_cast<std::uint32_t>(i) * kCmdRegion);
-    fence_timeout_ns_ = exp_.bisect ? static_cast<std::int64_t>(exp_.bisect_ms) * 1000000 : kFenceTimeoutNs;
+    // NGB_DK_FENCE_MS (test-only): another cap than 3 s, for emulators whose GPU stalls seconds on host shader compiles
+    // (Ryubing: a level load past 3 s fell back mid-route; the console loads the same level within it).
+    base_fence_ns_ = exp_.fence_ms ? static_cast<std::int64_t>(exp_.fence_ms) * 1000000 : kFenceTimeoutNs;
+    fence_timeout_ns_ = exp_.bisect ? static_cast<std::int64_t>(exp_.bisect_ms) * 1000000 : base_fence_ns_;
     bisect_ops_.store(0);
     bisect_last_ok_.store(-1);
     probe_queue_error_.store(-1);
@@ -828,17 +831,42 @@ void DkNvRenderer::evict_textures(std::uint64_t need) {
 
 DkNvRenderer::Img* DkNvRenderer::texture(const std::shared_ptr<const gfx::NvTexture>& tp) {
     const gfx::NvTexture& t = *tp;
-    if (t.movie) return texture_movie() ? movie_texture(t) : nullptr;
-    if (t.w <= 0 || t.h <= 0 || t.levels() < 1 || t.bc > 3 || (t.bc && !texture_bc())) return nullptr;
-    if (pgraph::tex::level_data(t, 0).size() < pgraph::tex::level_bytes(t, 0)) return nullptr;
+    auto census = [&](auto fn) {
+        std::lock_guard<std::mutex> g(log_mu_);
+        fn(census_);
+    };
+    if (t.movie) {
+        census([](TexCensus& c) { ++c.movie; });
+        return texture_movie() ? movie_texture(t) : nullptr;
+    }
+    if (t.w <= 0 || t.h <= 0 || t.levels() < 1 || t.bc > 3) {
+        census([](TexCensus& c) { ++c.rej_size; });
+        return nullptr;
+    }
+    if (t.bc && !texture_bc()) {
+        census([](TexCensus& c) { ++c.rej_bc; });
+        return nullptr;
+    }
+    if (pgraph::tex::level_data(t, 0).size() < pgraph::tex::level_bytes(t, 0)) {
+        census([](TexCensus& c) { ++c.rej_short; });
+        return nullptr;
+    }
     auto it = textures_.find(t.hash);
     if (it != textures_.end() && it->second.w == t.w && it->second.h == t.h) {
+        // The cache key is the texel hash and size: the same bytes as another format (signed vs unsigned, BC vs not) would
+        // reuse an image of the wrong format. Counted (RC16.2 census); the image is still reused as before.
+        const DkImageFormat want = t.snorm ? DkImageFormat_RGBA8_Snorm : t.bc == 1 ? DkImageFormat_RGBA_BC1 : t.bc == 2 ? DkImageFormat_RGBA_BC2
+                                   : t.bc == 3 ? DkImageFormat_RGBA_BC3 : t.bgra ? DkImageFormat_BGRA8_Unorm : DkImageFormat_RGBA8_Unorm;
+        if (it->second.format != want) census([](TexCensus& c) { ++c.hash_fmt_clash; });
         ++work_.tex_hits;
         it->second.last_frame = frames_;
         if (it->second.src.expired()) it->second.src = tp;   // same texels again (another address, or back): alive
         return &it->second;
     }
-    if (next_desc_ >= kMaxImages && free_desc_.empty()) return nullptr;   // draw_internal makes room between draws
+    if (next_desc_ >= kMaxImages && free_desc_.empty()) {   // draw_internal makes room between draws
+        census([](TexCensus& c) { ++c.rej_desc; });
+        return nullptr;
+    }
     Img im;
     const int levels = t.levels();
     // The Vulkan renderer's choice: signed bytes first, then BC1-3 blocks, then BGRA (movie frames), else RGBA8.
@@ -848,6 +876,31 @@ DkNvRenderer::Img* DkNvRenderer::texture(const std::shared_ptr<const gfx::NvText
                             : t.bc == 3 ? DkImageFormat_RGBA_BC3
                             : t.bgra ? DkImageFormat_BGRA8_Unorm : DkImageFormat_RGBA8_Unorm;
     if (!make_image(t.w, t.h, f, 0, levels, &texture_pool_, &im)) return nullptr;
+    {
+        const bool pot = (t.w & (t.w - 1)) == 0 && (t.h & (t.h - 1)) == 0;
+        const bool bc_small = t.bc && (t.w < 4 || t.h < 4 || (t.w & 3) || (t.h & 3));
+        std::string line;
+        census([&](TexCensus& c) {
+            if (t.snorm) ++c.snorm;
+            else if (t.bc == 1) ++c.bc1;
+            else if (t.bc == 2) ++c.bc2;
+            else if (t.bc == 3) ++c.bc3;
+            else if (t.bgra) ++c.bgra;
+            else ++c.rgba;
+            if (!pot && levels > 1) ++c.npot_mips;
+            if (bc_small) ++c.bc_small;
+            if (exp_.tex_census && census_lines_ < 1000) {
+                ++census_lines_;
+                char b[200];
+                std::snprintf(b, sizeof b, "n=%u fmt=%s %dx%d levels=%d l0_bytes=%zu data0=%zu hash=%016llx pot=%d bc_small=%d", census_lines_,
+                              t.snorm ? "RGBA8s" : t.bc == 1 ? "BC1" : t.bc == 2 ? "BC2" : t.bc == 3 ? "BC3" : t.bgra ? "BGRA8" : "RGBA8", t.w, t.h, levels,
+                              pgraph::tex::level_bytes(t, 0), pgraph::tex::level_data(t, 0).size(), static_cast<unsigned long long>(t.hash), pot ? 1 : 0,
+                              bc_small ? 1 : 0);
+                line = b;
+            }
+        });
+        if (!line.empty()) bisect_log("DK_TEX " + line);
+    }
     if (it != textures_.end()) {   // same hash, another size: the old image goes
         tex_bytes_ -= std::min(tex_bytes_, it->second.bytes);
         retire_texture(it->second);
@@ -1191,7 +1244,7 @@ bool DkNvRenderer::wait_ctx(int i) {
         if (n % 250 == 0) bisect_log("DK_BISECT ok ops=" + std::to_string(n));
         if (n >= exp_.bisect) {
             bisect_log("DK_BISECT done ops=" + std::to_string(n) + " (no hang in the bisected ops; normal fence timeout from here)");
-            fence_timeout_ns_ = kFenceTimeoutNs;
+            fence_timeout_ns_ = base_fence_ns_;
         }
     }
     reap();   // retired targets whose last submit is done
