@@ -1,9 +1,8 @@
 # Ninja Gaiden Black for Nintendo Switch (unofficial port)
 
-**Ninja Gaiden Black**, Team Ninja's 2005 game for the original Xbox, running on the **Nintendo Switch**. This project,
-ngb-switch, is an unofficial, open-source native port, still in development. It is not an emulator: the game's code is
-translated ahead of time from your own disc and built as a Switch program, with its own renderer, sound, saves, controls
-and a settings menu.
+**Ninja Gaiden Black**, Team Ninja's 2005 game for the original Xbox, running on the **Nintendo Switch**. This is an
+unofficial, open-source native port, still in development. It is not an emulator: the game's code is translated ahead of
+time from your own disc and built as a Switch program, with its own renderer, sound, saves, controls and a settings menu.
 
 **[Open the browser installer](https://0x424a.github.io/ngb-switch/)** in English, Español, 日本語, Português, Français
 or Deutsch. It checks your own disc image and prepares the SD card. Your files never leave your device.
