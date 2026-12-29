@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vitest/config';
+import { LANGUAGES } from './src/content/languages.ts';
+
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+export default defineConfig({
+  root: here('.'),
+  base: './', // works under /ngb-switch/ on GitHub Pages and at the root of any other host
+  build: {
+    outDir: 'dist',
+    target: 'es2022',
+    modulePreload: { polyfill: false }, // it would fetch, and the page's policy allows no requests
+    rollupOptions: { input: Object.fromEntries(LANGUAGES.map((l) => [l.code, here(l.page)])) },
+  },
+  worker: { format: 'es' },
+  test: { include: ['tests/**/*.test.ts'] },
+});

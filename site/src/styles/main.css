@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+@import '@fontsource-variable/sofia-sans/wght.css';
+@import '@fontsource-variable/sofia-sans-extra-condensed/wght.css';
+@import '@fontsource/vt323/latin.css';
+@import '@fontsource/vt323/latin-ext.css';
+@import './base.css';
+@import './hero.css';
+@import './guide.css';
+@import './menu.css';
+@import './controls.css';

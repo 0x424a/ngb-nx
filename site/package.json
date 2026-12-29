@@ -1,0 +1,29 @@
+{
+  "name": "ngb-switch-site",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Browser installer and guide for ngb-switch. Contains no game data.",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "pages": "node scripts/repo-data.ts && node scripts/pages.ts",
+    "dev": "npm run pages && vite",
+    "build": "npm run pages && tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "test": "npm run pages && vitest run",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.66",
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/sofia-sans": "^6.0.0",
+    "@fontsource-variable/sofia-sans-extra-condensed": "^6.0.0",
+    "@fontsource/vt323": "^6.0.1"
+  }
+}
