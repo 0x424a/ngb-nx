@@ -53,7 +53,7 @@ export function renderPage(code: LanguageCode, facts: SiteFacts): string {
 <meta property="og:title" content="${d.meta.title}">
 <meta property="og:description" content="${d.meta.description}">
 <meta property="og:url" content="${absolute(LANGUAGES.find((l) => l.code === code)!.page)}">
-<meta property="og:image" content="${facts.address}preview.png">
+<meta property="og:image" content="${facts.address}preview.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="${absolute(LANGUAGES.find((l) => l.code === code)!.page)}">
 ${LANGUAGES.map((l) => html`<link rel="alternate" hreflang="${l.code}" href="${absolute(l.page)}">`)}

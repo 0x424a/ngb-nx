@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { execFileSync } from 'node:child_process';
 import type { Page } from '@playwright/test';
-import { fixtures } from '../tests/fixtures.ts';
+import { fixtures, PYTHON } from '../tests/fixtures.ts';
 import repo from '../src/repo-data.json' with { type: 'json' };
 
 export { fixtures };
@@ -28,7 +28,7 @@ export function readZip(path: string): Record<string, string> {
   const script =
     'import sys,json,zipfile,hashlib\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\n' +
     'print(json.dumps({n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()}))';
-  return JSON.parse(execFileSync('python3', ['-I', '-c', script, path], { encoding: 'utf8' })) as Record<string, string>;
+  return JSON.parse(execFileSync(PYTHON, ['-I', '-c', script, path], { encoding: 'utf8' })) as Record<string, string>;
 }
 export const readZipText = (path: string, name: string): string =>
-  execFileSync('python3', ['-I', '-c', 'import sys,zipfile\nsys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))', path, name], { encoding: 'utf8' });
+  execFileSync(PYTHON, ['-I', '-c', 'import sys,zipfile\nsys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))', path, name], { encoding: 'utf8' });

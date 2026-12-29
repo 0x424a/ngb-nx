@@ -6,7 +6,7 @@ device and explains the port. It contains no game data and sends nothing anywher
 ```sh
 npm ci
 npm run dev        # http://localhost:5173
-npm test           # core, texts and states (needs python3)
+npm test           # core, texts and states (needs Python; set PYTHON if it is not /usr/bin/python3)
 npm run build      # dist/, ready for any static host
 npx playwright install && npm run e2e
 ```

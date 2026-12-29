@@ -19,7 +19,7 @@ import { firstBadPath } from '../src/core/sd-names.ts';
 import { applyChoices, DEFAULT_CHOICES } from '../src/core/settings.ts';
 import { ZipWriter } from '../src/core/zip.ts';
 import repo from '../src/repo-data.json';
-import { DiskSource, fixtures, MemorySink } from './fixtures.ts';
+import { DiskSource, fixtures, MemorySink, PYTHON } from './fixtures.ts';
 
 const { expected, path } = fixtures();
 const texts: PackageTexts = { settings: 'a = 1\n', install: 'one\ntwo\n', notices: 'n\n', license: 'l\n' };
@@ -30,7 +30,7 @@ function unzip(bytes: Uint8Array): { files: Record<string, string>; folders: str
   const root = mkdtempSync(join(tmpdir(), 'ngb-zip-'));
   writeFileSync(join(root, 'x.zip'), bytes);
   const script = 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; z.extractall(sys.argv[2])';
-  execFileSync('python3', ['-I', '-c', script, join(root, 'x.zip'), join(root, 'out')]);
+  execFileSync(PYTHON, ['-I', '-c', script, join(root, 'x.zip'), join(root, 'out')]);
   const files: Record<string, string> = {};
   const folders: string[] = [];
   for (const name of readdirSync(join(root, 'out'), { recursive: true, encoding: 'utf8' })) {
@@ -81,7 +81,7 @@ describe('first install', () => {
     // tools/ngbtool/package.py assembles the same inputs; the game tree, program and empty folders must be identical.
     const work = mkdtempSync(join(tmpdir(), 'ngb-dist-'));
     const tools = new URL('../../tools', import.meta.url).pathname;
-    execFileSync('python3', ['-I', '-c',
+    execFileSync(PYTHON, ['-I', '-c',
       'import sys; sys.path.insert(0, sys.argv[1]); from ngbtool import package; ' +
       'package.assemble(sys.argv[2], nro=sys.argv[3], game_files=sys.argv[4])',
       tools, work, path('ngb-switch.nro'), path('extracted')]);
@@ -167,7 +167,7 @@ describe('ZIP64', () => {
       'for at,h in json.load(open(os.path.join(sys.argv[1],"parts.json"))): f.seek(at); f.write(bytes.fromhex(h))',
       'f.close(); z=zipfile.ZipFile(p); print(json.dumps([[i.filename,i.file_size,i.CRC] for i in z.infolist()])); print(z.read("last.txt").decode()); os.unlink(p)',
     ].join('\n');
-    const [index, last] = execFileSync('python3', ['-I', '-c', script, root, String(size)], { encoding: 'utf8' }).trim().split('\n');
+    const [index, last] = execFileSync(PYTHON, ['-I', '-c', script, root, String(size)], { encoding: 'utf8' }).trim().split('\n');
     const entries = JSON.parse(index!) as [string, number, number][];
     expect(entries.map((e) => e[0])).toEqual(['a.dat', 'b.dat', 'c.dat', 'last.txt']);
     expect(entries[2]![1]).toBe(3 * 2 ** 30);
@@ -206,5 +206,5 @@ it('an update can be packed in memory when the browser offers no storage', async
   const path = join(fixtures().folder, 'memory.zip');
   writeFileSync(path, new Uint8Array(await sink.toFile('memory.zip').arrayBuffer()));
   const script = 'import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nprint(z.testzip(), len(z.read("switch/ngb-nx/ngb-switch.nro")))';
-  expect(execFileSync('python3', ['-I', '-c', script, path], { encoding: 'utf8' }).trim()).toBe(`None ${program.size}`);
+  expect(execFileSync(PYTHON, ['-I', '-c', script, path], { encoding: 'utf8' }).trim()).toBe(`None ${program.size}`);
 });

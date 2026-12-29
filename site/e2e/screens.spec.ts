@@ -55,7 +55,12 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
 test('the picture for link previews', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 630 });
   await page.goto('/');
-  await page.addStyleTag({ content: '.top nav, .languages, #stage, .note, .hub { visibility: hidden } .front { padding-top: 5rem }' }).catch(() => undefined);
+  // Styles set from a test, because the page's policy refuses added style sheets.
+  await page.evaluate(() => {
+    for (const e of document.querySelectorAll<HTMLElement>('.top nav, .languages, #stage, .note, .hub')) e.style.visibility = 'hidden';
+    document.querySelector<HTMLElement>('.front')!.style.paddingTop = '9rem';
+  });
   await page.waitForTimeout(1800);
-  await page.screenshot({ path: 'shots/preview.png' });
+  await expect(page.locator('h1')).toBeVisible();
+  await page.screenshot({ path: 'shots/preview.png', type: 'png' });
 });

@@ -19,13 +19,16 @@ export interface Fixtures {
   path(name: string): string;
 }
 
+/** A fixed path, so nothing earlier in PATH can stand in for it. */
+export const PYTHON = process.env['PYTHON'] ?? '/usr/bin/python3';
+
 let made: Fixtures | null = null;
 
 /** Synthetic discs and programs, written once per run by tests/make_fixture.py. */
 export function fixtures(): Fixtures {
   if (made) return made;
   const folder = mkdtempSync(join(tmpdir(), 'ngb-site-'));
-  execFileSync('python3', ['-I', fileURLToPath(new URL('make_fixture.py', import.meta.url)), folder]);
+  execFileSync(PYTHON, ['-I', fileURLToPath(new URL('make_fixture.py', import.meta.url)), folder]);
   const expected = JSON.parse(readFileSync(join(folder, 'expected.json'), 'utf8')) as Expected;
   made = { folder, expected, path: (name) => join(folder, name) };
   return made;
