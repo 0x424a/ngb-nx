@@ -19,7 +19,7 @@
 .field label { font: 700 1.35em/1.1 var(--display); }
 .field small { font-size: .88em; opacity: .85; }
 .terminal h4 { font: 700 1.35em/1.1 var(--display); }
-.command { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: .3rem 1rem; margin-bottom: 1.4rem; }
+.command { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .3rem 1rem; margin-bottom: 1.4rem; }
 .command .quiet { min-height: 2.5rem; }
 .command pre { grid-column: 1 / -1; padding: .9rem 1rem; overflow-x: auto; background: #061522; color: #dfeaec; border-radius: 3px; font-size: .84rem; line-height: 1.6; tab-size: 2; }
 
@@ -29,7 +29,7 @@
 .steps li::before { content: counter(step); grid-row: span 2; font: 900 3.4rem/.8 var(--display); color: var(--red); }
 .steps p { margin-top: .35rem; max-width: 52ch; }
 .sd { position: relative; max-width: 34rem; margin-inline: auto; padding: 5.4rem 1.8rem 1.8rem; background: var(--deep); color: var(--paper); clip-path: polygon(0 0, 84% 0, 100% 4.6rem, 100% 100%, 0 100%); border-radius: 10px; }
-.sd::before { content: ''; position: absolute; left: 1.8rem; top: 1.2rem; width: 62%; height: 2.8rem; background: repeating-linear-gradient(90deg, #d9b65c 0 1.4rem, #0000 0 2.1rem); }
+.sd::before { content: ''; position: absolute; left: 1.8rem; top: 1.2rem; width: 14rem; height: 2.8rem; background: repeating-linear-gradient(90deg, #d9b65c 0 1.4rem, #0000 0 2.1rem); }
 .sd figcaption { font: 800 1.9em/1 var(--display); }
 .sd .path { margin: .7rem 0 1rem; font: 500 .95rem/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--mist); }
 .sd dl div { display: grid; grid-template-columns: minmax(8.8rem, auto) 1fr; gap: 0 1rem; padding: .5rem 0; border-top: 1px solid rgb(169 195 201 / .3); }
@@ -66,4 +66,4 @@ footer { position: relative; padding: clamp(4rem, 9vw, 8rem) 0 clamp(10rem, 22vw
 footer h2 { font-size: clamp(2.1rem, 1.5rem + 2.2vw, 3.8rem); }
 footer p { max-width: 60ch; margin-top: 1rem; }
 footer h3 { padding-top: .6rem; }
-.horizon { position: absolute; inset: auto 0 0; width: 100%; height: clamp(8rem, 16vw, 15rem); }
+.horizon { overflow: visible; position: absolute; inset: auto 0 0; width: 100%; height: clamp(8rem, 16vw, 15rem); }

@@ -17,7 +17,7 @@ export interface SiteFacts {
   readonly address: string;
 }
 
-const MAC_UNZIP = 'unzip -o ~/Downloads/ngb-nx-sd.zip -d /Volumes/SDCARD';
+const MAC_UNZIP = 'unzip -o ~/Downloads/ngb-nx-sd.zip \\\n  -d /Volumes/SDCARD';
 
 /** The texts the scripts need. The rest is already in the HTML. */
 export const runtimeTexts = (d: Dictionary) => ({
@@ -142,7 +142,7 @@ const copy = (d: Dictionary): Markup => {
 </div>
 <div class="card-side">
 <figure class="sd"><figcaption>${d.copy.treeTitle}</figcaption>
-<p class="path">switch/<br>ngb-nx/</p>
+<p class="path">switch/ngb-nx/</p>
 <dl>${rows.map(([name, text, kind]) => html`<div class="${kind}"><dt>${name}</dt><dd>${text}</dd></div>`)}</dl></figure>
 <div class="mac"><p>${d.copy.mac}</p>
 <div class="command"><button type="button" class="quiet" data-copy="cmd-unzip" hidden>${d.program.copy}</button><pre tabindex="0"><code id="cmd-unzip">${MAC_UNZIP}</code></pre></div></div>

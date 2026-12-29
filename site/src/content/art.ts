@@ -77,7 +77,7 @@ export const landscape = (): Markup => html`<svg class="land" viewBox="0 0 ${W} 
 <path fill="url(#near)" d="${ridge(21, 392, 104, 380, 9)}"/>
 <g fill="#07131d">
 <path d="${ridge(34, 452, 62, 430, 4)}"/>
-${pine(118, 424, 1.5)}${pine(286, 440, 0.95)}${pine(1494, 430, 1.7)}
+${pine(96, 446, 0.95)}${pine(214, 452, 0.62)}${pine(1494, 430, 1.7)}
 </g></svg>`;
 
 /** Low hills for the foot of the page. */

@@ -33,6 +33,17 @@ export function startCommands(section: HTMLElement, commands: Readonly<Record<st
   });
 }
 
+/** Balanced lines leave a wide empty box. The cut across the title should end where the words do. */
+export function fitTitle(title: HTMLElement): void {
+  const words = title.querySelector('.whole')!;
+  const fit = () => {
+    title.style.width = '';
+    title.style.width = `${Math.ceil(words.getBoundingClientRect().width) + 1}px`;
+  };
+  void document.fonts.ready.then(fit);
+  window.addEventListener('resize', fit);
+}
+
 export function startCopyButtons(copied: string): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
     const label = button.textContent;
