@@ -9,7 +9,7 @@ import { formatBytes, formatTime, TimeLeft } from '../src/ui/format.ts';
 import { pickLanguage, shellPath } from '../src/ui/guide.ts';
 import { next, type State } from '../src/ui/state.ts';
 
-const facts = { version: '1.2.3', repository: 'https://github.com/0x424a/ngb-switch', address: 'https://example.org/' };
+const facts = { version: '1.2.3', repository: 'https://github.com/0x424a/ngb-nx', address: 'https://example.org/' };
 
 /** Every text of a dictionary with its path. */
 function texts(value: unknown, path = ''): [string, string][] {

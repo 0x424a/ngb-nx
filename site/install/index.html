@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-page="install">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;self&#39;; worker-src &#39;self&#39;; style-src &#39;self&#39;; font-src &#39;self&#39;; img-src &#39;self&#39; data:; connect-src &#39;none&#39;; form-action &#39;none&#39;; base-uri &#39;none&#39;">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Install | Ninja Gaiden Black for Nintendo Switch</title>
+<meta name="description" content="Prepare the unofficial Nintendo Switch port of Ninja Gaiden Black from your own Xbox disc, in your browser. Nothing is uploaded.">
+<meta name="theme-color" content="#170b14">
+<meta name="referrer" content="no-referrer">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Install | Ninja Gaiden Black for Nintendo Switch">
+<meta property="og:description" content="Prepare the unofficial Nintendo Switch port of Ninja Gaiden Black from your own Xbox disc, in your browser. Nothing is uploaded.">
+<meta property="og:url" content="https://0x424a.github.io/ngb-switch/install/">
+<meta property="og:image" content="https://0x424a.github.io/ngb-switch/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://0x424a.github.io/ngb-switch/install/">
+<link rel="alternate" hreflang="en" href="https://0x424a.github.io/ngb-switch/install/"><link rel="alternate" hreflang="es" href="https://0x424a.github.io/ngb-switch/es/install/"><link rel="alternate" hreflang="ja" href="https://0x424a.github.io/ngb-switch/ja/install/"><link rel="alternate" hreflang="pt-BR" href="https://0x424a.github.io/ngb-switch/pt-br/install/"><link rel="alternate" hreflang="fr" href="https://0x424a.github.io/ngb-switch/fr/install/"><link rel="alternate" hreflang="de" href="https://0x424a.github.io/ngb-switch/de/install/">
+<link rel="alternate" hreflang="x-default" href="https://0x424a.github.io/ngb-switch/install/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/src/styles/main.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+<a class="brand" href="../" aria-label="Home"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M4.1 18.2A12 12 0 0 1 27 11.2Z"/><path class="low" d="M5.6 21.4L28.4 14.4A12 12 0 0 1 5.6 21.4Z"/></svg><span>ngb-switch</span></a>
+<nav aria-label="Page sections"><a href="../install/" aria-current="page">Install</a><a href="../menu/">Hidden menu</a><a href="../status/">Status</a></nav>
+<details class="languages"><summary aria-label="Language"><span>English</span></summary>
+<ul><li><a href="../install/" lang="en" hreflang="en" data-language="en" aria-current="page">English</a></li><li><a href="../es/install/" lang="es" hreflang="es" data-language="es">Español</a></li><li><a href="../ja/install/" lang="ja" hreflang="ja" data-language="ja">日本語</a></li><li><a href="../pt-br/install/" lang="pt-BR" hreflang="pt-BR" data-language="pt-BR">Português</a></li><li><a href="../fr/install/" lang="fr" hreflang="fr" data-language="fr">Français</a></li><li><a href="../de/install/" lang="de" hreflang="de" data-language="de">Deutsch</a></li></ul></details>
+</header>
+<main id="content" tabindex="-1">
+<section class="cover install-cover">
+<div class="cover-art"><img src="/src/art/player.webp" width="1600" height="1080" alt="" fetchpriority="high"></div>
+<div class="wrap"><h1>Install</h1><p class="big">Prepare the fan-made Switch port of Ninja Gaiden Black from your own Xbox disc. Everything happens in this browser, and your files never leave this device.</p>
+<ul class="jump"><li><a href="#disc">Check your disc</a></li><li><a href="#program">Program</a></li><li><a href="#copy">SD card</a></li></ul></div>
+</section>
+<section class="step" id="disc" aria-labelledby="disc-title"><div class="wrap">
+<div class="step-about"><p class="number" aria-hidden="true">1</p><h2 id="disc-title">Check your disc</h2><p>The port is still in development. This page prepares everything except the game program, which you build yourself. <a href="#program">Why, and how</a></p></div>
+<div class="step-work"><div id="stage" data-over="Let go to read it"><noscript><p class="slip">The installer needs JavaScript. The guide below works without it.</p></noscript></div></div>
+</div></section>
+<section class="step" id="program" aria-labelledby="program-title"><div class="wrap">
+<div class="step-about"><p class="number" aria-hidden="true">2</p><h2 id="program-title">You build the game program yourself</h2><p>The program, ngb-switch.nro, contains the game’s own code translated for the Switch. Sharing it would be sharing the game, so nobody hosts it, and neither does this page. You make it on a computer, from the same disc.</p>
+<h3>What you need</h3>
+<ul class="plain"><li>A computer with macOS or Linux. Windows with WSL2 should work, but nobody has confirmed it.</li><li>git, Python 3.10 or newer, and Docker or devkitPro.</li><li>About 20 GB of free space and 8 GB of memory. Both are estimates.</li></ul></div>
+<div class="step-work"><aside class="notice"><h3>Be among the first to build it</h3><p>Everything the build needs is in the repository now, except your disc. So far only the developer has finished a full build. Nobody else has confirmed one from a fresh copy yet, so expect to meet a problem or two, and please report how it went.</p></aside>
+<p class="field" hidden><label for="disc-path">Where is your disc image?</label>
+<input id="disc-path" type="text" value="~/ngb-local/disc/NGB.iso" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="disc-path-help">
+<small id="disc-path-help">Only used to fill in the commands. It stays on this page.</small></p>
+<div class="command">
+<h3>Get the port</h3>
+<button type="button" class="quiet" data-copy="cmd-get" hidden>Copy</button>
+<pre tabindex="0"><code id="cmd-get">git clone https://github.com/0x424a/ngb-switch
+cd ngb-switch</code></pre></div>
+<div class="command">
+<h3>Check the computer and the disc</h3>
+<button type="button" class="quiet" data-copy="cmd-check" hidden>Copy</button>
+<pre tabindex="0"><code id="cmd-check">tools/ngb doctor
+tools/ngb verify-input ~/ngb-local/disc/NGB.iso</code></pre></div>
+<div class="command">
+<h3>Build it and make the package</h3>
+<button type="button" class="quiet" data-copy="cmd-build" hidden>Copy</button>
+<pre tabindex="0"><code id="cmd-build">tools/ngb install \
+  --input ~/ngb-local/disc/NGB.iso \
+  --package-dir ~/ngb-switch-package</code></pre></div>
+<p><a href="https://github.com/0x424a/ngb-switch/blob/main/docs/USER_GUIDE.md">Full build guide</a></p></div>
+</div></section>
+<section class="step" id="copy" aria-labelledby="copy-title"><div class="wrap">
+<div class="step-about"><p class="number" aria-hidden="true">3</p><h2 id="copy-title">Put it on the SD card</h2><figure class="tree"><figcaption>On the card</figcaption><p class="path">switch/ngb-nx/</p>
+<dl><div><dt>ngb-switch.nro</dt><dd>the game program, built by you</dd></div><div><dt>settings.toml</dt><dd>your settings, plain text</dd></div><div><dt>game/</dt><dd>your disc files</dd></div><div><dt>saves/</dt><dd>your saves, back this up</dd></div><div><dt>cache/</dt><dd>shaders, safe to delete</dd></div><div><dt>logs/</dt><dd>one text file per run</dd></div></dl></figure></div>
+<div class="step-work"><ol class="steps"><li><h3>Unpack at the root</h3><p>Unpack the zip at the top of the card and merge it with the switch folder that is there. Use exFAT if you can.</p></li><li><h3>Add the program</h3><p>If the package has no ngb-switch.nro, copy yours into switch/ngb-nx.</p></li><li><h3>Open it with full memory</h3><p>On the HOME menu, hold R while you open any game. Pick ngb-switch in the homebrew menu. Opened from the Album it does not get enough memory.</p></li><li><h3>Let the first start finish</h3><p>It sets itself up once and may restart. Then it prepares shaders, which later starts skip.</p></li><li><h3>Wait through the black screen</h3><p>A few seconds of black are normal. Hold Y while it starts to see what it is doing.</p></li></ol>
+<div class="mac"><p>On a Mac, do not drag the switch folder onto the card. Finder replaces the whole folder and removes your other homebrew. Use this command instead:</p>
+<div class="command"><button type="button" class="quiet" data-copy="cmd-unzip" hidden>Copy</button><pre tabindex="0"><code id="cmd-unzip">unzip -o ~/Downloads/ngb-nx-sd.zip \
+  -d /Volumes/SDCARD</code></pre></div></div></div>
+</div></section>
+</main>
+<footer><div class="wrap">
+<h2>Unofficial, and only for your own copy</h2>
+<div class="legal"><p>This is an unofficial fan project. It is not affiliated with or endorsed by Koei Tecmo, Team Ninja, Microsoft or Nintendo. Ninja Gaiden, Xbox and Nintendo Switch are trademarks of their owners.</p><p>This page and its repository contain no game data. You need your own legally obtained copy. The package you make holds the game’s files, so keep it to yourself.</p><p>The game captures were taken by the project’s author while playing; their artwork belongs to Koei Tecmo.</p><p>Running homebrew is your own decision and your own risk. This project does not explain how to modify a console.</p></div>
+<p class="credits"><strong>Credits</strong> The port builds on public work by gamboozino (ngbrecomp), sp00nznet (xboxrecomp), the xemu and Cxbx-Reloaded projects, devkitPro and switchbrew, PalindromicBreadLoaf (NXVK), and AMD (FSR 1). The idea of a browser installer comes from StevensND’s nfsmw-nx.</p>
+<p class="links"><a href="https://github.com/0x424a/ngb-switch">Source code</a> <a href="https://github.com/0x424a/ngb-switch/blob/main/docs/ATTRIBUTION.md">All sources and licences</a> <a href="https://github.com/0x424a/ngb-switch/blob/main/LICENSE">Free software under GPL-3.0 or later.</a></p>
+</div></footer>
+<script type="application/json" id="data">{"hero":{"title":"From your disc to your Switch","lede":"Prepare the fan-made Switch port of Ninja Gaiden Black from your own Xbox disc. Everything happens in this browser, and your files never leave this device.","pickImage":"Choose a disc image","pickFolder":"Choose a folder","drop":"Drop your disc here","dropNow":"Let go to read it","formats":"An .iso or .xiso file, or the folder that holds default.xbe.","update":"Already installed? Update only the program","note":"The port is still in development. This page prepares everything except the game program, which you build yourself.","noteLink":"Why, and how","noScript":"The installer needs JavaScript. The guide below works without it.","kicker":"Unofficial port for Nintendo Switch","shotAlt":"In-game capture: a ninja in black stands with his back to us in a glowing red cavern, a sword across his back and a jagged blade in his hand","shotCredit":"In-game capture. Game artwork © Koei Tecmo.","start":"Start installing","checkTitle":"Check your disc"},"check":{"reading":"Reading your disc","readingText":"Listing the files and checking the program inside.","match":"This is the right disc","matchText":"USA release, version {version}. {files} files, {size}.","sections":"The right game, repacked","sectionsText":"The header differs, but the code and data are the supported USA release. {files} files, {size}.","other":"This copy is not supported yet","otherText":"It says it is “{title}” ({regions}, version {version}), but it is not the USA release the port is written for, or its program was changed. The port will probably not start with it.","unknown":"This is not Ninja Gaiden Black","unknownText":"The program inside calls itself “{title}”. The port only works with the USA release of Ninja Gaiden Black.","anyway":"Prepare it anyway","another":"Choose another","fingerprint":"SHA-256 of default.xbe","noRegion":"no region"},"pack":{"program":"Game program","programNone":"Not added. You can put ngb-switch.nro on the card later.","programAdd":"Add ngb-switch.nro","programReady":"{name}, {size}","programOdd":"This is a Switch program, but it does not look like the game build. Check that it is the right file.","programRemove":"Remove","settings":"First settings","gameLanguage":"Game language","menuLanguage":"Menu language","sameAsConsole":"Same as the console","layout":"Buttons","skipIntro":"Skip the opening notices and movie","toZip":"Save as a zip","toCard":"Write to the SD card","toZipText":"About {size}. You unpack it on the card.","toCardText":"Adds files to the card you pick. It deletes nothing and keeps settings already there.","working":"Packing your game","workingCard":"Writing to the card","amount":"{done} of {total}","left":"about {time} left","minutes":"{n} min","seconds":"{n} s","keepOpen":"Keep this page open.","stop":"Stop","doneZip":"Your package is ready","doneCard":"The card is ready","doneZipText":"Unpack it at the root of your SD card.","doneCardText":"Eject it safely and put it back in the Switch.","download":"Download the zip","downloadText":"{size}. If the download does not start by itself, press the button.","missing":"One thing is missing: put your own ngb-switch.nro in switch/ngb-nx on the card.","missingLink":"How to make it","next":"What to do next","again":"Start again","updateTitle":"Update the program","updateText":"Choose your new ngb-switch.nro. The small zip replaces only the program. Game files, saves and settings stay as they are.","updatePick":"Choose ngb-switch.nro","back":"Back","retry":"Try again"},"faults":{"title":"That did not work","archive":"This is a compressed archive. Unpack it first, then choose the .iso or the folder inside.","emptyFile":"This file is empty.","notXbox":"This is not an Xbox disc image. If the file is still copying or downloading, wait until it is complete.","truncated":"The disc image is cut short. Copy it again and compare its size with the original.","damaged":"The disc image is damaged. Copy or make it again.","noXbe":"There is no default.xbe here. Choose the folder that has default.xbe directly inside it.","imageInFolder":"That folder holds a disc image. Choose the image itself with the other button.","badXbe":"The default.xbe on this disc cannot be read. The copy is probably damaged.","badName":"An SD card cannot hold this file name. Use the original disc image, not a renamed folder.","notNro":"This is not a Switch program. Choose the ngb-switch.nro that your build made.","shortNro":"This program is cut short. Copy it again from the computer where you built it.","noRoom":"There is not enough free space for the package. Free some space and try again.","noStorage":"This browser window cannot store a file this large. Use a normal window, or Chrome or Edge on a computer.","writeDenied":"The browser was not allowed to write there. Choose the card again and allow the change.","writeFailed":"The package could not be written.","readFailed":"The file could not be read. If it is on a drive or card, check that it is still connected.","cancelled":"Stopped before the end. This package is not complete, so do not use it."},"install":{"lines":["Ninja Gaiden Black for Switch (ngb-switch), prepared by the browser installer","","This folder was made on YOUR device from YOUR OWN disc. It holds the game’s files.","Keep it to yourself: do not share, upload or post any of it, and never the .nro.","","1. The files belong at the root of the SD card, in switch/ngb-nx.","2. If ngb-switch.nro is not there, build it from your own disc and copy it in.","3. On the HOME menu, hold R while you open any game, then pick ngb-switch.","   Do not start it from the Album: it does not get enough memory there.","4. The first start sets itself up, may restart once, and prepares shaders.","5. Hidden menu: hold Minus and R for half a second.","6. To leave: hold + and - for 3 seconds.","","Back up switch/ngb-nx/saves. To update, replace only ngb-switch.nro.","","Unofficial fan project. Not affiliated with Koei Tecmo, Team Ninja, Microsoft or Nintendo."]},"copied":"Copied","layouts":{"xbox":"Xbox positions","switch":"Nintendo labels","classic":"Classic triggers"}}</script>
+<script type="module" src="/src/ui/pages/install.ts"></script>
+</body>
+</html>

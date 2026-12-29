@@ -125,7 +125,7 @@ const command = (d: Dictionary, title: string, id: string, text: string): Markup
 <pre tabindex="0"><code id="${id}">${text}</code></pre></div>`;
 
 const program = (d: Dictionary, facts: SiteFacts, repo: (path: string) => string): Markup => {
-  const values = { repository: facts.repository, disc: DEFAULT_DISC };
+  const values = { repository: facts.repository, folder: facts.repository.split('/').at(-1)!, disc: DEFAULT_DISC };
   return html`<section class="program" id="program" aria-labelledby="program-title">
 <div class="banner"><div class="wrap"><h2 id="program-title">${d.program.title}</h2><p class="big">${d.program.text}</p></div>${art('forge', 1800, 900)}</div>
 <div class="wrap split">

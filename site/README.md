@@ -1,6 +1,6 @@
 # Browser installer
 
-The page at <https://0x424a.github.io/ngb-switch/>. It checks a player's own disc, prepares the SD card folder on their
+The page at <https://0x424a.github.io/ngb-nx/>. It checks a player's own disc, prepares the SD card folder on their
 device and explains the port. It contains no game data and sends nothing anywhere.
 
 ```sh
@@ -30,4 +30,5 @@ npx playwright install && npm run e2e
 - **Large files:** discs are read in 4 MB pieces in a worker and written straight to the card, a chosen file or the
   browser's private storage, never held in memory. Only an update may be packed in memory, up to 300 MB.
 - **Same rules as `tools/ngb`:** the tests compare the readers and the layout with `tools/ngbtool`.
+- **Address:** the repository's name is one line in `scripts/repository.ts`.
 - **Publishing:** `.github/workflows/site.yml` tests every change and publishes `main` to GitHub Pages.

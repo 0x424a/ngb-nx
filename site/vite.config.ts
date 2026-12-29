@@ -7,7 +7,7 @@ const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 export default defineConfig({
   root: here('.'),
-  base: './', // works under /ngb-switch/ on GitHub Pages and at the root of any other host
+  base: './', // works in a folder on GitHub Pages and at the root of any other host
   build: {
     outDir: 'dist',
     target: 'es2022',

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" data-page="status">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;self&#39;; worker-src &#39;self&#39;; style-src &#39;self&#39;; font-src &#39;self&#39;; img-src &#39;self&#39; data:; connect-src &#39;none&#39;; form-action &#39;none&#39;; base-uri &#39;none&#39;">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Status | Ninja Gaiden Black for Nintendo Switch</title>
+<meta name="description" content="What works, what is still wrong and what is planned in the unofficial Nintendo Switch port of Ninja Gaiden Black, with answers to common questions.">
+<meta name="theme-color" content="#170b14">
+<meta name="referrer" content="no-referrer">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Status | Ninja Gaiden Black for Nintendo Switch">
+<meta property="og:description" content="What works, what is still wrong and what is planned in the unofficial Nintendo Switch port of Ninja Gaiden Black, with answers to common questions.">
+<meta property="og:url" content="https://0x424a.github.io/ngb-switch/status/">
+<meta property="og:image" content="https://0x424a.github.io/ngb-switch/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://0x424a.github.io/ngb-switch/status/">
+<link rel="alternate" hreflang="en" href="https://0x424a.github.io/ngb-switch/status/"><link rel="alternate" hreflang="es" href="https://0x424a.github.io/ngb-switch/es/status/"><link rel="alternate" hreflang="ja" href="https://0x424a.github.io/ngb-switch/ja/status/"><link rel="alternate" hreflang="pt-BR" href="https://0x424a.github.io/ngb-switch/pt-br/status/"><link rel="alternate" hreflang="fr" href="https://0x424a.github.io/ngb-switch/fr/status/"><link rel="alternate" hreflang="de" href="https://0x424a.github.io/ngb-switch/de/status/">
+<link rel="alternate" hreflang="x-default" href="https://0x424a.github.io/ngb-switch/status/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/src/styles/main.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+<a class="brand" href="../" aria-label="Home"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M4.1 18.2A12 12 0 0 1 27 11.2Z"/><path class="low" d="M5.6 21.4L28.4 14.4A12 12 0 0 1 5.6 21.4Z"/></svg><span>ngb-switch</span></a>
+<nav aria-label="Page sections"><a href="../install/">Install</a><a href="../menu/">Hidden menu</a><a href="../status/" aria-current="page">Status</a></nav>
+<details class="languages"><summary aria-label="Language"><span>English</span></summary>
+<ul><li><a href="../status/" lang="en" hreflang="en" data-language="en" aria-current="page">English</a></li><li><a href="../es/status/" lang="es" hreflang="es" data-language="es">Español</a></li><li><a href="../ja/status/" lang="ja" hreflang="ja" data-language="ja">日本語</a></li><li><a href="../pt-br/status/" lang="pt-BR" hreflang="pt-BR" data-language="pt-BR">Português</a></li><li><a href="../fr/status/" lang="fr" hreflang="fr" data-language="fr">Français</a></li><li><a href="../de/status/" lang="de" hreflang="de" data-language="de">Deutsch</a></li></ul></details>
+</header>
+<main id="content" tabindex="-1">
+<section class="cover status-cover">
+<div class="cover-art"><img src="/src/art/player.webp" width="1600" height="1080" alt="" fetchpriority="high"></div>
+<div class="wrap"><h1>Where the port stands</h1><p class="big">Not an emulator. The game itself, rebuilt. The code on your disc is translated ahead of time and built as a Switch program. What you see and hear comes from your own copy.</p>
+<ul class="jump"><li><a href="#state">Status</a></li><li><a href="#help">Questions</a></li></ul></div>
+</section>
+<section class="band" id="state" aria-label="Status"><div class="wrap">
+<p class="version">Main branch: 0.9.0-rc16</p>
+<div class="columns">
+<div class="works"><h2>Works</h2><ul><li>Runs as a Switch program, not in an emulator, from your own disc files.</li><li>Opening movie, title, menus and the first chapters, with sound, saves and controls.</li><li>Separate graphics settings for docked and handheld, and 16:9.</li><li>Two renderers. If deko3d fails, the next start uses Vulkan by itself.</li><li>Game speed follows real time when the frame rate drops.</li></ul></div><div class="rough"><h2>Still wrong</h2><ul><li>Some textures are corrupted on a real console with the new default renderer.</li><li>Heavy scenes miss 30 fps, and frames can arrive unevenly.</li><li>Long dark shapes cut across parts of Chapter 2.</li><li>Only the USA release is supported.</li><li>Nobody but the developer has confirmed a full build from a fresh copy yet.</li></ul></div><div class="planned"><h2>Planned</h2><ul><li>RC16.3: texture fixes and a steadier 30 fps in the Performance preset.</li><li>Chapters 1 to 3 from start to finish, at a stable frame rate and normal clocks.</li><li>Presets tuned with measurements from a real console.</li><li>Lighter anti-aliasing, sharper docked picture and texture packs from the SD card.</li><li>European and Japanese releases, if they prove possible.</li></ul></div>
+</div>
+<p>Planned means intended, not promised. There are no dates. <a href="https://github.com/0x424a/ngb-switch/blob/main/docs/ROADMAP.md">Roadmap and technical notes</a></p>
+</div></section>
+<section class="band help" id="help" aria-labelledby="help-title"><div class="wrap">
+<h2 id="help-title">Questions</h2>
+<div class="answers"><details open><summary>Is anything uploaded?</summary><p>No. The page reads your files on this device and writes the package on this device. Its own security rules block it from sending data anywhere. You can disconnect from the internet once it has loaded.</p></details><details><summary>Where do I get the game?</summary><p>From your own original disc. This project does not provide the game, link to it or explain how to copy it. Please do not ask.</p></details><details><summary>Which browser should I use?</summary><p>Chrome or Edge on a computer can write straight to the SD card. Firefox and Safari make the zip in their own storage first, so they need room for it twice.</p></details><details><summary>How big is it?</summary><p>A little over 6 GB, about the same as the files on the disc. Nothing is compressed or changed.</p></details><details><summary>Is this an emulator?</summary><p>No. The game’s code is translated ahead of time and built as a Switch program. The port provides the parts of the Xbox that the code expects.</p></details><details><summary>Can it run at 60 fps?</summary><p>Light scenes can. Busy ones aim for a steady 30, and that is not reached everywhere yet.</p></details><details><summary>The hidden menu does not open.</summary><p>Hold Minus and R together for a full half second. A short press goes to the game.</p></details><details><summary>It says there is not enough memory.</summary><p>It was opened from the Album. Hold R while you open a game, then start it from there.</p></details><details><summary>Something looks or sounds wrong.</summary><p>Open the hidden menu, go to Lab and choose Export logs. Send that text file with your report. Never send the program, your game files or your saves.</p></details></div>
+<p><a class="button" href="https://github.com/0x424a/ngb-switch/issues">Report a problem</a></p>
+</div></section>
+</main>
+<footer><div class="wrap">
+<h2>Unofficial, and only for your own copy</h2>
+<div class="legal"><p>This is an unofficial fan project. It is not affiliated with or endorsed by Koei Tecmo, Team Ninja, Microsoft or Nintendo. Ninja Gaiden, Xbox and Nintendo Switch are trademarks of their owners.</p><p>This page and its repository contain no game data. You need your own legally obtained copy. The package you make holds the game’s files, so keep it to yourself.</p><p>The game captures were taken by the project’s author while playing; their artwork belongs to Koei Tecmo.</p><p>Running homebrew is your own decision and your own risk. This project does not explain how to modify a console.</p></div>
+<p class="credits"><strong>Credits</strong> The port builds on public work by gamboozino (ngbrecomp), sp00nznet (xboxrecomp), the xemu and Cxbx-Reloaded projects, devkitPro and switchbrew, PalindromicBreadLoaf (NXVK), and AMD (FSR 1). The idea of a browser installer comes from StevensND’s nfsmw-nx.</p>
+<p class="links"><a href="https://github.com/0x424a/ngb-switch">Source code</a> <a href="https://github.com/0x424a/ngb-switch/blob/main/docs/ATTRIBUTION.md">All sources and licences</a> <a href="https://github.com/0x424a/ngb-switch/blob/main/LICENSE">Free software under GPL-3.0 or later.</a></p>
+</div></footer>
+
+<script type="module" src="/src/ui/pages/status.ts"></script>
+</body>
+</html>

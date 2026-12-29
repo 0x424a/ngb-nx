@@ -2,7 +2,7 @@
 // The build commands the page shows (docs/USER_GUIDE.md). {disc} follows what the player types.
 
 export const COMMANDS = {
-  get: 'git clone {repository}\ncd ngb-switch',
+  get: 'git clone {repository}\ncd {folder}',
   check: 'tools/ngb doctor\ntools/ngb verify-input {disc}',
   build: 'tools/ngb install \\\n  --input {disc} \\\n  --package-dir ~/ngb-switch-package',
 } as const;
