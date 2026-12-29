@@ -1,10 +1,7 @@
 import { test } from '@playwright/test';
 import { fixtures, trustTheSyntheticDisc } from './support.ts';
 const jobs: [string, string, number, number, string?][] = [
-  ['d-hero', '/', 1440, 900], ['m-hero', '/', 390, 844], ['d-ja', '/ja/', 1440, 900], ['l-hero', '/', 844, 390], ['w-hero', '/', 3440, 1440],
-  ['l-320', '/', 320, 568], ['t-hero', '/de/', 820, 1180], ['d-1920', '/', 1920, 1080], ['d-1100', '/fr/', 1024, 768], ['d-program', '/', 1440, 900, '#program'], ['d-copy', '/', 1440, 1000, '#copy'], ['d-menu', '/', 1440, 1000, '#menu'], ['d-controls', '/', 1440, 1100, '#controls'],
-  ['d-status', '/', 1440, 900, '#status'], ['d-help', '/', 1440, 900, '#help'], ['d-foot', '/', 1440, 800, 'footer'],
-  ['m-menu', '/es/', 390, 844, '#menu .console'], ['m-controls', '/', 390, 844, '#controls'], ['m-copy', '/', 390, 844, '#copy .card-side'],
+  ['d-1024', '/fr/', 1024, 768], ['w-hero', '/', 3440, 1440], ['d-1240', '/de/', 1240, 800], ['d-menu', '/', 1440, 1000, '#menu .console'],
 ];
 for (const [name, path, width, height, to] of jobs) test(name, async ({ page }) => {
   await page.setViewportSize({ width, height });

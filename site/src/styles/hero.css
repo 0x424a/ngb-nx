@@ -114,3 +114,9 @@ select, input[type='text'] { width: 100%; min-height: 2.9rem; padding: .5rem .7r
   h1 { font-size: clamp(2.8rem, 7.4vw, 4.6rem); }
   .land { height: 9rem; }
 }
+@media (min-width: 861px) and (max-width: 1240px) and (min-height: 561px) {
+  .front { max-width: 47vw; }
+  .disc { --size: min(48vw, 100svh - 8.5rem); }
+}
+/* On an ultrawide screen the keep grows over the middle of the moon, so the words move up. */
+@media (min-width: 2200px) and (min-aspect-ratio: 2/1) { .hub { translate: 0 -78%; } }
