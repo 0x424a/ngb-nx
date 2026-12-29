@@ -1,0 +1,16 @@
+# Written by scripts/ before every build.
+/index.html
+/es/
+/ja/
+/pt-br/
+/fr/
+/de/
+/src/repo-data.json
+/public/font-licences.txt
+
+/node_modules/
+/dist/
+/test-results/
+/playwright-report/
+/shots/
+/tests/.fixtures/

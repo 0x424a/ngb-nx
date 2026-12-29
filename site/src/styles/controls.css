@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.controls { background: var(--red-deep); color: #fff; }
+.controls :focus-visible { outline-color: var(--moon); }
+.layouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin: 0; padding: 0; border: 0; }
+.layouts legend { padding: 0 0 .7rem; font: 700 1.35em/1.1 var(--display); }
+.layouts label { position: relative; display: grid; align-content: start; gap: .3rem; padding: 1rem 1.2rem; border: 2px solid rgb(255 255 255 / .55); border-radius: 3px; cursor: pointer; line-height: 1.35; }
+.layouts input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.layouts strong { font: 800 1.45em/1.05 var(--display); }
+.layouts label:has(:checked) { background: var(--paper); border-color: var(--paper); color: var(--ink); }
+.layouts label:has(:focus-visible) { outline: 3px solid var(--moon); outline-offset: 3px; }
+.pad { display: block; width: min(100%, 66rem); margin: clamp(2rem, 4vw, 3.5rem) auto; font-family: var(--display); }
+.pad .body { fill: var(--ink); }
+.pad .glass { fill: #17384f; }
+.pad .cross { fill: #29485c; }
+.pad text { fill: var(--paper); font-size: 22px; font-weight: 800; text-anchor: middle; }
+.pad .own { fill: var(--mist); font-weight: 600; }
+.pad .spot > :is(circle, rect) { fill: #29485c; stroke: #0000; stroke-width: 3; transition: fill .3s; }
+.pad .shoulder rect { fill: #16293a; }
+.pad .moved > :is(circle, rect) { fill: var(--red); }
+.pad .small .sends { font-size: 19px; fill: var(--mist); }
+.pad .round .sends { font-size: 30px; }
+.scroll { overflow-x: auto; }
+.controls table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.controls caption { padding-bottom: .8rem; font: 700 1.35em/1.1 var(--display); text-align: start; }
+.controls :is(th, td) { padding: .5rem .8rem; border-top: 1px solid rgb(255 255 255 / .35); text-align: start; }
+.controls thead th { border: 0; vertical-align: bottom; line-height: 1.15; }
+[data-layout='xbox'] td[data-layout='xbox'], [data-layout='switch'] td[data-layout='switch'], [data-layout='classic'] td[data-layout='classic'] { background: rgb(8 24 38 / .4); font-weight: 700; }
+.controls .scroll + p { margin-top: 1.6rem; }
+@media (max-width: 760px) {
+  .layouts { grid-template-columns: minmax(0, 1fr); }
+  .pad text { font-size: 28px; }
+  .pad .round .sends { font-size: 34px; }
+  .pad .small .sends { font-size: 25px; }
+  .controls :is(th, td) { padding-inline: .45rem; }
+}

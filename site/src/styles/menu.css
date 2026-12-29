@@ -1,0 +1,58 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The port's own menu, in the colours it has on the console (src/overlay). */
+.menu { background: linear-gradient(#0a1c30, #12344f); color: var(--paper); }
+[data-idle] { display: none; }
+html:not(.js) [data-idle] { display: block; }
+html:not(.js) .osd [role='tablist'] { display: none; }
+.hold { justify-self: start; display: inline-flex; align-items: center; gap: .9rem; padding: .7rem 1.3rem .7rem .9rem; border: 2px solid var(--mist); border-radius: 3px; color: inherit; font: 700 1.3em/1 var(--display); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; background: linear-gradient(var(--red), var(--red)) 0 / 0 100% no-repeat; transition: background-size .15s; }
+.hold.held { background-size: 100% 100%; transition: background-size .5s linear; }
+.keys { display: inline-flex; gap: .3rem; }
+kbd { display: inline-grid; place-items: center; min-width: 2.1rem; height: 2.1rem; padding: 0 .4rem; background: var(--moon); color: var(--ink); border-radius: 1.1rem; box-shadow: 0 2px 0 #b9a873; font: 800 1.25rem/1 var(--display); }
+kbd.wide { min-width: 2.7rem; border-radius: .6rem; }
+
+.console { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: clamp(1.5rem, 3.5vw, 4rem); }
+.osd {
+  position: sticky; top: 1.5rem; align-self: start; min-height: 27em; padding: .7em; border: 2px solid #59618c; background: #13161f; color: #f2f3f7; font: 400 clamp(1.15rem, .75rem + 1.25vw, 2.1rem)/1.2 'VT323', 'Noto Sans JP', monospace;
+}
+.osd-title { color: #8fcbff; }
+.tabs { display: flex; flex-wrap: wrap; margin: .15em 0 .3em; border-bottom: 2px solid #59618c; }
+.tabs button { min-height: 2.75rem; padding: .1em .6em; border: 0; background: none; color: #9a9dab; font: inherit; cursor: pointer; }
+.tabs button:hover { color: #fff; }
+.tabs [aria-selected='true'] { background: #2e3f70; color: #fff; }
+.osd :focus-visible { outline: 2px solid #7ba3ff; outline-offset: -2px; border-radius: 0; }
+.rows li { display: grid; grid-template-columns: 1.1em minmax(0, 1fr) auto 2.6em; align-items: baseline; gap: 0 .4em; padding: .12em .3em; border: 2px solid transparent; cursor: default; }
+.rows [data-changes] { cursor: pointer; }
+.js .rows li.on { background: #2e3f70; border-color: #7ba3ff; }
+.rows i { color: #62e77d; font-style: normal; }
+.rows [data-later] i, .legend .later { color: #ffd34a; }
+.rows b { font-weight: 400; text-align: end; }
+.js .rows li.on[data-changes] b::before { content: '< '; color: #8fcbff; }
+.js .rows li.on[data-changes] b::after { content: ' >'; color: #8fcbff; }
+.rows em { color: #9a9dab; font-style: normal; text-align: end; }
+.legend { margin-top: .7em; color: #9a9dab; }
+.legend .now { color: #62e77d; margin-inline-end: 1em; }
+.osd.closed > * { visibility: hidden; }
+.osd.closed { background: linear-gradient(#16304a, #24513f); }
+.osd.closed::after { content: attr(data-closed); position: absolute; inset: 0; display: grid; place-items: center; padding: 1.5em; text-align: center; }
+
+.explain h3 { font-size: 2.2em; }
+.explain dl, .explain p { margin-top: .9rem; line-height: 1.42; }
+.explain dl div { padding: .55rem .8rem; border-inline-start: 3px solid rgb(169 195 201 / .3); }
+.explain .on { border-color: var(--red); background: rgb(238 241 234 / .1); }
+.explain dt { font-weight: 700; }
+.fine { font-size: .92em; color: var(--mist); }
+.try { margin-top: 0 !important; margin-bottom: 1.4rem; color: var(--moon); }
+.combos-title { margin-top: clamp(3rem, 7vw, 6rem); font-size: clamp(2rem, 1.5rem + 1.6vw, 3.2rem); }
+.combos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 0 3rem; margin-top: 1.2rem; }
+.combos li { display: grid; grid-template-columns: 8.6rem 1fr; gap: 1rem; padding: 1rem 0; border-top: 1px solid rgb(169 195 201 / .35); }
+.combos p { line-height: 1.4; }
+@media (max-width: 1000px) {
+  .console { grid-template-columns: minmax(0, 1fr); }
+  .osd { position: relative; top: 0; }
+}
+@media (max-width: 560px) {
+  .rows li { grid-template-columns: .9em minmax(0, 1fr) auto; }
+  .rows em { display: none; }
+  .osd { padding: .5em .3em; }
+  .combos li { grid-template-columns: 1fr; gap: .5rem; }
+}

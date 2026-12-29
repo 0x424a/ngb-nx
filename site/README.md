@@ -1,0 +1,29 @@
+# Browser installer
+
+The page at <https://0x424a.github.io/ngb-switch/>. It checks a player's own disc, prepares the SD card folder on their
+device and explains the port. It contains no game data and sends nothing anywhere.
+
+```sh
+npm ci
+npm run dev        # http://localhost:5173
+npm test           # core, texts and states (needs Python; set PYTHON if it is not /usr/bin/python3)
+npm run build      # dist/, ready for any static host
+npx playwright install && npm run e2e
+```
+
+| Folder | Holds | May use |
+|---|---|---|
+| `src/core` | Disc and program readers, SD layout, zip writer | Nothing from the browser |
+| `src/adapters` | Files, folders and storage of the browser | `core` |
+| `src/app` | The worker and its messages | `core`, `adapters` |
+| `src/content` | Page template, menu and control data, drawings | `texts` |
+| `src/texts` | Every word, one JSON file per language | |
+| `src/ui` | States, views and small behaviours | everything above |
+| `scripts` | Takes hashes, settings and version from this repository and writes the pages | |
+
+- **Add a language:** copy `src/texts/en.json`, translate it, and add it to `src/content/languages.ts` and
+  `dictionary.ts`. The compiler and `tests/page.test.ts` find missing texts.
+- **Large files:** discs are read in 4 MB pieces in a worker and written straight to the card, a chosen file or the
+  browser's private storage, never held in memory. Only an update may be packed in memory, up to 300 MB.
+- **Same rules as `tools/ngb`:** the tests compare the readers and the layout with `tools/ngbtool`.
+- **Publishing:** `.github/workflows/site.yml` tests every change and publishes `main` to GitHub Pages.

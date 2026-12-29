@@ -41,6 +41,17 @@ FSR1" below, notice in `tools/ngbtool/templates/NOTICES.txt`). The other reuse i
 | nro-forwarder v2.4.1 (`source/`, `Makefile`, `hbl.json`, `LICENSE.md`) | https://github.com/R-YaTian/nro-forwarder/tree/7aefc7a31229a69c54da96e2b8f4940ecc0a9469 | `7aefc7a31229` | ISC (from nx-hbloader) | Fetched at build time by `ngb package --forwarder`, never vendored | Builds the home-menu forwarder NSP (`tools/ngbtool/forwarder.lock.json`); not its Windows exes, logo, movie or default.* |
 | hacBrewPack v3.05 | https://github.com/rlaphoenix/hacBrewPack/tree/745b16ecfc9ce055743067d200572204cb2aac6c | `745b16ecfc9c` | GPL-2.0 (LICENSE) | Fetched and built from source on the user's machine, run as a separate program, never vendored or distributed | Packs the forwarder inputs into an NSP with the user's own prod.keys |
 
+## Browser installer (`site/`)
+All code, text and drawings in `site/` are original, written for this project, GPL-3.0-or-later. The disc and program
+readers follow this repository's own `tools/ngbtool` (`xiso.py`, `xbe.py`, `package.py`).
+
+| Source | URL | Version | Licence (as read) | Status | What was used |
+|---|---|---|---|---|---|
+| nfsmw-nx browser installer (StevensND) | https://stevensnd.github.io/nfsmw-nx-installer/ | opened 2026-12-29 | not checked, nothing taken | Seen | The idea of preparing the SD card in a browser. No code, text or art |
+| Sofia Sans, Sofia Sans Extra Condensed (Lettersoup) | https://www.npmjs.com/package/@fontsource-variable/sofia-sans, https://www.npmjs.com/package/@fontsource-variable/sofia-sans-extra-condensed | `site/package-lock.json` | SIL OFL 1.1 (`LICENSE` in each package) | **Served with the page, unmodified** | Text and headings. Not vendored here: installed at build time. The licences are served as `font-licences.txt` |
+| VT323 (Peter Hull) | https://www.npmjs.com/package/@fontsource/vt323 | `site/package-lock.json` | SIL OFL 1.1 (`LICENSE` in the package) | **Served with the page, unmodified** | The copy of the port's menu |
+| Vite, TypeScript, Vitest, Playwright, axe-core | https://www.npmjs.com | `site/package-lock.json` | MIT; Apache-2.0; MIT; Apache-2.0; MPL-2.0 | Build and test tools only | Nothing from them is served |
+
 ## Task PLATFORM (feat/platform-settings): settings library and platform design
 - `src/settings/` (settings library, `toml_lite` TOML-subset parser, tests): original code written for this project, GPL-3.0-or-later. No third-party source copied.
 - Design ideas (not code) were taken from reading, under their licences: nfsmw-nx (GPL-3.0, https://github.com/StevensND/nfsmw-nx: TOML config and docked/handheld auto resolution, overlay colour scheme, audio output parameters, memory notes); defjam-sw (MIT, https://github.com/R-drg/defjam-sw: settings keys, button-layout issue #2); ngbrecomp / ngbrecomp-nx (https://github.com/aniikiki/ngbrecomp-nx: settings menu options). No files copied.
