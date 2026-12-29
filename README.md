@@ -35,11 +35,11 @@ a release candidate in active development, not a finished port.
 
 | Problem | Where it stands |
 |---|---|
-| Some textures are corrupted on a real console with deko3d | Being traced ([#597](https://github.com/0x424a/ngb-switch/pull/597), [#603](https://github.com/0x424a/ngb-switch/pull/603)). Vulkan is the fallback |
-| Heavy scenes miss 30 fps, and frames can arrive unevenly | RC16.3 work ([#602](https://github.com/0x424a/ngb-switch/pull/602), [#604](https://github.com/0x424a/ngb-switch/pull/604)) |
-| Long dark shapes cut across parts of Chapter 2 | A fix exists behind a test switch ([#561](https://github.com/0x424a/ngb-switch/pull/561)) |
+| Some textures are corrupted on a real console with deko3d | Being traced ([#597](https://github.com/0x424a/ngb-nx/pull/597), [#603](https://github.com/0x424a/ngb-nx/pull/603)). Vulkan is the fallback |
+| Heavy scenes miss 30 fps, and frames can arrive unevenly | RC16.3 work ([#602](https://github.com/0x424a/ngb-nx/pull/602), [#604](https://github.com/0x424a/ngb-nx/pull/604)) |
+| Long dark shapes cut across parts of Chapter 2 | A fix exists behind a test switch ([#561](https://github.com/0x424a/ngb-nx/pull/561)) |
 | Only the USA release is supported | [Known releases](docs/known-hashes.md). Others are on the roadmap |
-| No build by anyone else is confirmed yet | The list of addresses the build needs is now [in this repository](annotations/README.md). If you try a build, please [say how it went](https://github.com/0x424a/ngb-switch/issues) |
+| No build by anyone else is confirmed yet | The list of addresses the build needs is now [in this repository](annotations/README.md). If you try a build, please [say how it went](https://github.com/0x424a/ngb-nx/issues) |
 
 There are no performance figures here, because none have been measured on a console along a fixed route. That is a
 [roadmap](#roadmap) goal.
@@ -73,8 +73,8 @@ It uploads nothing. Its security policy forbids every connection, and it keeps w
 `ngb-switch.nro` holds code translated from the game, so nobody can hand it out. You make it from the same disc:
 
 ```sh
-git clone https://github.com/0x424a/ngb-switch
-cd ngb-switch
+git clone https://github.com/0x424a/ngb-nx
+cd ngb-nx
 tools/ngb doctor                                  # is this computer ready?
 tools/ngb verify-input ~/ngb-local/disc/NGB.iso   # is this the supported release?
 tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir ~/ngb-switch-package
@@ -88,7 +88,7 @@ recipe is in the [user guide](docs/USER_GUIDE.md) and [FINAL_BUILD.md](docs/FINA
 
 1. Unpack the zip at the root of the card and put your `ngb-switch.nro` in `switch/ngb-nx`. On a Mac, use
    `unzip -o`, because Finder replaces the whole `switch` folder.
-2. On the HOME menu, hold **R** while you open any game, then choose ngb-switch. Started from the Album it does not get
+2. On the HOME menu, hold **R** while you open any game, then choose **Ninja Gaiden Black**. Started from the Album it does not get
    enough memory.
 3. The first start sets itself up, may restart once and prepares shaders. A few seconds of black are normal. Hold **Y** to
    see what it is doing.
@@ -337,7 +337,7 @@ Planned means intended, not promised, and there are no dates. The exit criteria 
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) first. Commits need a sign-off (`git commit -s`), and CI
-refuses anything that comes from the game. For a [bug report](https://github.com/0x424a/ngb-switch/issues), attach the text
+refuses anything that comes from the game. For a [bug report](https://github.com/0x424a/ngb-nx/issues), attach the text
 file from **Lab > Export logs**. Never attach the program, game files or saves.
 
 ## Credits
