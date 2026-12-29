@@ -4,7 +4,7 @@
 unofficial, open-source native port, still in development. It is not an emulator: the game's code is translated ahead of
 time from your own disc and built as a Switch program, with its own renderer, sound, saves, controls and a settings menu.
 
-**[Open the browser installer](https://0x424a.github.io/ngb-switch/)** in English, Español, 日本語, Português, Français
+**[Open the browser installer](https://0x424a.github.io/ngb-nx/)** in English, Español, 日本語, Português, Français
 or Deutsch. It checks your own disc image and prepares the SD card. Your files never leave your device.
 
 > **You need your own copy of the game.** This repository, the installer and every release contain no game data and no
@@ -60,7 +60,7 @@ There are no performance figures here, because none have been measured on a cons
 
 ### 1. Prepare the card in your browser
 
-Open the [installer](https://0x424a.github.io/ngb-switch/) and choose your disc image or folder. The page:
+Open the [installer](https://0x424a.github.io/ngb-nx/) and choose your disc image or folder. The page:
 
 1. reads the disc and checks that its program is the supported release;
 2. lets you pick the first settings: game language, menu language, button layout, skip the opening;
@@ -121,7 +121,7 @@ The game still thinks it has an Xbox pad. Choose the layout in the hidden menu, 
 
 Hold **−** and **R** for half a second anywhere in the game. The game pauses, and the port's own menu opens. The game never
 sees the combination, and no layout can remove it. You can change it with `overlay_chord` in `settings.toml`.
-[Try a copy of the menu in your browser](https://0x424a.github.io/ngb-switch/#menu).
+[Try a copy of the menu in your browser](https://0x424a.github.io/ngb-nx/#menu).
 
 The D-pad moves and changes values, **A** selects, **B** goes back, **ZL** and **ZR** change the page, **X** restores a default
 and **Y** switches between the docked and handheld profile. A green **+** applies at once, a yellow **!** needs a scene
