@@ -37,7 +37,7 @@ not enough: the recompiler pipeline emits huge C files, hex tables, resource blo
    failed at "Initialize containers" with "authentication required" from Docker Hub (anonymous pulls from shared runner
    IPs are rate-limited, HTTP 429 on `auth.docker.io`). `.github/workflows/mirror-devkita64.yml` (manual, or on push to
    that file) copies the pinned index with `docker buildx imagetools create` to
-   `ghcr.io/jairbarco/devkita64:20260219` using only `GITHUB_TOKEN` (`packages: write`), trying `mirror.gcr.io` (Google's
+   `ghcr.io/0x424a/devkita64:20260219` using only `GITHUB_TOKEN` (`packages: write`), trying `mirror.gcr.io` (Google's
    public Docker Hub cache, content-verified by digest) before Docker Hub, and fails unless the GHCR digest equals the
    pinned one. Result: the index digest is unchanged, `sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282`
    (source and GHCR identical), no `--annotation` is used because it would rewrite the index. Workflows (`build`, `bench`,
@@ -60,6 +60,12 @@ needed and is not built. A PR whose history contains game data is still closed u
 the blob stays reachable on the PR ref on GitHub (CONTRIBUTING.md, LEGAL.md); purging it from GitHub needs GitHub
 support. If merge or rebase merges are ever re-enabled, this amendment no longer holds and the scanner is needed first.
 Still for the owner: bind the required `no-game-data` check to the GitHub Actions app (it has `app_id: null`).
+
+**Amendment 2026-12-29 (founder, chat: open the repository to contributors):** one `uses:` in `build.yml` had slipped back
+to a tag; it is pinned again, and the `actionlint` job now fails on any action that is not pinned to a 40-hex commit SHA.
+The `tools-tests` jobs also run `tools/ngb lint-annotations`, so an annotation set in a PR is checked by a required check.
+The repository, its links and the image mirror use the account name `0x424a`; the old name is free for anyone to take, so
+nothing here may point to it.
 
 ## Required status checks (for the orchestrator to apply after the wave-2 PRs land)
 Keep: `no-game-data`, `dco`, `host-tests`. Add from this PR: `guard-selftest`, `tools-tests (py3.9)`, `tools-tests (py3.12)`,

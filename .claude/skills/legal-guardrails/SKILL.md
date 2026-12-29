@@ -12,6 +12,9 @@ Disc images, any `.xbe`, game assets, audio/video, textures, generated C/C++ or 
 Exception (founder, 2026-12-29): the web page may show the founder's own gameplay captures, inside `site/` only, with
 a credit to the game's owner. It covers no other folder and no official art, logos, music, video or extracted files.
 
+Addresses are the other published fact (founder, 2026-12-29, ANN-1): an annotation set in `annotations/` may hold function
+starts, variable addresses and our own names. Never bytes, instruction listings, game text or logs, and nowhere else.
+
 ## The founder's dump
 - Lives outside the repo (default `~/ngb-local/`). Tools take a path argument or env var; never copy it into the tree.
 - Hash-check locally; record only pass/fail, except the founder-entered identity row in `docs/known-hashes.md` (DISC-1).

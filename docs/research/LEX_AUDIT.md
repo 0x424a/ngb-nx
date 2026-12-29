@@ -17,7 +17,8 @@ Unchanged and restated for Lex. Game bytes, lifted C, annotation sets, recipes, 
 guest addresses and per-title tuning never enter the repository or the docs. Today this holds: `scripts/check_no_game_data.py`
 blocks it by pattern, `docs/known-hashes.md` is the only hash table (hashes of inputs, no bytes), and the framework code
 reads title facts at run time from the local annotation set (see `src/recomp_rt/game_speed.hpp:14`,
-`src/recomp_rt/ngb_mv.hpp:5`). Every item in section 2 is therefore a coupling of *names, policy and shape*, not a data leak.
+`src/recomp_rt/ngb_mv.hpp:5`). *Amended 2026-12-29 (ANN-1): reviewed annotation sets are published in
+[annotations/](../../annotations/README.md).* Every item in section 2 is therefore a coupling of *names, policy and shape*, not a data leak.
 
 ## 1. Headline
 

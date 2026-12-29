@@ -60,7 +60,7 @@ layers as a target for directory ownership and include direction:
 | lex-core | scheduler, kernel shim core, device bus, diagnostics, settings engine, pure pacing logic | libnx, Vulkan, deko3d, any title, Xbox register layouts |
 | lex-platform-switch | `src/switch`, `src/present`, `src/overlay`, libnx wrappers, presenters, audio out, overclock backends | Xbox semantics, title data |
 | lex-xbox-hw | NV2A, `pgraph`, `gfx`, `GpuBackend`, APU, pusher, Xbox kernel exports | Switch APIs, a specific title |
-| game-ngb | title policy: annotation set (local), game speed, intro skip, presets, menu content, packaging profile | nothing below may include it |
+| game-ngb | title policy: annotation set (`annotations/`), game speed, intro skip, presets, menu content, packaging profile | nothing below may include it |
 
 Rules: game-ngb may depend on everything and nothing depends on it; platform-switch is the only layer that includes libnx,
 deko3d or Vulkan headers; xbox-hw talks to GPU, audio and presentation through interfaces it owns (`GpuBackend`, `AudioSink`,

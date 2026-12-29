@@ -18,17 +18,25 @@ only the reviewed final tree of a PR ever reaches `main`.
 - Switch platform layer, renderer, settings, build system, tests with synthetic data, docs, CI.
 - Bug reports and measurements without game data (see the issue templates).
 
+You do not need the game or a console to help. Most of the code builds and passes its tests on a computer with
+`scripts/build-host.sh` ([BUILDING.md](docs/BUILDING.md)). The [technical overview](docs/TECH-OVERVIEW.md) shows how the
+parts fit together, and the README lists the known problems.
+
 ## Workflow
 1. Open an issue first for anything large. Design decisions get an ADR in `docs/adr/` (see `docs/adr/README.md`).
-2. Branch from `main`, one concern per PR, small commits in imperative English.
+2. Fork the repository and branch from `main`: one concern per PR, small commits in imperative English.
 3. Run `scripts/check-no-game-data.sh` before pushing.
 4. Tests use synthetic fixtures only. A change ships with a test, or a stated reason it cannot have one.
-5. Open a PR using the template. `main` is protected; maintainers merge.
+5. Open a PR using the template. Only the owner can merge into `main`, by squash, once every required check is green.
+   Checks on a PR from a fork may wait until the owner approves the run.
+6. Keep changes to `.github/`, `scripts/check_no_game_data.py` and its allow-list in a PR of their own, and say why they
+   are needed. They get the closest review.
 
 ## Sign-off (Developer Certificate of Origin)
 Every commit must carry a `Signed-off-by: Your Name <you@example.com>` line, added with `git commit -s`. It certifies
 the [DCO 1.1](https://developercertificate.org/): you wrote the change or have the right to submit it under the
-project licence. A CI job named `dco` checks each commit in a PR. To fix a missing sign-off:
+project licence. The line is public, so you can use GitHub's private address (`<id>+<user>@users.noreply.github.com`,
+under Settings, Emails) in place of your own. A CI job named `dco` checks each commit in a PR. To fix a missing sign-off:
 `git rebase --signoff origin/main` then push your own branch with `--force-with-lease`.
 
 ## Licence of contributions

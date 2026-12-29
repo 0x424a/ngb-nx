@@ -32,7 +32,7 @@ Options:
 
 `ngb::rt::GameSpeed` ([src/recomp_rt/game_speed.hpp](../../src/recomp_rt/game_speed.hpp)) runs once per guest vblank on
 the guest thread, between the title's frames. It is our own code and reads and writes those three variables (RECOMP-3:
-no lifted code is edited or committed). Their addresses are title data, so they live only in the local annotation set
+no lifted code is edited or committed). Their addresses are title data, so they live only in the annotation set
 (`data.json` names `game_ticks_next_frame`, `game_ticks_this_frame`, `game_present_request`), which reaches the runtime
 through `ngb_rt_data_va` as the movie kernels' data does (ADR 0037). The repository holds the mechanism and synthetic
 tests only. Without the names the controller stays off and logs why.
