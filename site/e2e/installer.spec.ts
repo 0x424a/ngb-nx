@@ -5,12 +5,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { fixtures, readZip, readZipText, trustTheSyntheticDisc, withoutSavePicker } from './support.ts';
 
 const image = (page: Page) => page.locator('[data-pick="image"]');
-const title = (page: Page) => page.locator('#stage h2');
+const title = (page: Page) => page.locator('#stage h3');
 
 test('from disc to zip, with the program and first settings', async ({ page }, info) => {
   await trustTheSyntheticDisc(page);
   await withoutSavePicker(page);
-  await page.goto('/');
+  await page.goto('/install/');
   await image(page).setInputFiles(fixtures().path('full.iso'));
   await expect(title(page)).toHaveText('This is the right disc');
   await page.locator('[data-pick="program"]').setInputFiles(fixtures().path('ngb-switch.nro'));
@@ -36,15 +36,15 @@ test('from disc to zip, with the program and first settings', async ({ page }, i
 test('an unpacked folder works too, and the page says the program is missing', async ({ page }) => {
   await trustTheSyntheticDisc(page);
   await withoutSavePicker(page);
-  await page.goto('/es/');
+  await page.goto('/es/install/');
   await page.locator('[data-pick="folder"]').setInputFiles(fixtures().path('extracted'));
-  await expect(page.locator('.slip.good h2')).toBeVisible();
+  await expect(page.locator('.slip.good h3')).toBeVisible();
   await page.locator('[data-act="zip"]').click();
   await expect(page.locator('.slip .warning')).toContainText('ngb-switch.nro');
 });
 
 test('an unsupported copy is explained before anything is packed', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/install/');
   await image(page).setInputFiles(fixtures().path('trimmed.iso'));
   await expect(title(page)).toHaveText('This copy is not supported yet');
   await expect(page.locator('[data-act="zip"]')).toHaveCount(0);
@@ -57,7 +57,7 @@ for (const [file, words] of [
   ['truncated.iso', 'The disc image is cut short'],
 ] as const) {
   test(`${file} gets a plain answer and a way back`, async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/install/');
     await image(page).setInputFiles(fixtures().path(file));
     await expect(page.locator('.slip.warn')).toContainText(words);
     await page.getByRole('button', { name: 'Choose another' }).click();
@@ -67,7 +67,7 @@ for (const [file, words] of [
 
 test('an update holds the program and leaves saves and settings alone', async ({ page }, info) => {
   await withoutSavePicker(page);
-  await page.goto('/');
+  await page.goto('/install/');
   await page.getByRole('button', { name: /Update only the program/ }).click();
   await page.locator('[data-pick="program"]').setInputFiles(fixtures().path('not-a-disc.iso'));
   await expect(page.getByRole('alert')).toContainText('This is not a Switch program');
@@ -83,7 +83,7 @@ test('an update holds the program and leaves saves and settings alone', async ({
 
 test('nothing is requested after the page has loaded', async ({ page, context }) => {
   await withoutSavePicker(page);
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/install/', { waitUntil: 'networkidle' });
   const requests: string[] = [];
   page.on('request', (r) => r.url().startsWith('blob:') || requests.push(r.url()));
   await context.setOffline(true);
@@ -100,7 +100,7 @@ test('writes straight to a card, keeps its settings and other files', async ({ p
   await page.addInitScript(() => {
     (window as unknown as { showDirectoryPicker: unknown }).showDirectoryPicker = () => navigator.storage.getDirectory();
   });
-  await page.goto('/');
+  await page.goto('/install/');
   await page.evaluate(async () => {
     const card = await navigator.storage.getDirectory();
     const folder = await (await card.getDirectoryHandle('switch', { create: true })).getDirectoryHandle('ngb-nx', { create: true });
@@ -128,7 +128,7 @@ test('writes straight to a card, keeps its settings and other files', async ({ p
 });
 
 test('a disc can be dropped anywhere on the page', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/install/');
   const data = await page.evaluateHandle(() => {
     const transfer = new DataTransfer();
     transfer.items.add(new File([new Uint8Array(4096)], 'game.iso'));

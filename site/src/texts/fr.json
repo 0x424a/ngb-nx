@@ -1,11 +1,16 @@
 {
   "meta": {
-    "title": "Ninja Gaiden Black sur Switch : installateur dans le navigateur",
-    "description": "Préparez le portage non officiel de Ninja Gaiden Black pour Nintendo Switch depuis votre propre disque Xbox, dans votre navigateur. Rien n’est envoyé."
+    "site": "Ninja Gaiden Black pour Nintendo Switch",
+    "title": "Ninja Gaiden Black sur Nintendo Switch : installateur dans le navigateur",
+    "description": "Préparez le portage non officiel de Ninja Gaiden Black pour Nintendo Switch depuis votre propre disque Xbox, dans votre navigateur. Rien n’est envoyé.",
+    "menu": "Réglages, combinaisons de boutons et commandes du portage non officiel de Ninja Gaiden Black pour Nintendo Switch, avec une copie du menu caché à essayer.",
+    "status": "Ce qui marche, ce qui ne va pas encore et ce qui est prévu dans le portage non officiel de Ninja Gaiden Black pour Nintendo Switch, avec des réponses aux questions courantes."
   },
   "nav": {
-    "skip": "Aller à l’installateur",
+    "skip": "Aller au contenu",
     "label": "Sections de la page",
+    "home": "Accueil",
+    "install": "Installer",
     "program": "Programme",
     "copy": "Carte SD",
     "menu": "Menu caché",
@@ -27,32 +32,15 @@
     "note": "Le portage est encore en développement. Cette page prépare tout sauf le programme du jeu, que vous compilez vous-même.",
     "noteLink": "Pourquoi et comment",
     "noScript": "L’installateur a besoin de JavaScript. Le guide ci-dessous fonctionne sans.",
-    "discAlt": "Carte des fichiers de votre disque",
     "kicker": "Portage non officiel pour Nintendo Switch",
     "shotAlt": "Capture du jeu : un ninja en noir, de dos, dans une caverne à la lueur rouge, un sabre dans le dos et une lame dentelée à la main",
-    "shotCredit": "Capture du jeu. Images du jeu © Koei Tecmo."
+    "shotCredit": "Capture du jeu. Images du jeu © Koei Tecmo.",
+    "start": "Commencer l’installation",
+    "checkTitle": "Vérifiez votre disque"
   },
   "about": {
     "title": "Pas un émulateur. Le jeu lui-même, reconstruit.",
-    "text": "Le code de votre disque est traduit à l’avance et compilé en programme Switch. Tout ce que vous voyez et entendez vient de votre propre copie.",
-    "facts": [
-      [
-        "Écran large",
-        "16:9 ou le 4:3 d’origine, avec des réglages séparés pour la TV et le mode portable."
-      ],
-      [
-        "60 ou 30 i/s",
-        "Les scènes légères atteignent 60. Les plus chargées visent 30 et ne s’y tiennent pas encore partout."
-      ],
-      [
-        "Deux moteurs de rendu",
-        "deko3d par défaut. S’il échoue, le démarrage suivant utilise Vulkan."
-      ],
-      [
-        "Un menu caché",
-        "Graphismes, boutons, triches et fréquences, sans quitter le jeu."
-      ]
-    ]
+    "text": "Le code de votre disque est traduit à l’avance et compilé en programme Switch. Tout ce que vous voyez et entendez vient de votre propre copie."
   },
   "check": {
     "reading": "Lecture de votre disque",
@@ -145,8 +133,8 @@
     "stepGet": "Récupérer le portage",
     "stepCheck": "Vérifier l’ordinateur et le disque",
     "stepBuild": "Compiler et créer le paquet",
-    "closedTitle": "La dernière étape n’est pas encore ouverte à tous",
-    "closedText": "La compilation a aussi besoin d’une liste d’adresses propre à cette édition du jeu, l’« annotation set ». Elle n’est pas publiée : sur tout autre ordinateur que celui du développeur, la compilation s’arrête avant de créer le programme. Vérifier le disque et préparer la carte fonctionne déjà.",
+    "firstTitle": "Soyez parmi les premiers à le compiler",
+    "firstText": "Tout ce qu’il faut pour compiler est désormais dans le dépôt, sauf votre disque. Pour l’instant, seul le développeur a terminé une compilation complète. Personne d’autre n’en a confirmé une depuis une copie neuve : vous rencontrerez peut-être un problème. Dites-nous comment cela s’est passé.",
     "guide": "Guide de compilation complet"
   },
   "copy": {
@@ -162,7 +150,7 @@
       ],
       "launch": [
         "Lancez-le avec toute la mémoire",
-        "Dans le menu HOME, maintenez R en ouvrant n’importe quel jeu. Choisissez ngb-switch dans le menu homebrew. Depuis l’Album, il ne reçoit pas assez de mémoire."
+        "Dans le menu HOME, maintenez R en ouvrant n’importe quel jeu. Choisissez Ninja Gaiden Black dans le menu homebrew. Depuis l’Album, il ne reçoit pas assez de mémoire."
       ],
       "first": [
         "Laissez finir le premier démarrage",
@@ -305,7 +293,7 @@
       "Les scènes chargées passent sous 30 fps et les images peuvent arriver irrégulièrement.",
       "De longues formes sombres traversent des parties du chapitre 2.",
       "Seule l’édition américaine est prise en charge.",
-      "Aujourd’hui, seul le développeur peut terminer une compilation."
+      "À part le développeur, personne n’a encore confirmé une compilation complète depuis une copie neuve."
     ],
     "planned": "Prévu",
     "plannedList": [
@@ -369,7 +357,7 @@
     "creditsText": "Le portage s’appuie sur le travail public de gamboozino (ngbrecomp), sp00nznet (xboxrecomp), des projets xemu et Cxbx-Reloaded, de devkitPro et switchbrew, de PalindromicBreadLoaf (NXVK) et d’AMD (FSR 1). L’idée d’un installateur dans le navigateur vient de nfsmw-nx, de StevensND.",
     "allCredits": "Toutes les sources et licences",
     "license": "Logiciel libre sous GPL-3.0 ou ultérieure.",
-    "art": "La capture en haut de page a été prise par l’auteur du projet en jouant ; ses images appartiennent à Koei Tecmo. Le reste des illustrations de cette page est original."
+    "art": "Les captures du jeu ont été prises par l’auteur du projet en jouant ; leurs images appartiennent à Koei Tecmo."
   },
   "install": {
     "lines": [
@@ -380,7 +368,7 @@
       "",
       "1. Les fichiers vont à la racine de la carte SD, dans switch/ngb-nx.",
       "2. Si ngb-switch.nro n’y est pas, compilez-le depuis votre propre disque et copiez-le.",
-      "3. Dans le menu HOME, maintenez R en ouvrant un jeu, puis choisissez ngb-switch.",
+      "3. Dans le menu HOME, maintenez R en ouvrant un jeu, puis choisissez Ninja Gaiden Black.",
       "   Ne le lancez pas depuis l’Album : il n’y reçoit pas assez de mémoire.",
       "4. Le premier démarrage se configure, peut redémarrer une fois et prépare les shaders.",
       "5. Menu caché : maintenez Moins et R pendant une demi-seconde.",

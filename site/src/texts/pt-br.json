@@ -1,11 +1,16 @@
 {
   "meta": {
-    "title": "Ninja Gaiden Black no Switch: instalador no navegador",
-    "description": "Prepare o port não oficial de Ninja Gaiden Black para Nintendo Switch a partir do seu próprio disco de Xbox, no navegador. Nada é enviado."
+    "site": "Ninja Gaiden Black para Nintendo Switch",
+    "title": "Ninja Gaiden Black no Nintendo Switch: instalador no navegador",
+    "description": "Prepare o port não oficial de Ninja Gaiden Black para Nintendo Switch a partir do seu próprio disco de Xbox, no navegador. Nada é enviado.",
+    "menu": "Ajustes, combinações de botões e controles do port não oficial de Ninja Gaiden Black para Nintendo Switch, com uma cópia do menu oculto para testar.",
+    "status": "O que funciona, o que ainda falha e o que está planejado no port não oficial de Ninja Gaiden Black para Nintendo Switch, com respostas a perguntas frequentes."
   },
   "nav": {
-    "skip": "Ir para o instalador",
+    "skip": "Ir para o conteúdo",
     "label": "Seções da página",
+    "home": "Início",
+    "install": "Instalar",
     "program": "Programa",
     "copy": "Cartão SD",
     "menu": "Menu oculto",
@@ -27,32 +32,15 @@
     "note": "O port ainda está em desenvolvimento. Esta página prepara tudo, menos o programa do jogo, que você mesmo compila.",
     "noteLink": "Por quê e como",
     "noScript": "O instalador precisa de JavaScript. O guia abaixo funciona sem ele.",
-    "discAlt": "Mapa dos arquivos do seu disco",
     "kicker": "Port não oficial para Nintendo Switch",
     "shotAlt": "Captura do jogo: um ninja de preto, de costas, em uma caverna de luz vermelha, com uma espada nas costas e uma lâmina dentada na mão",
-    "shotCredit": "Captura do jogo. Arte do jogo © Koei Tecmo."
+    "shotCredit": "Captura do jogo. Arte do jogo © Koei Tecmo.",
+    "start": "Começar a instalação",
+    "checkTitle": "Verifique seu disco"
   },
   "about": {
     "title": "Não é um emulador. É o próprio jogo, reconstruído.",
-    "text": "O código do seu disco é traduzido com antecedência e compilado como programa de Switch. O que você vê e ouve sai da sua própria cópia.",
-    "facts": [
-      [
-        "Tela larga",
-        "16:9 ou o 4:3 original, com ajustes separados para dock e portátil."
-      ],
-      [
-        "60 ou 30 fps",
-        "Cenas leves chegam a 60. As pesadas miram em 30 e ainda não mantêm isso em todo lugar."
-      ],
-      [
-        "Dois renderizadores",
-        "O deko3d é o padrão. Se falhar, a próxima abertura usa Vulkan."
-      ],
-      [
-        "Um menu oculto",
-        "Gráficos, botões, trapaças e clocks, sem sair do jogo."
-      ]
-    ]
+    "text": "O código do seu disco é traduzido com antecedência e compilado como programa de Switch. O que você vê e ouve sai da sua própria cópia."
   },
   "check": {
     "reading": "Lendo seu disco",
@@ -145,8 +133,8 @@
     "stepGet": "Baixe o port",
     "stepCheck": "Verifique o computador e o disco",
     "stepBuild": "Compile e crie o pacote",
-    "closedTitle": "O último passo ainda não está aberto a todos",
-    "closedText": "A compilação também precisa de uma lista de endereços desta edição do jogo, chamada “annotation set”. Ela não foi publicada, então em qualquer computador que não seja o do desenvolvedor a compilação para antes de criar o programa. Verificar o disco e preparar o cartão já funciona.",
+    "firstTitle": "Seja um dos primeiros a compilar",
+    "firstText": "Tudo o que a compilação precisa já está no repositório, menos o seu disco. Até agora só o desenvolvedor terminou uma compilação completa. Ninguém mais confirmou uma a partir de uma cópia nova, então pode aparecer algum problema. Conte como foi.",
     "guide": "Guia completo de compilação"
   },
   "copy": {
@@ -162,7 +150,7 @@
       ],
       "launch": [
         "Abra com a memória completa",
-        "No menu HOME, segure R enquanto abre qualquer jogo. Escolha ngb-switch no menu homebrew. Aberto pelo Álbum, ele não recebe memória suficiente."
+        "No menu HOME, segure R enquanto abre qualquer jogo. Escolha Ninja Gaiden Black no menu homebrew. Aberto pelo Álbum, ele não recebe memória suficiente."
       ],
       "first": [
         "Deixe a primeira abertura terminar",
@@ -305,7 +293,7 @@
       "Cenas pesadas não chegam a 30 fps, e os quadros podem chegar de forma irregular.",
       "Formas escuras e compridas cruzam partes do capítulo 2.",
       "Só a edição dos EUA é compatível.",
-      "Hoje só o desenvolvedor consegue terminar uma compilação."
+      "Além do desenvolvedor, ninguém confirmou ainda uma compilação completa a partir de uma cópia nova."
     ],
     "planned": "Planejado",
     "plannedList": [
@@ -369,7 +357,7 @@
     "creditsText": "O port se apoia no trabalho público de gamboozino (ngbrecomp), sp00nznet (xboxrecomp), dos projetos xemu e Cxbx-Reloaded, devkitPro e switchbrew, PalindromicBreadLoaf (NXVK) e AMD (FSR 1). A ideia de um instalador no navegador vem do nfsmw-nx, de StevensND.",
     "allCredits": "Todas as fontes e licenças",
     "license": "Software livre sob GPL-3.0 ou posterior.",
-    "art": "A captura do topo foi feita pelo autor do projeto enquanto jogava; a arte dela pertence à Koei Tecmo. O resto da arte desta página é original."
+    "art": "As capturas do jogo foram feitas pelo autor do projeto enquanto jogava; a arte delas pertence à Koei Tecmo."
   },
   "install": {
     "lines": [
@@ -380,7 +368,7 @@
       "",
       "1. Os arquivos ficam na raiz do cartão SD, em switch/ngb-nx.",
       "2. Se ngb-switch.nro não estiver lá, compile a partir do seu próprio disco e copie.",
-      "3. No menu HOME, segure R enquanto abre qualquer jogo e escolha ngb-switch.",
+      "3. No menu HOME, segure R enquanto abre qualquer jogo e escolha Ninja Gaiden Black.",
       "   Não abra pelo Álbum: ali ele não recebe memória suficiente.",
       "4. A primeira abertura se configura, pode reiniciar uma vez e prepara os shaders.",
       "5. Menu oculto: segure Menos e R por meio segundo.",

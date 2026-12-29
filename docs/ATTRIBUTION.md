@@ -43,10 +43,9 @@ FSR1" below, notice in `tools/ngbtool/templates/NOTICES.txt`). The other reuse i
 
 ## Browser installer (`site/`)
 All code, text and pictures in `site/` are original, made for this project, GPL-3.0-or-later, except the capture
-`site/src/art/player.webp` with its helper layer `player-layers.webp`, also seen in
-`site/public/preview.jpg`: the founder took it while playing, and the game
-artwork in it belongs to Koei Tecmo. The other pictures come from a small renderer written for this page. The disc and program
-readers follow this repository's own `tools/ngbtool` (`xiso.py`, `xbe.py`, `package.py`).
+`site/src/art/player.webp` with its cut-out figure `player-figure.webp`, also seen in
+`site/public/preview.jpg`: the founder took it while playing, and the game artwork in it belongs to Koei Tecmo. There are no
+other pictures. The disc and program readers follow this repository's own `tools/ngbtool` (`xiso.py`, `xbe.py`, `package.py`).
 
 | Source | URL | Version | Licence (as read) | Status | What was used |
 |---|---|---|---|---|---|

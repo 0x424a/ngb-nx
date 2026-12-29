@@ -1,5 +1,8 @@
 # Written by scripts/ before every build.
 /index.html
+/install/
+/menu/
+/status/
 /es/
 /ja/
 /pt-br/

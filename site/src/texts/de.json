@@ -1,11 +1,16 @@
 {
   "meta": {
-    "title": "Ninja Gaiden Black auf der Switch: Installer im Browser",
-    "description": "Bereite den inoffiziellen Switch-Port von Ninja Gaiden Black mit deiner eigenen Xbox-Disc vor, direkt im Browser. Nichts wird hochgeladen."
+    "site": "Ninja Gaiden Black für Nintendo Switch",
+    "title": "Ninja Gaiden Black auf der Nintendo Switch: Installer im Browser",
+    "description": "Bereite den inoffiziellen Port von Ninja Gaiden Black für Nintendo Switch mit deiner eigenen Xbox-Disc vor, direkt im Browser. Nichts wird hochgeladen.",
+    "menu": "Einstellungen, Tastenkombinationen und Steuerung des inoffiziellen Ports von Ninja Gaiden Black für Nintendo Switch, mit einer Kopie des versteckten Menüs zum Ausprobieren.",
+    "status": "Was geht, was noch fehlerhaft ist und was geplant ist im inoffiziellen Port von Ninja Gaiden Black für Nintendo Switch, mit Antworten auf häufige Fragen."
   },
   "nav": {
-    "skip": "Zum Installer springen",
+    "skip": "Zum Inhalt springen",
     "label": "Abschnitte der Seite",
+    "home": "Start",
+    "install": "Installieren",
     "program": "Programm",
     "copy": "SD-Karte",
     "menu": "Verstecktes Menü",
@@ -27,32 +32,15 @@
     "note": "Der Port ist noch in Entwicklung. Diese Seite bereitet alles vor außer dem Spielprogramm, das du selbst baust.",
     "noteLink": "Warum und wie",
     "noScript": "Der Installer braucht JavaScript. Die Anleitung unten geht auch ohne.",
-    "discAlt": "Karte der Dateien auf deiner Disc",
     "kicker": "Inoffizieller Port für Nintendo Switch",
     "shotAlt": "Aufnahme aus dem Spiel: Ein Ninja in Schwarz steht mit dem Rücken zu uns in einer rot leuchtenden Höhle, ein Schwert auf dem Rücken und eine gezackte Klinge in der Hand",
-    "shotCredit": "Aufnahme aus dem Spiel. Spielgrafik © Koei Tecmo."
+    "shotCredit": "Aufnahme aus dem Spiel. Spielgrafik © Koei Tecmo.",
+    "start": "Installation starten",
+    "checkTitle": "Prüfe deine Disc"
   },
   "about": {
     "title": "Kein Emulator. Das Spiel selbst, neu gebaut.",
-    "text": "Der Code auf deiner Disc wird vorab übersetzt und als Switch-Programm gebaut. Was du siehst und hörst, kommt von deiner eigenen Kopie.",
-    "facts": [
-      [
-        "Breitbild",
-        "16:9 oder das originale 4:3, mit eigenen Einstellungen für TV und Handheld."
-      ],
-      [
-        "60 oder 30 fps",
-        "Leichte Szenen erreichen 60. Volle Szenen zielen auf 30 und halten das noch nicht überall."
-      ],
-      [
-        "Zwei Renderer",
-        "Standard ist deko3d. Wenn er scheitert, nimmt der nächste Start Vulkan."
-      ],
-      [
-        "Ein verstecktes Menü",
-        "Grafik, Tasten, Cheats und Taktraten, ohne das Spiel zu verlassen."
-      ]
-    ]
+    "text": "Der Code auf deiner Disc wird vorab übersetzt und als Switch-Programm gebaut. Was du siehst und hörst, kommt von deiner eigenen Kopie."
   },
   "check": {
     "reading": "Deine Disc wird gelesen",
@@ -145,8 +133,8 @@
     "stepGet": "Den Port holen",
     "stepCheck": "Computer und Disc prüfen",
     "stepBuild": "Bauen und das Paket erstellen",
-    "closedTitle": "Der letzte Schritt ist noch nicht für alle offen",
-    "closedText": "Zum Bauen gehört auch eine Liste von Adressen für diese Ausgabe des Spiels, das „annotation set“. Sie ist nicht veröffentlicht. Auf jedem anderen Computer als dem des Entwicklers hört der Bau deshalb auf, bevor das Programm entsteht. Die Disc zu prüfen und die Karte vorzubereiten geht schon jetzt.",
+    "firstTitle": "Sei unter den Ersten, die es bauen",
+    "firstText": "Alles, was zum Bauen nötig ist, liegt jetzt im Repository, bis auf deine Disc. Bisher hat nur der Entwickler einen vollständigen Bau abgeschlossen. Aus einer frischen Kopie hat das noch niemand sonst bestätigt, rechne also mit dem einen oder anderen Problem. Berichte bitte, wie es lief.",
     "guide": "Vollständige Bauanleitung"
   },
   "copy": {
@@ -162,7 +150,7 @@
       ],
       "launch": [
         "Mit vollem Speicher öffnen",
-        "Halte im HOME-Menü R, während du irgendein Spiel öffnest. Wähle im Homebrew-Menü ngb-switch. Aus dem Album geöffnet bekommt es zu wenig Speicher."
+        "Halte im HOME-Menü R, während du irgendein Spiel öffnest. Wähle im Homebrew-Menü Ninja Gaiden Black. Aus dem Album geöffnet bekommt es zu wenig Speicher."
       ],
       "first": [
         "Den ersten Start abwarten",
@@ -305,7 +293,7 @@
       "Schwere Szenen schaffen keine 30 fps, und Bilder können ungleichmäßig kommen.",
       "Lange dunkle Formen ziehen sich durch Teile von Kapitel 2.",
       "Nur die US-Ausgabe wird unterstützt.",
-      "Heute kann nur der Entwickler einen Bau abschließen."
+      "Außer dem Entwickler hat noch niemand einen vollständigen Bau aus einer frischen Kopie bestätigt."
     ],
     "planned": "Geplant",
     "plannedList": [
@@ -369,7 +357,7 @@
     "creditsText": "Der Port baut auf öffentlicher Arbeit auf: von gamboozino (ngbrecomp), sp00nznet (xboxrecomp), den Projekten xemu und Cxbx-Reloaded, devkitPro und switchbrew, PalindromicBreadLoaf (NXVK) und AMD (FSR 1). Die Idee eines Installers im Browser stammt von nfsmw-nx von StevensND.",
     "allCredits": "Alle Quellen und Lizenzen",
     "license": "Freie Software unter GPL-3.0 oder neuer.",
-    "art": "Die Aufnahme oben hat der Autor des Projekts beim Spielen gemacht; ihre Grafik gehört Koei Tecmo. Alle anderen Bilder auf dieser Seite sind eigene Arbeit."
+    "art": "Die Aufnahmen aus dem Spiel hat der Autor des Projekts beim Spielen gemacht; ihre Grafik gehört Koei Tecmo."
   },
   "install": {
     "lines": [
@@ -380,7 +368,7 @@
       "",
       "1. Die Dateien gehören auf die oberste Ebene der SD-Karte, in switch/ngb-nx.",
       "2. Fehlt ngb-switch.nro, baue sie aus deiner eigenen Disc und kopiere sie dorthin.",
-      "3. Halte im HOME-Menü R, während du ein Spiel öffnest, und wähle ngb-switch.",
+      "3. Halte im HOME-Menü R, während du ein Spiel öffnest, und wähle Ninja Gaiden Black.",
       "   Nicht aus dem Album starten: Dort bekommt es zu wenig Speicher.",
       "4. Der erste Start richtet alles ein, startet vielleicht neu und bereitet Shader vor.",
       "5. Verstecktes Menü: Minus und R eine halbe Sekunde halten.",

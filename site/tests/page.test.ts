@@ -5,11 +5,13 @@ import { DICTIONARIES } from '../src/content/dictionary.ts';
 import { LANGUAGES } from '../src/content/languages.ts';
 import { MENU } from '../src/content/menu.ts';
 import { renderPage } from '../src/content/page.ts';
+import { OLD_SECTIONS, PAGES, pathOf, upFrom } from '../src/content/pages.ts';
 import { formatBytes, formatTime, TimeLeft } from '../src/ui/format.ts';
-import { pickLanguage, shellPath } from '../src/ui/guide.ts';
+import { shellPath } from '../src/ui/guide.ts';
+import { pickLanguage } from '../src/ui/language.ts';
 import { next, type State } from '../src/ui/state.ts';
 
-const facts = { version: '1.2.3', repository: 'https://github.com/0x424a/ngb-switch', address: 'https://example.org/' };
+const facts = { version: '1.2.3', repository: 'https://github.com/0x424a/ngb-nx', address: 'https://example.org/' };
 
 /** Every text of a dictionary with its path. */
 function texts(value: unknown, path = ''): [string, string][] {
@@ -29,11 +31,18 @@ describe('languages', () => {
         expect(holes(text), path).toBe(holes(english[i]![1]));
       });
     });
-    it(`${code} renders a page without holes or unescaped text`, () => {
-      const page = renderPage(code, facts);
-      expect(page).toContain(`<html lang="${code}">`);
-      expect(page.replace(/<script type="application\/json".*?<\/script>/s, '')).not.toMatch(/undefined|\[object|\{\w+\}/);
-      expect(page).toContain('connect-src &#39;none&#39;');
+    it(`${code} renders every page without holes or unescaped text`, () => {
+      for (const { id } of PAGES) {
+        const page = renderPage(code, id, facts);
+        expect(page).toContain(`<html lang="${code}" data-page="${id}">`);
+        expect(page.replace(/<script type="application\/json".*?<\/script>/s, '')).not.toMatch(/undefined|\[object|\{\w+\}/);
+        expect(page).toContain('connect-src &#39;none&#39;');
+        for (const tag of [/<title>(.*?)<\/title>/, /name="description" content="(.*?)"/]) {
+          const text = tag.exec(page)![1]!;
+          expect(text).toContain('Ninja Gaiden Black');
+          expect(text).toContain('Nintendo Switch');
+        }
+      }
     });
   }
   it('follows the browser once, then the choice', () => {
@@ -42,6 +51,29 @@ describe('languages', () => {
     expect(pickLanguage(['ko', 'fr-CA'], null)?.code).toBe('fr');
     expect(pickLanguage(['es'], 'en')?.code).toBe('en');
     expect(pickLanguage(['ko'], null)).toBeNull();
+  });
+});
+
+describe('addresses', () => {
+  const everywhere = LANGUAGES.flatMap((l) => PAGES.map((p) => [l.code, p.id, pathOf(l, p)] as const));
+  it('links only to pages and sections that exist', () => {
+    const pages = new Map(everywhere.map(([code, id, path]) => [path, renderPage(code, id, facts)]));
+    for (const [path, page] of pages) {
+      for (const [, href] of page.matchAll(/href="([.#][^"]*)"/g)) {
+        const to = new URL(href!, `https://site/${path}`);
+        const target = pages.get(to.pathname.slice(1));
+        expect(target, `${path} -> ${href}`).toBeDefined();
+        if (to.hash) expect(target, `${path} -> ${href}`).toContain(`id="${to.hash.slice(1)}"`);
+      }
+    }
+    for (const address of Object.values(OLD_SECTIONS)) {
+      const [path, id] = address.split('#');
+      if (id) expect(pages.get(path!)).toContain(`id="${id}"`);
+      else expect(pages.has(path!)).toBe(true);
+    }
+  });
+  it('climbs back to the root', () => {
+    expect(['', 'es/', 'es/install/'].map(upFrom)).toEqual(['./', '../', '../../']);
   });
 });
 
@@ -62,7 +94,7 @@ describe('the menu copy', () => {
 });
 
 describe('installer states', () => {
-  const report = { verdict: 'match', titleName: '', regions: [], version: 5, sha256: '', files: 1, bytes: 1, marks: [], imageBytes: 1 } as const;
+  const report = { verdict: 'match', titleName: '', regions: [], version: 5, sha256: '', files: 1, bytes: 1, imageBytes: 1 } as const;
   const walk = (...moves: Parameters<typeof next>[1][]) => moves.reduce<State>((s, m) => next(s, m, 'x.nro'), { at: 'idle' });
   const game = { do: 'reply', reply: { type: 'game', report } } as const;
   const fault = { do: 'reply', reply: { type: 'fault', code: 'noRoom', detail: '' } } as const;
