@@ -127,7 +127,7 @@ const command = (d: Dictionary, title: string, id: string, text: string): Markup
 const program = (d: Dictionary, facts: SiteFacts, repo: (path: string) => string): Markup => {
   const values = { repository: facts.repository, disc: DEFAULT_DISC };
   return html`<section class="program" id="program" aria-labelledby="program-title">
-<div class="banner">${art('forge', 1800, 900)}<div class="wrap"><h2 id="program-title">${d.program.title}</h2><p class="big">${d.program.text}</p></div></div>
+<div class="banner"><div class="wrap"><h2 id="program-title">${d.program.title}</h2><p class="big">${d.program.text}</p></div>${art('forge', 1800, 900)}</div>
 <div class="wrap split">
 <div>
 <h3>${d.program.needs}</h3>

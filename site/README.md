@@ -16,13 +16,17 @@ npx playwright install && npm run e2e
 | `src/core` | Disc and program readers, SD layout, zip writer | Nothing from the browser |
 | `src/adapters` | Files, folders and storage of the browser | `core` |
 | `src/app` | The worker and its messages | `core`, `adapters` |
-| `src/content` | Page template, menu and control data, drawings | `texts` |
+| `src/content` | Page template, menu and control data, small drawings | `texts` |
+| `src/art` | The pictures (see below) | |
 | `src/texts` | Every word, one JSON file per language | |
 | `src/ui` | States, views and small behaviours | everything above |
 | `scripts` | Takes hashes, settings and version from this repository and writes the pages | |
 
 - **Add a language:** copy `src/texts/en.json`, translate it, and add it to `src/content/languages.ts` and
   `dictionary.ts`. The compiler and `tests/page.test.ts` find missing texts.
+- **Pictures:** `player.webp` is the author's own capture of the game, credited on the page and the only game picture
+  allowed here (`AGENTS.md`). `player-layers.webp` holds the same cave without the figure, and the figure's outline, so
+  `src/ui/live-shot.ts` can put smoke behind it. The temple, forge, card and path are original renders.
 - **Large files:** discs are read in 4 MB pieces in a worker and written straight to the card, a chosen file or the
   browser's private storage, never held in memory. Only an update may be packed in memory, up to 300 MB.
 - **Same rules as `tools/ngb`:** the tests compare the readers and the layout with `tools/ngbtool`.

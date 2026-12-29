@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-.band { padding-block: clamp(4.5rem, 9vw, 9rem); }
+.band { padding-block: clamp(3.5rem, 6vw, 6.5rem); }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(2.5rem, 6vw, 7rem); align-items: start; }
 .intro { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1.4rem clamp(2rem, 6vw, 7rem); align-items: end; margin-bottom: clamp(2.2rem, 5vw, 4.5rem); }
 .intro .big { margin-top: 0; }
@@ -9,8 +9,10 @@
 
 /* The forge */
 .program { padding-bottom: clamp(4.5rem, 9vw, 9rem); }
-.banner { position: relative; isolation: isolate; min-height: max(44vw, 34rem); padding-top: clamp(4rem, 7vw, 8rem); margin-bottom: clamp(1rem, 3vw, 3rem); }
-.banner .art { position: absolute; inset: 0; z-index: -1; height: 100%; object-position: 30% 100%; mask: linear-gradient(#0000, #000 26% 74%, #0000); }
+/* The words stand in the dark upper part of the picture, above the blade. */
+.banner { position: relative; isolation: isolate; padding-top: clamp(4rem, 7vw, 8rem); margin-bottom: clamp(-3rem, -2vw, -1rem); }
+.banner .art { position: relative; z-index: -1; aspect-ratio: 2; margin-top: -15vw; object-position: 26% 60%; mask: linear-gradient(#0000, #000 30% 76%, #0000); }
+@media (max-width: 860px) { .banner .art { aspect-ratio: 1.25; margin-top: -26vw; } }
 .plain { margin-top: .8rem; max-width: 52ch; }
 .plain li { padding: .7rem 0; border-top: 1px solid var(--edge); }
 .seal { margin-top: 2.2rem; padding: 1.4rem 1.6rem 1.6rem; background: linear-gradient(100deg, #6d1208, #3a0a07); border-inline-start: 5px solid var(--ember); }
@@ -31,7 +33,7 @@
 .steps li { counter-increment: step; display: grid; grid-template-columns: 4.4rem 1fr; column-gap: .8rem; padding: 1.3rem 0; border-top: 1px solid var(--edge); }
 .steps li::before { content: counter(step); grid-row: span 2; font: 400 3.1rem/.95 var(--display); color: var(--ember); }
 .steps p { margin-top: .35rem; max-width: 52ch; }
-.card-art { mask: radial-gradient(closest-side, #000 62%, #0000); scale: 1.16; }
+.card-art { width: calc(100% + var(--gutter) * 1.6); max-width: none; margin-inline: calc(var(--gutter) * -.8); mask: linear-gradient(90deg, #0000, #000 16% 84%, #0000), linear-gradient(#0000, #000 14% 80%, #0000); mask-composite: intersect; }
 .sd { position: relative; max-width: 38rem; margin: 1.5rem auto 0; padding: 1.6rem 1.8rem 1.4rem; background: var(--soot); border: 1px solid var(--edge); clip-path: polygon(0 0, calc(100% - 2.6rem) 0, 100% 2.6rem, 100% 100%, 0 100%); }
 .sd figcaption { font: 800 1.9em/1 var(--narrow); }
 .sd .path { margin: .5rem 0 .8rem; font: 500 .95rem/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--ash); }
@@ -66,7 +68,7 @@
 .answers [open] summary::after { content: '−'; }
 .answers p { max-width: 58ch; padding-bottom: 1.4rem; }
 
-footer { position: relative; isolation: isolate; padding: clamp(4rem, 8vw, 7rem) 0 clamp(17rem, 40vw, 44rem); overflow: clip; }
+footer { position: relative; isolation: isolate; padding: clamp(4rem, 8vw, 7rem) 0 max(24rem, 40vw); overflow: clip; }
 footer .art { position: absolute; inset: auto 0 0; z-index: -1; height: max(41.67vw, 24rem); object-position: 68% 100%; mask: linear-gradient(#0000, #000 45%); }
 footer h2 { font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.8rem); }
 footer p { max-width: 60ch; margin-top: 1rem; }

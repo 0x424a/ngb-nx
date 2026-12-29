@@ -11,7 +11,7 @@ const SCREENS = [[320, 568], [360, 740], [390, 844], [600, 960], [768, 1024], [8
 const stickingOut = (page: Page) =>
   page.evaluate(() => {
     const width = document.documentElement.clientWidth;
-    const inScroller = (e: Element) => e.closest('pre, .scroll, .snow, .land, .horizon, .disc, h1, .skip') !== null;
+    const inScroller = (e: Element) => e.closest('pre, .scroll, .scene, .temple, .embers, .disc, .art, h1, .kicker, .skip') !== null;
     return [...document.querySelectorAll('body *')]
       .filter((e) => !inScroller(e) && e.getClientRects().length > 0)
       .filter((e) => { const r = e.getBoundingClientRect(); return r.right > width + 1 || r.left < -1; })
@@ -52,15 +52,23 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
   });
 }
 
+test('the capture stays in place when motion or WebGL is off', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const capture = page.locator('.shot img');
+  await expect(capture).toBeVisible();
+  expect(await capture.evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth)).toBe(1600);
+  await expect(page.locator('.live')).toHaveCSS('opacity', '0');
+});
+
 test('the picture for link previews', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 630 });
   await page.goto('/');
   // Styles set from a test, because the page's policy refuses added style sheets.
   await page.evaluate(() => {
-    for (const e of document.querySelectorAll<HTMLElement>('.top nav, .languages, #stage, .note, .hub')) e.style.visibility = 'hidden';
-    document.querySelector<HTMLElement>('.front')!.style.paddingTop = '9rem';
+    for (const e of document.querySelectorAll<HTMLElement>('.top nav, .languages, #stage, .lede, .note, .credit')) e.style.visibility = 'hidden';
   });
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(2500);
   await expect(page.locator('h1')).toBeVisible();
   await page.screenshot({ path: 'shots/preview.png', type: 'png' });
 });

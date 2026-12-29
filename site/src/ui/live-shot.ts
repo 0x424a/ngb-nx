@@ -33,14 +33,14 @@ void main() {
   wall *= mix(1., fire, min(1., glow * 1.5));
   vec2 wind = vec2(-time * .045, time * .022);
   float drift = smoke(at * vec2(4.6, 3.1) + wind + 1.1 * smoke(at * 2.7 - wind * .7));
-  float veil = smoothstep(.40, .78, drift);
+  float veil = smoothstep(.46, .82, drift);
   vec3 lit = mix(vec3(.085, .026, .034), vec3(.86, .22, .07) * fire, min(1., glow * 1.25));
-  wall = mix(wall, lit, veil * (.22 + .5 * glow));
+  wall = mix(wall, lit, veil * (.10 + .42 * glow));
   vec3 man = texture2D(shot, near).rgb;
   man *= 1. + (fire - 1.) * .8 * smoothstep(.56, .40, at.x);
   vec3 c = mix(wall, man, figure(near));
   float low = smoothstep(.66, 1., at.y) * smoothstep(.38, .72, smoke(at * vec2(3.4, 5.) + wind * 1.6 + 20.));
-  c = mix(c, lit * .8, low * .55);
+  c = mix(c, lit * .8, low * .38);
   c += (hash(at * 913. + fract(time) * 7.) - .5) * .022;
   gl_FragColor = vec4(c, 1.);
 }`;

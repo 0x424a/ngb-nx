@@ -20,6 +20,7 @@
 .kicker::before { content: ''; width: 2.6rem; height: .55rem; background: var(--ember); transform: skewX(-38deg); }
 
 h1 { position: relative; width: fit-content; font-size: clamp(3rem, min(7.4vw, 14svh), 10.5rem); line-height: .95; letter-spacing: -.01em; text-transform: uppercase; }
+:lang(ja) h1 { line-height: .95; }
 h1 .cut { display: none; }
 h1 span { padding-bottom: .06em; background: linear-gradient(#fff 8%, #f6e6d6 50%, #ffb585 88%, #ff8d52); background-clip: text; -webkit-background-clip: text; color: transparent; }
 h1 .whole { display: block; }
@@ -72,8 +73,9 @@ h1 .whole { display: block; }
 [data-hover-drop] .hub { font-size: 0; }
 [data-hover-drop] .hub::after { content: attr(data-over); font-size: clamp(1.1rem, calc(var(--size) * .055), 2.6rem); }
 
-/* Everything after the first choice happens on this panel. */
-.hero:has(.slip) :is(.lede, .note) { display: none; }
+/* Everything after the first choice happens on this panel, in place of the title. */
+.js .hero:has(.slip) :is(h1, .kicker, .tagline, .lede, .note, .credit) { display: none; }
+.js .hero:has(.slip) #stage { margin-top: 0; }
 .slip {
   width: min(100%, 40rem); padding: clamp(1.2rem, 2.4vw, 2rem); background: rgb(17 12 15 / .94); border: 1px solid var(--edge); border-inline-start: 5px solid var(--ember);
   box-shadow: 0 1.6rem 4rem #000; animation: lay .45s cubic-bezier(.16, 1, .3, 1);
@@ -120,7 +122,6 @@ select, input[type='text'] { width: 100%; min-height: 2.9rem; padding: .5rem .7r
   .actions .button { flex: 1 1 14rem; }
   .disc { --size: min(74vw, 33svh); right: calc(50vw - var(--size) / 2); top: calc(4.8rem + var(--size) / 2); }
   .hero:has(.slip) .scene { opacity: .2; }
-  .hero:has(.slip) :is(h1, .kicker, .tagline) { display: none; }
   .hero:has(.slip) { padding-top: calc(6.6rem + min(74vw, 33svh)); }
   .credit { inset-inline: var(--gutter); max-width: none; text-align: start; }
 }
