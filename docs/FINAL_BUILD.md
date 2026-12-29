@@ -80,7 +80,7 @@ machine. An NXVK image built before this change has no glslang: rebuild it, or i
 
 ```
 ~/ngb-local/disc/NGB.iso      your dump, outside the repository, never copied into it
-~/ngb-local/annotations/      the local annotation sets (section 4)
+~/ngb-local/annotations/      optional: your own copy of an annotation set (section 4)
 ~/ngb-local/build/            created by ngb build (work folder, logs, SD folder)
 ~/ngb-local/cache/            the pinned recompiler
 ```
@@ -101,32 +101,35 @@ tools/ngb verify-input ~/ngb-local/disc/NGB.iso # hashes default.xbe and reads i
 3 hash list not populated, 2 error. The input is a positional path (there is no `--input` here). The NTSC-U row of
 [known-hashes.md](known-hashes.md) is populated, so a correct dump says `MATCH`.
 
-## 4. Local annotations (required)
+## 4. The annotation set (required)
 
-The build needs the annotation set for your input. The reviewed ones live in `annotations/` in the repository. The
-addresses found on the host boot harness that are not reviewed yet (the fiber hook, ADR 0023) live **only on your
-machine**, in `~/ngb-local/annotations/<set>/` (for the NTSC-U v5 disc, `ntsc-u-5`: `hooks.json`,
-`icall_targets.json`, `target.json`). Point the build at that folder:
+The build needs the annotation set for your input: a short list of addresses, with no code or data from the game
+([annotations/](../annotations/README.md)). The set for the NTSC-U v5 disc, `ntsc-u-5`, is in this repository and is used
+by default, so there is nothing to set up. The `lint-annotations` stage prints `annotation set ...: N file(s) ok` when it
+is picked up.
+
+To try your own entries, copy the set outside the repository and point the build at the folder that holds the copy:
 
 ```sh
+mkdir -p ~/ngb-local/annotations
+cp -R annotations/ntsc-u-5 ~/ngb-local/annotations/
 export NGB_ANNOTATIONS_ROOT="$HOME/ngb-local/annotations"
 ```
 
-Without it the build looks in the repository's `annotations/`. A game NRO or console package is **never** produced
-without an annotation set for the input (PKG-6): `ngb install`, `ngb package --package-dir` and the `switch-build`
-stage exit non-zero (5, "refused") when `NGB_ANNOTATIONS_ROOT` is unset, or the set is missing or empty. The console
-package rc1 was built that way, the lift ran on the toolkit's own discovery and crashed with SIGBUS 0.26 s after boot.
-The check runs at the `lint-annotations` stage, before the hours of discover and lift. The set's name and a hash of its
-files (never their contents) go into `state.json` and into `MANIFEST.json` (`provenance.annotation_set`).
+While that variable is set, the repository's set is not used. Unset it to go back.
+
+A game NRO or console package is **never** produced without an annotation set for the input (PKG-6): `ngb install`,
+`ngb package --package-dir` and the `switch-build` stage exit non-zero (5, "refused") when the set is missing or empty. The
+console package rc1 was built that way, the lift ran on the toolkit's own discovery and crashed with SIGBUS 0.26 s after
+boot. The check runs at the `lint-annotations` stage, before the hours of discover and lift. The set's name and a hash of
+its files (never their contents) go into `state.json` and into `MANIFEST.json` (`provenance.annotation_set`).
 `ngb build --allow-no-annotations` is a developer escape for the synthetic lift; a console package is refused whatever
 flag was used. `--annotation-set <name>` names the set when the input is not in `known-hashes.md`
-(with `--accept-unknown`). The `lint-annotations` stage prints `annotation set ...: N file(s) ok` when it is picked up.
-These files hold addresses only; still keep them out of the repository.
+(with `--accept-unknown`).
 
 ## 5. Build
 
 ```sh
-export NGB_ANNOTATIONS_ROOT="$HOME/ngb-local/annotations"
 export NGB_BUILD_JOBS=2        # about 2 GB of VM memory per job; use 1 if the compiler is killed
 
 tools/ngb build --input ~/ngb-local/disc/NGB.iso --dry-run    # plan only; reads headers, writes nothing
@@ -238,7 +241,6 @@ sync && diskutil eject /Volumes/SWITCHSD
 ### The console package (recommended for a test on the Switch)
 
 ```sh
-export NGB_ANNOTATIONS_ROOT="$HOME/ngb-local/annotations"
 tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir "<a folder outside any repository>" --vulkan
 ```
 
@@ -383,7 +385,7 @@ with `gh run list --workflow bench.yml --branch main --limit 1`).
 | `buildx` is unknown or the NXVK build fails on `COPY` | `brew install docker-buildx` and add the plugin directory to `~/.docker/config.json` (section 1). |
 | compiler `Killed`, exit 137, in `switch-build.log` | Out of VM memory. Raise `--memory`, or `NGB_BUILD_JOBS=1`, then re-run (it resumes at `switch-build`). |
 | "not wired yet" / "not implemented yet" (exit 6) | Your checkout is older than the stage. `git pull`, run again. |
-| `lint-annotations` says no annotation set for this input | `NGB_ANNOTATIONS_ROOT` is not set in this shell, or the set name does not match; `ls ~/ngb-local/annotations`. |
+| `lint-annotations` says no annotation set for this input | `NGB_ANNOTATIONS_ROOT` points at a folder without the set: `unset NGB_ANNOTATIONS_ROOT`. Or your disc is a release that has no set yet ([known-hashes.md](known-hashes.md)). |
 | `UNKNOWN INPUT` (exit 1) or `UNVERIFIED` (exit 3) | Not the supported release, or a damaged dump. Re-dump, or `--accept-unknown` at your own risk. |
 | "refusing --out ... inside the ngb-switch repository" (exit 5) | Use `--out ~/ngb-local/build` or another folder outside any repository. |
 | "another `ngb build` (pid N) is using ..." | Wait, or use another `--out`. |

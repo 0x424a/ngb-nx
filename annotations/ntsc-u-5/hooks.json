@@ -1,0 +1,135 @@
+[
+ {
+  "va": "0x0032A293",
+  "symbol": "SwitchToFiber",
+  "hook": "ngb_xapi_SwitchToFiber",
+  "fallback": true,
+  "note": "local harness feedback: XAPI fiber switch, runtime host fibers"
+ },
+ {
+  "va": "0x0035C170",
+  "symbol": "MovieColourConvert",
+  "hook": "ngb_mv_colour_hook",
+  "fallback": true,
+  "note": "ADR 0037 movie kernel: colour conversion"
+ },
+ {
+  "va": "0x00366310",
+  "symbol": "MovieIntraBlock",
+  "hook": "ngb_mv_intra_hook",
+  "fallback": true,
+  "note": "ADR 0037 movie kernel: intra block coefficients"
+ },
+ {
+  "va": "0x00369D50",
+  "symbol": "MovieInterBlock",
+  "hook": "ngb_mv_inter_hook",
+  "fallback": true,
+  "note": "ADR 0037 movie kernel: non-intra block coefficients"
+ },
+ {
+  "va": "0x003600F0",
+  "symbol": "MovieIdct",
+  "hook": "ngb_mv_idct_hook",
+  "fallback": true,
+  "note": "ADR 0037 movie kernel: IDCT"
+ },
+ {
+  "va": "0x003C2930",
+  "symbol": "MovieReconIntra",
+  "hook": "ngb_mv_recon_intra_hook",
+  "fallback": true,
+  "note": "ADR 0037 movie kernel: intra reconstruction"
+ },
+ {
+  "va": "0x003C2BE0",
+  "symbol": "MovieReconInter",
+  "hook": "ngb_mv_recon_inter_hook",
+  "fallback": true,
+  "note": "ADR 0037 movie kernel: inter reconstruction"
+ },
+ {
+  "va": "0x003C2EC0",
+  "symbol": "MovieReconBidir",
+  "hook": "ngb_mv_recon_bidir_hook",
+  "fallback": true,
+  "note": "ADR 0037 movie kernel: bidirectional reconstruction"
+ },
+ {
+  "va": "0x003C3E30",
+  "symbol": "MoviePredHalfHV",
+  "hook": "ngb_mv_pred_hv_hook",
+  "fallback": true,
+  "note": "ADR 0037 movie kernel: half-pel prediction hv"
+ },
+ {
+  "va": "0x003C40A0",
+  "symbol": "MoviePredCopy",
+  "hook": "ngb_mv_pred_copy_hook",
+  "fallback": true,
+  "note": "ADR 0037 movie kernel: full-pel prediction"
+ },
+ {
+  "va": "0x003C4000",
+  "symbol": "MoviePredHalfH",
+  "hook": "ngb_mv_pred_h_hook",
+  "fallback": true,
+  "note": "ADR 0037 movie kernel: half-pel prediction h"
+ },
+ {
+  "va": "0x003C3F50",
+  "symbol": "MoviePredHalfV",
+  "hook": "ngb_mv_pred_v_hook",
+  "fallback": true,
+  "note": "ADR 0037 movie kernel: half-pel prediction v"
+ },
+ {
+  "va": "0x003C3CA0",
+  "symbol": "MovieMbIntra",
+  "hook": "ngb_mv_mb_intra_hook",
+  "fallback": true,
+  "note": "ADR 0037 macroblock kernel: intra macroblock coefficients and IDCT stage"
+ },
+ {
+  "va": "0x003C3D90",
+  "symbol": "MovieMbInter",
+  "hook": "ngb_mv_mb_inter_hook",
+  "fallback": true,
+  "note": "ADR 0037 macroblock kernel: non-intra macroblock coefficients and IDCT stage"
+ },
+ {
+  "va": "0x003C36F0",
+  "symbol": "MovieMbReconIntra",
+  "hook": "ngb_mv_mb_recon_intra_hook",
+  "fallback": true,
+  "note": "ADR 0037 macroblock kernel: intra macroblock reconstruction"
+ },
+ {
+  "va": "0x003C3AB0",
+  "symbol": "MovieMbFwd",
+  "hook": "ngb_mv_mb_fwd_hook",
+  "fallback": true,
+  "note": "ADR 0037 macroblock kernel: forward prediction and reconstruction"
+ },
+ {
+  "va": "0x003C3B50",
+  "symbol": "MovieMbBwd",
+  "hook": "ngb_mv_mb_bwd_hook",
+  "fallback": true,
+  "note": "ADR 0037 macroblock kernel: backward prediction and reconstruction"
+ },
+ {
+  "va": "0x003C3BF0",
+  "symbol": "MovieMbBidir",
+  "hook": "ngb_mv_mb_bidir_hook",
+  "fallback": true,
+  "note": "ADR 0037 macroblock kernel: bidirectional prediction and reconstruction"
+ },
+ {
+  "va": "0x0036FDB8",
+  "symbol": "CrtFtol",
+  "hook": "ngb_hk_ftol_hook",
+  "fallback": true,
+  "note": "gameplay hot hook (PR #207): C runtime float-to-int64 helper"
+ }
+]

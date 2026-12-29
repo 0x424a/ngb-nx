@@ -1,0 +1,42 @@
+[
+ {
+  "start": "0x003D97C0",
+  "source": "feedback",
+  "note": "host boot harness icall-miss"
+ },
+ {
+  "start": "0x003D9DF3",
+  "source": "feedback",
+  "note": "host boot harness icall-miss"
+ },
+ {
+  "start": "0x003DE1EA",
+  "source": "feedback",
+  "note": "host boot harness icall-miss (USB class driver add-device)"
+ },
+ {
+  "start": "0x0031C660",
+  "source": "feedback",
+  "note": "host boot harness icall-miss (thread start)"
+ },
+ {
+  "start": "0x003DF85D",
+  "source": "feedback",
+  "note": "host boot harness icall-miss (USB XID class driver)"
+ },
+ {
+  "start": "0x003DEDF8",
+  "source": "feedback",
+  "note": "host boot harness icall-miss (USB XID report completion)"
+ },
+ {
+  "start": "0x003C1560",
+  "source": "feedback",
+  "note": "host boot harness icall-miss (after first Start press)"
+ },
+ {
+  "start": "0x001B5EC0",
+  "source": "feedback",
+  "note": "host boot harness icall-miss (chapter load)"
+ }
+]

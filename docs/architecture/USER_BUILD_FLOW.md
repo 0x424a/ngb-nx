@@ -148,15 +148,15 @@ ordinals, library versions. Addresses and sizes only.
 ### 6. Annotations: available
 
 ```sh
-tools/ngb lint-annotations                          # every set under annotations/ (none yet: passes)
-tools/ngb lint-annotations annotations/ntsc-u-v1    # one set
+tools/ngb lint-annotations                          # every set under annotations/
+tools/ngb lint-annotations annotations/ntsc-u-5     # one set
 ```
 
 Validates the seven files of RECOMP_PIPELINE.md §3 with closed schemas: unknown keys rejected, addresses as `"0x…"`
 strings of at most 8 hex digits, bounded integers, short single-line text with no long hex or base64 runs, no
 duplicate addresses, and no function list dense enough to be a per-instruction listing. It needs no disc, network
-or toolchain, so CI can run it. In `ngb build` it lints the set named after the known-hashes row the input matched
-(for example `annotations/ntsc-u-v1/`); with no set yet it notes that and continues.
+or toolchain, and CI runs it. In `ngb build` it lints the set named after the known-hashes row the input matched
+(for example `annotations/ntsc-u-5/`). A build of the game stops here when the input has no set (PKG-6).
 
 ### 7. Discover: available
 
