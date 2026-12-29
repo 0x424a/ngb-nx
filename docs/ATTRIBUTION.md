@@ -42,10 +42,11 @@ FSR1" below, notice in `tools/ngbtool/templates/NOTICES.txt`). The other reuse i
 | hacBrewPack v3.05 | https://github.com/rlaphoenix/hacBrewPack/tree/745b16ecfc9ce055743067d200572204cb2aac6c | `745b16ecfc9c` | GPL-2.0 (LICENSE) | Fetched and built from source on the user's machine, run as a separate program, never vendored or distributed | Packs the forwarder inputs into an NSP with the user's own prod.keys |
 
 ## Browser installer (`site/`)
-All code, text and pictures in `site/` are original, made for this project, GPL-3.0-or-later, except the capture
-`site/src/art/player.webp` with its cut-out figure `player-figure.webp`, also seen in
-`site/public/preview.jpg`: the founder took it while playing, and the game artwork in it belongs to Koei Tecmo. There are no
-other pictures. The disc and program readers follow this repository's own `tools/ngbtool` (`xiso.py`, `xbe.py`, `package.py`).
+All code, text and pictures in `site/` are original, made for this project, GPL-3.0-or-later, except the captures in
+`site/src/art/` (`player.webp` with its cut-out figure `player-figure.webp`, `waterfall.webp` and `sword.webp`, with their
+`-small` copies), also seen in `site/public/preview.jpg`: the founder took them while playing, and the game artwork in
+them belongs to Koei Tecmo. There are no other pictures. The disc and program readers follow this repository's own
+`tools/ngbtool` (`xiso.py`, `xbe.py`, `package.py`).
 
 | Source | URL | Version | Licence (as read) | Status | What was used |
 |---|---|---|---|---|---|

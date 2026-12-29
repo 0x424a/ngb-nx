@@ -13,7 +13,10 @@ export const menuPage = ({ d, language }: PageContext): PageParts => ({
   title: `${d.nav.menu} | ${d.meta.site}`,
   description: d.meta.menu,
   data: { closed: d.menu.closed },
-  main: html`${cover('menu', d.menu.title, d.menu.text, [['screen', d.menu.pages], ['combos', d.menu.combosTitle], ['controls', d.nav.controls]])}
+  main: html`${cover({
+    capture: 'sword', alt: d.captures.sword, title: d.menu.title, text: d.menu.text,
+    sections: [['screen', d.menu.pages], ['combos', d.menu.combosTitle], ['controls', d.nav.controls]],
+  })}
 ${screen(d, language.code)}
 ${controls(d)}`,
 });

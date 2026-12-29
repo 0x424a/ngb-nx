@@ -10,7 +10,10 @@ export const status = (c: PageContext): PageParts => {
   return {
     title: `${d.nav.status} | ${d.meta.site}`,
     description: d.meta.status,
-    main: html`${cover('status', d.status.title, `${d.about.title} ${d.about.text}`, [['state', d.nav.status], ['help', d.help.title]])}
+    main: html`${cover({
+      capture: 'cave', alt: '', title: d.status.title, text: `${d.about.title} ${d.about.text}`,
+      sections: [['state', d.nav.status], ['help', d.help.title]],
+    })}
 ${state(c)}
 ${help(c)}`,
   };

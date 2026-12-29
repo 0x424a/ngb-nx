@@ -47,27 +47,28 @@
   .credit { right: calc(50vw + var(--w) * .1); font-size: .75rem; }
 }
 
-/* A cover shows one part of a capture beside the page's title. --fx is where the figure's middle stands. */
+/* A cover shows a capture beside the page's title: --w is its width, and the point --cx of it stands at --fx. */
 .cover { position: relative; isolation: isolate; container-type: inline-size; display: grid; align-items: end; min-height: clamp(27rem, 43vw, 44rem); padding: 8rem 0 clamp(2.2rem, 4vw, 4rem); overflow: clip; }
-.cover-art { position: absolute; inset: 0; z-index: -1; container-type: inline-size; max-width: 140rem; margin-inline: auto; overflow: hidden; }
-@media (min-width: 140rem) { .cover-art { mask: linear-gradient(90deg, #000 80%, #0000); } }
-.cover-art img { position: absolute; top: calc(var(--w) * var(--fy)); left: calc(var(--fx) - var(--w) * .507); width: var(--w); height: auto; mask: linear-gradient(90deg, #0000, #000 30%); }
+.cover-art { position: absolute; inset: 0; z-index: -1; container-type: inline-size; display: block; max-width: 140rem; margin-inline: auto; overflow: hidden; }
+@media (min-width: 140rem) { .cover-art { mask: linear-gradient(90deg, #0000, #000 14% 80%, #0000); } }
+.cover-art img { position: absolute; top: calc(var(--w) * var(--fy)); left: calc(var(--fx) - var(--w) * var(--cx)); width: var(--w); height: auto; mask: linear-gradient(90deg, #0000, #000 30%), linear-gradient(#000 70%, #0000); mask-composite: intersect; }
 .cover-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(23 11 20 / .8) 30%, #0000 64%), linear-gradient(#0000 72%, var(--night)), linear-gradient(rgb(23 11 20 / .7), #0000 26%); }
-.install-cover { --w: 88cqw; --fx: 76cqw; --fy: -.06; }
-.menu-cover { --w: 122cqw; --fx: 75cqw; --fy: -.1; }
-.status-cover { --w: 140cqw; --fx: 101cqw; --fy: -.24; }
-.cover .wrap > * { max-width: min(38rem, 52cqw); }
+.waterfall { --w: 100cqw; --cx: .66; --fx: 71cqw; --fy: -.1; }
+.sword { --w: 80cqw; --cx: .36; --fx: 53cqw; --fy: 0; }
+.cave { --w: 140cqw; --cx: .507; --fx: 101cqw; --fy: -.24; }
+.waterfall .cover-art::after { background: linear-gradient(90deg, rgb(23 11 20 / .86) 20%, rgb(23 11 20 / .56) 42%, #0000 60%), linear-gradient(#0000 76%, var(--night)), linear-gradient(rgb(23 11 20 / .8), #0000 22%); }
+.cover .wrap > * { max-width: min(38rem, 50cqw); }
 .cover .big { margin-top: 1.7rem; }
 .cover h1 { font-size: clamp(2.5rem, 1.4rem + 4.2vw, 6rem); line-height: 1.02; }
 .jump { display: flex; flex-wrap: wrap; gap: .3rem 1.8rem; margin-top: 1.6rem; font: 800 1.35em/1.2 var(--narrow); }
 .jump a { display: inline-block; padding-block: .5rem; }
 @media (max-width: 760px) {
   .cover { padding-top: min(80vw, 46svh); min-height: 0; }
-  .cover-art img { mask: none; }
+  .cover-art img { mask: linear-gradient(#000 62%, #0000 97%); mask-composite: add; }
   .cover-art { bottom: auto; height: min(108vw, 62svh); }
-  .cover-art::after { background: linear-gradient(rgb(23 11 20 / .5), #0000 30%), linear-gradient(#0000 46%, var(--night)); }
-  .install-cover { --w: 172cqw; --fx: 50cqw; --fy: 0; }
-  .menu-cover { --w: 215cqw; --fx: 52cqw; --fy: -.03; }
-  .status-cover { --w: 190cqw; --fx: 96cqw; --fy: -.01; }
+  .cover-art::after, .waterfall .cover-art::after { background: linear-gradient(rgb(23 11 20 / .76), #0000 30%), linear-gradient(#0000 46%, var(--night) 96%); }
+  .waterfall { --w: 205cqw; --fx: 58cqw; --fy: -.03; }
+  .sword { --w: 172cqw; --cx: .5; --fx: 50cqw; --fy: .06; }
+  .cave { --w: 190cqw; --fx: 96cqw; --fy: -.01; }
   .cover .wrap > * { max-width: none; }
 }

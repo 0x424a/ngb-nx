@@ -38,6 +38,10 @@
     "start": "Empezar la instalación",
     "checkTitle": "Comprueba tu disco"
   },
+  "captures": {
+    "waterfall": "Captura del juego: un ninja de azul ante un cañón estrecho, con una espada de mango rojo a la espalda y una cascada a la derecha",
+    "sword": "Captura del juego: un ninja de negro visto de espaldas bajo un cielo de tormenta, con una espada cuya hoja brilla"
+  },
   "about": {
     "title": "No es un emulador. Es el propio juego, reconstruido.",
     "text": "El código de tu disco se traduce de antemano y se compila como programa de Switch. Lo que ves y oyes sale de tu propia copia."

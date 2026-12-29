@@ -26,10 +26,12 @@ npx playwright install && npm run e2e
   site was one long page before 2026-12-29; `OLD_SECTIONS` there keeps links to its sections working.
 - **Add a language:** copy `src/texts/en.json`, translate it, and add it to `src/content/languages.ts` and
   `dictionary.ts`. The compiler and `tests/page.test.ts` find missing texts.
-- **Pictures:** `player.webp` is the author's own capture of the game, credited on the page and the only game picture
-  allowed here (`AGENTS.md`). `player-figure.webp` is the figure cut out of it, so
-  the title can stand between the figure and the cave. Every page shows its own part of the capture
-  (`src/styles/captures.css`). There are no other pictures and no animated scenes.
+- **Pictures:** `player.webp`, `waterfall.webp` and `sword.webp` are the author's own captures of the game, credited on the
+  page and the only game pictures allowed here (`AGENTS.md`). `player-figure.webp` is the figure cut out of the first, so
+  the title can stand between it and the cave. The `-small` files are for phones. `src/content/shell.ts` says which
+  page opens on which capture. There are no other pictures and no animated scenes.
+- **Logo:** `logo()` in `src/content/art.ts` is the name in blade cuts, drawn in code for this site; its first letter is
+  `public/icon.svg` and `icon-180.png`. It is not based on the game's own logo or lettering.
 - **Large files:** discs are read in 4 MB pieces in a worker and written straight to the card, a chosen file or the
   browser's private storage, never held in memory. Only an update may be packed in memory, up to 300 MB.
 - **Same rules as `tools/ngb`:** the tests compare the readers and the layout with `tools/ngbtool`.
