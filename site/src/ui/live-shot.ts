@@ -30,7 +30,7 @@ void main() {
   vec2 far = at + lean * .004 + heat * .0042 * smoothstep(.18, .8, glow), near = at + lean * .012;
   vec3 wall = mix(texture2D(shot, far).rgb, cave(far), smoothstep(.01, .12, figure(far)));
   float fire = 1. + .34 * (noise(vec2(time * 2.6, 1.)) - .5) + .22 * (noise(vec2(time * 7.5, 5.)) - .5);
-  wall *= mix(1., fire, min(1., glow * 1.5));
+  wall *= 1.1 * mix(1., fire, min(1., glow * 1.5));
   vec2 wind = vec2(-time * .045, time * .022);
   float drift = smoke(at * vec2(4.6, 3.1) + wind + 1.1 * smoke(at * 2.7 - wind * .7));
   float veil = smoothstep(.46, .82, drift);
