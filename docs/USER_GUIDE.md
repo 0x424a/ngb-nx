@@ -1,4 +1,4 @@
-# ngb-switch user guide
+# Ninja Gaiden Black for Nintendo Switch: user guide
 
 This guide takes you from your own *Ninja Gaiden Black* disc dump to a folder you copy to your Switch's SD card.
 Design details: [USER_BUILD_FLOW.md](architecture/USER_BUILD_FLOW.md) and [ADR 0010](adr/0010-user-build-driver.md).
