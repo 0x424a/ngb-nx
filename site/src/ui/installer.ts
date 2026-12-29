@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Joins the state machine, the views, the worker and the moon.
+// Joins the state machine, the views, the worker and the disc.
 
 import type { Request, Reply } from '../app/protocol.ts';
 import type { RuntimeTexts } from '../content/page.ts';
@@ -10,13 +10,13 @@ import { DEFAULT_CHOICES, type Choices } from '../core/settings.ts';
 import { askForCard, askForZip, canWriteToCard } from './destinations.ts';
 import { fromDrop, fromFolderPicker, fromImagePicker } from './files.ts';
 import { formatBytes, formatTime, TimeLeft } from './format.ts';
-import type { Moon } from './moon.ts';
+import type { DiscMap } from './disc-map.ts';
 import { next, type Move, type Place, type State } from './state.ts';
 import { view, ZIP_NAMES } from './views.ts';
 
 export class Installer {
   readonly #stage: HTMLElement;
-  readonly #moon: Moon;
+  readonly #disc: DiscMap;
   readonly #texts: RuntimeTexts;
   readonly #language: string;
   readonly #worker: Worker;
@@ -26,9 +26,9 @@ export class Installer {
   #timeLeft = new TimeLeft();
   #downloadUrl: string | null = null;
 
-  constructor(stage: HTMLElement, moon: Moon, texts: RuntimeTexts, language: string) {
+  constructor(stage: HTMLElement, disc: DiscMap, texts: RuntimeTexts, language: string) {
     this.#stage = stage;
-    this.#moon = moon;
+    this.#disc = disc;
     this.#texts = texts;
     this.#language = language;
     // Started now, not at the first click, so the page keeps working after the connection is cut.
@@ -68,7 +68,7 @@ export class Installer {
     }).text;
     const settings = this.#stage.querySelector<HTMLDetailsElement>('.settings');
     if (settings) settings.open = wasOpen;
-    this.#moon.show(state);
+    this.#disc.show(state);
     if (focus) this.#stage.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true });
     if (focus && this.#stage.getBoundingClientRect().top < 0) this.#stage.scrollIntoView({ block: 'center' });
     this.#stage.querySelector<HTMLAnchorElement>('[data-download]')?.click();
@@ -91,7 +91,7 @@ export class Installer {
     const bar = this.#stage.querySelector<HTMLElement>('.bar')!;
     bar.setAttribute('aria-valuenow', String(percent));
     bar.style.setProperty('--done', String(share));
-    this.#moon.progress(progress);
+    this.#disc.progress(progress);
   }
 
   #onReply(reply: Reply): void {

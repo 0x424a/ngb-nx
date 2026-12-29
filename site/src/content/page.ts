@@ -2,7 +2,7 @@
 // The whole page as HTML, one file per language. Everything a visitor should read is here, so the guide works
 // without scripts. src/ui brings the installer, the menu and the pad to life.
 
-import { horizon, landscape, mark, pad } from './art.ts';
+import { mark, pad } from './art.ts';
 import { COMMANDS, DEFAULT_DISC } from './commands.ts';
 import { CONTROLS, LAYOUT_IDS } from './controls.ts';
 import { DICTIONARIES, type Dictionary } from './dictionary.ts';
@@ -47,7 +47,7 @@ export function renderPage(code: LanguageCode, facts: SiteFacts): string {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${d.meta.title}</title>
 <meta name="description" content="${d.meta.description}">
-<meta name="theme-color" content="#0a2236">
+<meta name="theme-color" content="#08060a">
 <meta name="referrer" content="no-referrer">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${d.meta.title}">
@@ -59,7 +59,7 @@ export function renderPage(code: LanguageCode, facts: SiteFacts): string {
 ${LANGUAGES.map((l) => html`<link rel="alternate" hreflang="${l.code}" href="${absolute(l.page)}">`)}
 <link rel="alternate" hreflang="x-default" href="${facts.address}">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/src/styles/main.css">
+<link rel="stylesheet" href="/src/styles/main.css">${code === 'ja' && raw('\n<link rel="stylesheet" href="/src/styles/japanese.css">')}
 </head>
 <body>
 <a class="skip" href="#install">${d.nav.skip}</a>
@@ -74,6 +74,7 @@ ${(['program', 'copy', 'menu', 'controls', 'status', 'help'] as const).map((id) 
 </header>
 <main>
 ${hero(d)}
+${about(d)}
 ${program(d, facts, repo)}
 ${copy(d)}
 ${menu(d, code)}
@@ -90,16 +91,32 @@ ${footer(d, repo)}
   return page.text;
 }
 
+/** The game's name is the same in every language. */
+const GAME = raw('Ninja<br>Gaiden<br>Black');
+
 const hero = (d: Dictionary): Markup => html`<section class="hero" id="install" aria-labelledby="title">
-<canvas class="snow" aria-hidden="true"></canvas>
-<div class="disc" data-state="idle"><canvas class="moon" role="img" aria-label="${d.hero.discAlt}"></canvas><p class="hub" aria-hidden="true"></p></div>
-${landscape()}
+<div class="scene"><div class="shot"><img src="/src/art/player.webp" width="1600" height="1080" alt="${d.hero.shotAlt}" fetchpriority="high"><canvas class="live" aria-hidden="true"></canvas></div></div>
+<canvas class="embers" aria-hidden="true"></canvas>
+<div class="disc" data-state="idle"><canvas class="map" role="img" aria-label="${d.hero.discAlt}"></canvas><p class="hub" aria-hidden="true"></p></div>
 <div class="front">
-<h1 id="title"><span class="whole">${d.hero.title}</span><span class="cut upper" aria-hidden="true">${d.hero.title}</span><span class="cut lower" aria-hidden="true">${d.hero.title}</span></h1>
+<p class="kicker">${d.hero.kicker}</p>
+<h1 id="title"><span class="whole">${GAME}</span><span class="cut upper" aria-hidden="true">${GAME}</span><span class="cut lower" aria-hidden="true">${GAME}</span></h1>
+<p class="tagline">${d.hero.title}</p>
 <p class="lede">${d.hero.lede}</p>
 <div id="stage"><noscript><p class="slip">${d.hero.noScript}</p></noscript></div>
 <p class="note">${d.hero.note} <a href="#program">${d.hero.noteLink}</a></p>
 </div>
+<p class="credit">${d.hero.shotCredit}</p>
+</section>`;
+
+/** A decorative picture in two sizes. The words around it say everything it shows. */
+const art = (name: string, width: number, height: number, kind = ''): Markup =>
+  html`<img class="art ${kind}" src="/src/art/${name}.webp" srcset="/src/art/${name}-small.webp ${width / 2}w, /src/art/${name}.webp ${width}w" sizes="max(100vw, 60rem)" width="${width}" height="${height}" alt="" loading="lazy" decoding="async">`;
+
+const about = (d: Dictionary): Markup => html`<section class="about" aria-labelledby="about-title">
+<div class="temple" aria-hidden="true">${art('temple', 2400, 1350)}<img class="art bolt" src="/src/art/temple-bolt.webp" width="1200" height="675" alt="" loading="lazy" decoding="async"><canvas class="embers"></canvas></div>
+<div class="wrap"><h2 id="about-title">${d.about.title}</h2><p class="big">${d.about.text}</p>
+<ul class="facts">${d.about.facts.map(([name, text]) => html`<li><h3>${name}</h3><p>${text}</p></li>`)}</ul></div>
 </section>`;
 
 const command = (d: Dictionary, title: string, id: string, text: string): Markup => html`<div class="command">
@@ -109,10 +126,10 @@ const command = (d: Dictionary, title: string, id: string, text: string): Markup
 
 const program = (d: Dictionary, facts: SiteFacts, repo: (path: string) => string): Markup => {
   const values = { repository: facts.repository, disc: DEFAULT_DISC };
-  return html`<section class="band program" id="program" aria-labelledby="program-title"><div class="wrap split">
+  return html`<section class="program" id="program" aria-labelledby="program-title">
+<div class="banner">${art('forge', 1800, 900)}<div class="wrap"><h2 id="program-title">${d.program.title}</h2><p class="big">${d.program.text}</p></div></div>
+<div class="wrap split">
 <div>
-<h2 id="program-title">${d.program.title}</h2>
-<p class="big">${d.program.text}</p>
 <h3>${d.program.needs}</h3>
 <ul class="plain"><li>${d.program.needComputer}</li><li>${d.program.needTools}</li><li>${d.program.needSpace}</li></ul>
 <aside class="seal"><h3>${d.program.closedTitle}</h3><p>${d.program.closedText}</p></aside>
@@ -141,6 +158,7 @@ const copy = (d: Dictionary): Markup => {
 <ol class="steps">${Object.values(d.copy.steps).map(([title, text]) => html`<li><h3>${title}</h3><p>${text}</p></li>`)}</ol>
 </div>
 <div class="card-side">
+${art('card', 1500, 1000, 'card-art')}
 <figure class="sd"><figcaption>${d.copy.treeTitle}</figcaption>
 <p class="path">switch/ngb-nx/</p>
 <dl>${rows.map(([name, text, kind]) => html`<div class="${kind}"><dt>${name}</dt><dd>${text}</dd></div>`)}</dl></figure>
@@ -164,12 +182,12 @@ const menu = (d: Dictionary, code: LanguageCode): Markup => {
 <div class="intro"><h2 id="menu-title">${d.menu.title}</h2><p class="big">${d.menu.text}</p>
 <button type="button" class="hold" hidden>${keys(COMBOS.menu)}<span>${d.menu.hold}</span></button></div>
 <div class="console">
-<div class="osd" role="group" aria-label="${d.menu.screen}">
+<div class="handheld"><div class="osd" role="group" aria-label="${d.menu.screen}">
 <p class="osd-title"><span>${l ? 'Ajustes de ngb-switch' : 'ngb-switch settings'}</span></p>
 <div class="tabs" role="tablist" aria-label="${d.menu.pages}">${MENU.map((p, i) => html`<button type="button" role="tab" id="tab-${p.id}" aria-controls="page-${p.id}" aria-selected="${String(i === 0)}">${p.name[l]}</button>`)}</div>
 ${MENU.map((p, i) => html`<ul class="rows" role="tabpanel" tabindex="0" id="page-${p.id}" aria-labelledby="tab-${p.id}"${i ? raw(' data-idle') : ''}>${p.rows.map(row)}</ul>`)}
 <p class="legend"><span class="now">+ ${d.menu.now}</span> <span class="later">! ${d.menu.later}</span></p>
-</div>
+</div></div>
 <div class="explain">
 <p class="try" hidden>${d.menu.try}</p>
 ${MENU.map((p, i) => html`<div data-explains="page-${p.id}"${i ? raw(' data-idle') : ''}><h3>${p.name[l]}</h3>
@@ -211,7 +229,7 @@ const help = (d: Dictionary, facts: SiteFacts): Markup => html`<section class="b
 </div></section>`;
 
 const footer = (d: Dictionary, repo: (path: string) => string): Markup => html`<footer>
-<div class="wrap split"><div><h2>${d.legal.title}</h2><p>${d.legal.text}</p><p>${d.legal.data}</p><p>${d.legal.homebrew}</p></div>
+${art('path', 2400, 1000)}
+<div class="wrap split"><div><h2>${d.legal.title}</h2><p>${d.legal.text}</p><p>${d.legal.data}</p><p>${d.legal.art}</p><p>${d.legal.homebrew}</p></div>
 <div><h3>${d.legal.credits}</h3><p>${d.legal.creditsText}</p>
-<p><a href="${repo('docs/ATTRIBUTION.md')}">${d.legal.allCredits}</a><br><a href="${repo('LICENSE')}">${d.legal.license}</a></p></div></div>
-${horizon()}</footer>`;
+<p><a href="${repo('docs/ATTRIBUTION.md')}">${d.legal.allCredits}</a><br><a href="${repo('LICENSE')}">${d.legal.license}</a></p></div></div></footer>`;

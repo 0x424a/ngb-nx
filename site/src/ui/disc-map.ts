@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The moon that is also the disc. Once a disc is read, every file is drawn where it lies on it, and the part already
-// packed lights up.
+// The disc. Once it is read, every file is drawn where it lies on it, and the part already packed glows.
 
 import type { DiscMark } from '../app/protocol.ts';
 import type { RuntimeTexts } from '../content/page.ts';
@@ -12,9 +11,9 @@ const INNER = 0.36;
 const OUTER = 0.965;
 const TURN = Math.PI * 2;
 const START = -Math.PI / 2;
-const COLOURS = { paper: '#fff3d0', shade: '#f0dcae', groove: 'rgb(94 84 58 / .13)', file: 'rgb(47 95 127 / .42)', lit: '#e2452c' };
+const COLOURS = { top: '#241a1d', foot: '#0c080a', groove: 'rgb(255 176 120 / .10)', file: 'rgb(255 150 90 / .36)', lit: '#ff6a2b' };
 
-export class Moon {
+export class DiscMap {
   readonly #box: HTMLElement;
   readonly #canvas: HTMLCanvasElement;
   readonly #hub: HTMLElement;
@@ -79,8 +78,8 @@ export class Moon {
     g.clearRect(0, 0, r * 2, r * 2);
     g.translate(r, r);
     const fill = g.createLinearGradient(0, -r, 0, r);
-    fill.addColorStop(0.2, COLOURS.paper);
-    fill.addColorStop(1, COLOURS.shade);
+    fill.addColorStop(0.2, COLOURS.top);
+    fill.addColorStop(1, COLOURS.foot);
     g.fillStyle = fill;
     circle(g, r * 0.995);
     g.fill();

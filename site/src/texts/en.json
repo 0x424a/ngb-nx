@@ -27,7 +27,32 @@
     "note": "The port is still in development. This page prepares everything except the game program, which you build yourself.",
     "noteLink": "Why, and how",
     "noScript": "The installer needs JavaScript. The guide below works without it.",
-    "discAlt": "A full moon that is also a disc, over dark hills"
+    "discAlt": "Map of the files on your disc",
+    "kicker": "Unofficial port for Nintendo Switch",
+    "shotAlt": "In-game capture: a ninja in black stands with his back to us in a glowing red cavern, a sword across his back and a jagged blade in his hand",
+    "shotCredit": "In-game capture. Game artwork © Koei Tecmo."
+  },
+  "about": {
+    "title": "Not an emulator. The game itself, rebuilt.",
+    "text": "The code on your disc is translated ahead of time and built as a Switch program. What you see and hear comes from your own copy.",
+    "facts": [
+      [
+        "Widescreen",
+        "16:9 or the original 4:3, with separate settings for docked and handheld."
+      ],
+      [
+        "60 or 30 fps",
+        "Light scenes reach 60. Busy ones aim for 30 and do not hold it everywhere yet."
+      ],
+      [
+        "Two renderers",
+        "deko3d is the default. If it fails, the next start uses Vulkan."
+      ],
+      [
+        "A hidden menu",
+        "Graphics, buttons, cheats and clocks, without leaving the game."
+      ]
+    ]
   },
   "check": {
     "reading": "Reading your disc",
@@ -343,7 +368,8 @@
     "credits": "Credits",
     "creditsText": "The port builds on public work by gamboozino (ngbrecomp), sp00nznet (xboxrecomp), the xemu and Cxbx-Reloaded projects, devkitPro and switchbrew, PalindromicBreadLoaf (NXVK), and AMD (FSR 1). The idea of a browser installer comes from StevensND’s nfsmw-nx.",
     "allCredits": "All sources and licences",
-    "license": "Free software under GPL-3.0 or later."
+    "license": "Free software under GPL-3.0 or later.",
+    "art": "The capture at the top was taken by the project’s author while playing; its artwork belongs to Koei Tecmo. All other art on this page is original."
   },
   "install": {
     "lines": [

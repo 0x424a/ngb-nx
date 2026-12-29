@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 @import '@fontsource-variable/sofia-sans/wght.css';
 @import '@fontsource-variable/sofia-sans-extra-condensed/wght.css';
+@import '@fontsource/dela-gothic-one/latin.css';
+@import '@fontsource/dela-gothic-one/latin-ext.css';
 @import '@fontsource/vt323/latin.css';
 @import '@fontsource/vt323/latin-ext.css';
 @import './base.css';

@@ -27,7 +27,32 @@
     "note": "O port ainda está em desenvolvimento. Esta página prepara tudo, menos o programa do jogo, que você mesmo compila.",
     "noteLink": "Por quê e como",
     "noScript": "O instalador precisa de JavaScript. O guia abaixo funciona sem ele.",
-    "discAlt": "Uma lua cheia que também é um disco, sobre colinas escuras"
+    "discAlt": "Mapa dos arquivos do seu disco",
+    "kicker": "Port não oficial para Nintendo Switch",
+    "shotAlt": "Captura do jogo: um ninja de preto, de costas, em uma caverna de luz vermelha, com uma espada nas costas e uma lâmina dentada na mão",
+    "shotCredit": "Captura do jogo. Arte do jogo © Koei Tecmo."
+  },
+  "about": {
+    "title": "Não é um emulador. É o próprio jogo, reconstruído.",
+    "text": "O código do seu disco é traduzido com antecedência e compilado como programa de Switch. O que você vê e ouve sai da sua própria cópia.",
+    "facts": [
+      [
+        "Tela larga",
+        "16:9 ou o 4:3 original, com ajustes separados para dock e portátil."
+      ],
+      [
+        "60 ou 30 fps",
+        "Cenas leves chegam a 60. As pesadas miram em 30 e ainda não mantêm isso em todo lugar."
+      ],
+      [
+        "Dois renderizadores",
+        "O deko3d é o padrão. Se falhar, a próxima abertura usa Vulkan."
+      ],
+      [
+        "Um menu oculto",
+        "Gráficos, botões, trapaças e clocks, sem sair do jogo."
+      ]
+    ]
   },
   "check": {
     "reading": "Lendo seu disco",
@@ -343,7 +368,8 @@
     "credits": "Créditos",
     "creditsText": "O port se apoia no trabalho público de gamboozino (ngbrecomp), sp00nznet (xboxrecomp), dos projetos xemu e Cxbx-Reloaded, devkitPro e switchbrew, PalindromicBreadLoaf (NXVK) e AMD (FSR 1). A ideia de um instalador no navegador vem do nfsmw-nx, de StevensND.",
     "allCredits": "Todas as fontes e licenças",
-    "license": "Software livre sob GPL-3.0 ou posterior."
+    "license": "Software livre sob GPL-3.0 ou posterior.",
+    "art": "A captura do topo foi feita pelo autor do projeto enquanto jogava; a arte dela pertence à Koei Tecmo. O resto da arte desta página é original."
   },
   "install": {
     "lines": [

@@ -27,7 +27,32 @@
     "note": "Der Port ist noch in Entwicklung. Diese Seite bereitet alles vor außer dem Spielprogramm, das du selbst baust.",
     "noteLink": "Warum und wie",
     "noScript": "Der Installer braucht JavaScript. Die Anleitung unten geht auch ohne.",
-    "discAlt": "Ein Vollmond, der zugleich eine Disc ist, über dunklen Hügeln"
+    "discAlt": "Karte der Dateien auf deiner Disc",
+    "kicker": "Inoffizieller Port für Nintendo Switch",
+    "shotAlt": "Aufnahme aus dem Spiel: Ein Ninja in Schwarz steht mit dem Rücken zu uns in einer rot leuchtenden Höhle, ein Schwert auf dem Rücken und eine gezackte Klinge in der Hand",
+    "shotCredit": "Aufnahme aus dem Spiel. Spielgrafik © Koei Tecmo."
+  },
+  "about": {
+    "title": "Kein Emulator. Das Spiel selbst, neu gebaut.",
+    "text": "Der Code auf deiner Disc wird vorab übersetzt und als Switch-Programm gebaut. Was du siehst und hörst, kommt von deiner eigenen Kopie.",
+    "facts": [
+      [
+        "Breitbild",
+        "16:9 oder das originale 4:3, mit eigenen Einstellungen für TV und Handheld."
+      ],
+      [
+        "60 oder 30 fps",
+        "Leichte Szenen erreichen 60. Volle Szenen zielen auf 30 und halten das noch nicht überall."
+      ],
+      [
+        "Zwei Renderer",
+        "Standard ist deko3d. Wenn er scheitert, nimmt der nächste Start Vulkan."
+      ],
+      [
+        "Ein verstecktes Menü",
+        "Grafik, Tasten, Cheats und Taktraten, ohne das Spiel zu verlassen."
+      ]
+    ]
   },
   "check": {
     "reading": "Deine Disc wird gelesen",
@@ -343,7 +368,8 @@
     "credits": "Dank",
     "creditsText": "Der Port baut auf öffentlicher Arbeit auf: von gamboozino (ngbrecomp), sp00nznet (xboxrecomp), den Projekten xemu und Cxbx-Reloaded, devkitPro und switchbrew, PalindromicBreadLoaf (NXVK) und AMD (FSR 1). Die Idee eines Installers im Browser stammt von nfsmw-nx von StevensND.",
     "allCredits": "Alle Quellen und Lizenzen",
-    "license": "Freie Software unter GPL-3.0 oder neuer."
+    "license": "Freie Software unter GPL-3.0 oder neuer.",
+    "art": "Die Aufnahme oben hat der Autor des Projekts beim Spielen gemacht; ihre Grafik gehört Koei Tecmo. Alle anderen Bilder auf dieser Seite sind eigene Arbeit."
   },
   "install": {
     "lines": [

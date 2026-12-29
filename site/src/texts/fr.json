@@ -27,7 +27,32 @@
     "note": "Le portage est encore en développement. Cette page prépare tout sauf le programme du jeu, que vous compilez vous-même.",
     "noteLink": "Pourquoi et comment",
     "noScript": "L’installateur a besoin de JavaScript. Le guide ci-dessous fonctionne sans.",
-    "discAlt": "Une pleine lune qui est aussi un disque, au-dessus de collines sombres"
+    "discAlt": "Carte des fichiers de votre disque",
+    "kicker": "Portage non officiel pour Nintendo Switch",
+    "shotAlt": "Capture du jeu : un ninja en noir, de dos, dans une caverne à la lueur rouge, un sabre dans le dos et une lame dentelée à la main",
+    "shotCredit": "Capture du jeu. Images du jeu © Koei Tecmo."
+  },
+  "about": {
+    "title": "Pas un émulateur. Le jeu lui-même, reconstruit.",
+    "text": "Le code de votre disque est traduit à l’avance et compilé en programme Switch. Tout ce que vous voyez et entendez vient de votre propre copie.",
+    "facts": [
+      [
+        "Écran large",
+        "16:9 ou le 4:3 d’origine, avec des réglages séparés pour la TV et le mode portable."
+      ],
+      [
+        "60 ou 30 i/s",
+        "Les scènes légères atteignent 60. Les plus chargées visent 30 et ne s’y tiennent pas encore partout."
+      ],
+      [
+        "Deux moteurs de rendu",
+        "deko3d par défaut. S’il échoue, le démarrage suivant utilise Vulkan."
+      ],
+      [
+        "Un menu caché",
+        "Graphismes, boutons, triches et fréquences, sans quitter le jeu."
+      ]
+    ]
   },
   "check": {
     "reading": "Lecture de votre disque",
@@ -343,7 +368,8 @@
     "credits": "Crédits",
     "creditsText": "Le portage s’appuie sur le travail public de gamboozino (ngbrecomp), sp00nznet (xboxrecomp), des projets xemu et Cxbx-Reloaded, de devkitPro et switchbrew, de PalindromicBreadLoaf (NXVK) et d’AMD (FSR 1). L’idée d’un installateur dans le navigateur vient de nfsmw-nx, de StevensND.",
     "allCredits": "Toutes les sources et licences",
-    "license": "Logiciel libre sous GPL-3.0 ou ultérieure."
+    "license": "Logiciel libre sous GPL-3.0 ou ultérieure.",
+    "art": "La capture en haut de page a été prise par l’auteur du projet en jouant ; ses images appartiennent à Koei Tecmo. Le reste des illustrations de cette page est original."
   },
   "install": {
     "lines": [
