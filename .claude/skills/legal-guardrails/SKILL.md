@@ -9,7 +9,7 @@ Authority: `AGENTS.md` (non-negotiable). This is not legal advice; doubts go to 
 ## Never in the repo, PRs, issues, logs or artifacts
 Disc images, any `.xbe`, game assets, audio/video, textures, generated C/C++ or assembly from the game, shader caches, saves, firmware, keys, hashes of keys, screenshots of game content (one exception, below). The repo ignores these (`.gitignore`) and `scripts/check-no-game-data.sh` plus the `guard` workflow enforce it; never weaken or bypass them.
 
-Exception (founder, 2026-12-29): the web page may show the founder's own gameplay captures, in `site/src/art/` only, with
+Exception (founder, 2026-12-29): the web page may show the founder's own gameplay captures, inside `site/` only, with
 a credit to the game's owner. It covers no other folder and no official art, logos, music, video or extracted files.
 
 ## The founder's dump

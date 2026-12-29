@@ -12,7 +12,7 @@ Open source, public repo, GPL-3.0-or-later.
 - Never commit, upload, paste or link game data: disc images, `default.xbe` or any `.xbe`, assets, audio/video, textures,
   generated C/C++ or assembly from the game, shader caches, save files, firmware, keys. `scripts/check-no-game-data.sh` and
   the `guard` workflow enforce it; never weaken or bypass them. The founder's own gameplay captures may be shown on the
-  web page, in `site/src/art/` only (founder, 2026-12-29); official art and extracted files may not.
+  web page, inside `site/` only (founder, 2026-12-29); official art and extracted files may not.
 - The founder's disc dump stays local, outside the repo (default `~/ngb-local/`, git-ignored paths only). Tools read it
   from a path argument or env var; never copy it into the tree. Never ask for pirated material; never search for dumps,
   firmware or keys.

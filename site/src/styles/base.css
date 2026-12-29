@@ -43,7 +43,7 @@ code, pre, kbd { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospac
 /* A heading is uncovered by one quick stroke as it comes into view. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    h2:not(.slip h2) { animation: uncover linear both; animation-timeline: view(); animation-range: entry 10% cover 26%; }
+    h2:not(.slip h2) { animation: uncover linear both; animation-timeline: view(); animation-range: entry 0% cover 13%; }
   }
 }
 @keyframes uncover { from { clip-path: polygon(0 -10%, 0 -10%, -30% 130%, -30% 130%); translate: -1.2rem 0; } to { clip-path: polygon(0 -10%, 135% -10%, 105% 130%, -30% 130%); translate: 0 0; } }
