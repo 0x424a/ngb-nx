@@ -18,3 +18,8 @@ for (const language of LANGUAGES) {
   mkdirSync(new URL('./', file), { recursive: true });
   writeFileSync(file, renderPage(language.code, { version, repository, address }));
 }
+
+// The fonts are served with the page, so their licences are too.
+const fonts = ['@fontsource-variable/sofia-sans', '@fontsource-variable/sofia-sans-extra-condensed', '@fontsource/vt323'];
+const licences = fonts.map((name) => `${name}\n\n${readFileSync(new URL(`node_modules/${name}/LICENSE`, site), 'utf8')}`);
+writeFileSync(new URL('public/font-licences.txt', site), licences.join('\n\n----\n\n'));
