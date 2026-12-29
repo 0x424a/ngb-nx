@@ -16,8 +16,8 @@ test('from disc to zip, with the program and first settings', async ({ page }, i
   await page.locator('[data-pick="program"]').setInputFiles(fixtures().path('ngb-switch.nro'));
   await expect(page.locator('.program-row')).toContainText('ngb-switch.nro');
   await page.getByText('First settings').click();
-  await page.getByLabel('Game language').selectOption('spanish');
-  await page.getByLabel('Buttons').selectOption('classic');
+  await page.locator('#stage').getByLabel('Game language').selectOption('spanish');
+  await page.locator('#stage').getByLabel('Buttons').selectOption('classic');
 
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save as a zip' }).click();

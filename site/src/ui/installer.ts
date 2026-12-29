@@ -33,9 +33,12 @@ export class Installer {
     this.#language = language;
     // Started now, not at the first click, so the page keeps working after the connection is cut.
     this.#worker = new Worker(new URL('../app/packer.worker.ts', import.meta.url), { type: 'module' });
+  }
+
+  start(): void {
     this.#worker.addEventListener('message', (e: MessageEvent<Reply>) => this.#onReply(e.data));
-    stage.addEventListener('click', (e) => this.#onClick(e));
-    stage.addEventListener('change', (e) => this.#onChange(e));
+    this.#stage.addEventListener('click', (e) => this.#onClick(e));
+    this.#stage.addEventListener('change', (e) => this.#onChange(e));
     window.addEventListener('beforeunload', (e) => {
       if (this.#state.at === 'packing') e.preventDefault();
     });

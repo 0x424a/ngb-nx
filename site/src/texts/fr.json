@@ -1,0 +1,368 @@
+{
+  "meta": {
+    "title": "Ninja Gaiden Black sur Switch : installateur dans le navigateur",
+    "description": "Préparez le portage non officiel de Ninja Gaiden Black pour Nintendo Switch depuis votre propre disque Xbox, dans votre navigateur. Rien n’est envoyé."
+  },
+  "nav": {
+    "skip": "Aller à l’installateur",
+    "label": "Sections de la page",
+    "program": "Programme",
+    "copy": "Carte SD",
+    "menu": "Menu caché",
+    "controls": "Commandes",
+    "status": "Avancement",
+    "help": "Aide",
+    "source": "Code source",
+    "language": "Langue"
+  },
+  "hero": {
+    "title": "De votre disque à votre Switch",
+    "lede": "Préparez le portage Switch de Ninja Gaiden Black, réalisé par des fans, depuis votre propre disque Xbox. Tout se passe dans ce navigateur et vos fichiers ne quittent jamais cet appareil.",
+    "pickImage": "Choisir une image disque",
+    "pickFolder": "Choisir un dossier",
+    "drop": "Déposez votre disque ici",
+    "dropNow": "Relâchez pour le lire",
+    "formats": "Un fichier .iso ou .xiso, ou le dossier qui contient default.xbe.",
+    "update": "Déjà installé ? Mettez à jour le programme seul",
+    "note": "Le portage est encore en développement. Cette page prépare tout sauf le programme du jeu, que vous compilez vous-même.",
+    "noteLink": "Pourquoi et comment",
+    "noScript": "L’installateur a besoin de JavaScript. Le guide ci-dessous fonctionne sans.",
+    "discAlt": "Une pleine lune qui est aussi un disque, au-dessus de collines sombres"
+  },
+  "check": {
+    "reading": "Lecture de votre disque",
+    "readingText": "Recherche des fichiers et vérification du programme.",
+    "match": "C’est le bon disque",
+    "matchText": "Édition américaine, version {version}. {files} fichiers, {size}.",
+    "sections": "Le bon jeu, réempaqueté",
+    "sectionsText": "L’en-tête diffère, mais le code et les données sont ceux de l’édition américaine prise en charge. {files} fichiers, {size}.",
+    "other": "Cette copie n’est pas encore prise en charge",
+    "otherText": "Elle se présente comme « {title} » ({regions}, version {version}), mais ce n’est pas l’édition américaine visée par le portage, ou son programme a été modifié. Le portage ne démarrera probablement pas avec elle.",
+    "unknown": "Ce n’est pas Ninja Gaiden Black",
+    "unknownText": "Le programme s’appelle « {title} ». Le portage ne fonctionne qu’avec l’édition américaine de Ninja Gaiden Black.",
+    "anyway": "Préparer quand même",
+    "another": "En choisir un autre",
+    "fingerprint": "SHA-256 de default.xbe",
+    "noRegion": "sans région"
+  },
+  "pack": {
+    "program": "Programme du jeu",
+    "programNone": "Pas ajouté. Vous pourrez copier ngb-switch.nro sur la carte plus tard.",
+    "programAdd": "Ajouter ngb-switch.nro",
+    "programReady": "{name}, {size}",
+    "programOdd": "C’est un programme Switch, mais il ne ressemble pas à la version du jeu. Vérifiez que c’est le bon fichier.",
+    "programRemove": "Retirer",
+    "settings": "Premiers réglages",
+    "gameLanguage": "Langue du jeu",
+    "menuLanguage": "Langue du menu",
+    "sameAsConsole": "Comme la console",
+    "layout": "Boutons",
+    "skipIntro": "Passer les avertissements et la vidéo d’ouverture",
+    "toZip": "Enregistrer en zip",
+    "toCard": "Écrire sur la carte SD",
+    "toZipText": "Environ {size}. Vous le décompressez ensuite sur la carte.",
+    "toCardText": "Ajoute des fichiers à la carte choisie. Rien n’est effacé et les réglages déjà présents sont gardés.",
+    "working": "Préparation de votre jeu",
+    "workingCard": "Écriture sur la carte",
+    "amount": "{done} sur {total}",
+    "left": "encore {time} environ",
+    "minutes": "{n} min",
+    "seconds": "{n} s",
+    "keepOpen": "Gardez cette page ouverte.",
+    "stop": "Arrêter",
+    "doneZip": "Votre paquet est prêt",
+    "doneCard": "La carte est prête",
+    "doneZipText": "Décompressez-le à la racine de votre carte SD.",
+    "doneCardText": "Éjectez-la correctement et remettez-la dans la Switch.",
+    "download": "Télécharger le zip",
+    "downloadText": "{size}. Si le téléchargement ne démarre pas tout seul, appuyez sur le bouton.",
+    "missing": "Il manque une chose : placez votre propre ngb-switch.nro dans switch/ngb-nx sur la carte.",
+    "missingLink": "Comment le créer",
+    "next": "La suite",
+    "again": "Recommencer",
+    "updateTitle": "Mettre à jour le programme",
+    "updateText": "Choisissez votre nouveau ngb-switch.nro. Le petit zip ne remplace que le programme. Les fichiers du jeu, les sauvegardes et les réglages ne changent pas.",
+    "updatePick": "Choisir ngb-switch.nro",
+    "back": "Retour",
+    "retry": "Réessayer"
+  },
+  "faults": {
+    "title": "Cela n’a pas fonctionné",
+    "archive": "C’est une archive compressée. Décompressez-la d’abord, puis choisissez l’.iso ou le dossier qu’elle contient.",
+    "emptyFile": "Ce fichier est vide.",
+    "notXbox": "Ce n’est pas une image de disque Xbox. Si le fichier est encore en cours de copie ou de téléchargement, attendez la fin.",
+    "truncated": "L’image disque est tronquée. Copiez-la à nouveau et comparez sa taille avec l’original.",
+    "damaged": "L’image disque est abîmée. Copiez-la ou refaites-la.",
+    "noXbe": "Il n’y a pas de default.xbe ici. Choisissez le dossier qui contient directement default.xbe.",
+    "imageInFolder": "Ce dossier contient une image disque. Choisissez l’image elle-même avec l’autre bouton.",
+    "badXbe": "Le default.xbe de ce disque est illisible. La copie est probablement abîmée.",
+    "badName": "Une carte SD n’accepte pas ce nom de fichier. Utilisez l’image d’origine, pas un dossier renommé.",
+    "notNro": "Ce n’est pas un programme Switch. Choisissez le ngb-switch.nro que vous avez compilé.",
+    "shortNro": "Ce programme est tronqué. Copiez-le à nouveau depuis l’ordinateur où vous l’avez compilé.",
+    "noRoom": "Il n’y a pas assez d’espace libre pour le paquet. Libérez de la place et réessayez.",
+    "noStorage": "Cette fenêtre du navigateur ne peut pas stocker un fichier aussi gros. Utilisez une fenêtre normale, ou Chrome ou Edge sur un ordinateur.",
+    "writeDenied": "Le navigateur n’a pas eu le droit d’écrire à cet endroit. Choisissez à nouveau la carte et autorisez la modification.",
+    "writeFailed": "Le paquet n’a pas pu être écrit.",
+    "readFailed": "Le fichier n’a pas pu être lu. S’il est sur un disque ou une carte, vérifiez qu’il est toujours branché.",
+    "cancelled": "Arrêté avant la fin. Ce paquet est incomplet, ne l’utilisez pas."
+  },
+  "program": {
+    "title": "Le programme du jeu, c’est vous qui le compilez",
+    "text": "Le programme, ngb-switch.nro, contient le code du jeu traduit pour la Switch. Le partager reviendrait à partager le jeu : personne ne l’héberge, et cette page non plus. Vous le créez sur un ordinateur, depuis le même disque.",
+    "needs": "Ce qu’il vous faut",
+    "needComputer": "Un ordinateur sous macOS ou Linux. Windows avec WSL2 devrait convenir, mais personne ne l’a confirmé.",
+    "needTools": "git, Python 3.10 ou plus récent, et Docker ou devkitPro.",
+    "needSpace": "Environ 20 Go libres et 8 Go de mémoire. Ce sont des estimations.",
+    "path": "Où se trouve votre image disque ?",
+    "pathHelp": "Sert seulement à remplir les commandes. Cela reste sur cette page.",
+    "copy": "Copier",
+    "copied": "Copié",
+    "stepGet": "Récupérer le portage",
+    "stepCheck": "Vérifier l’ordinateur et le disque",
+    "stepBuild": "Compiler et créer le paquet",
+    "closedTitle": "La dernière étape n’est pas encore ouverte à tous",
+    "closedText": "La compilation a aussi besoin d’une liste d’adresses propre à cette édition du jeu, l’« annotation set ». Elle n’est pas publiée : sur tout autre ordinateur que celui du développeur, la compilation s’arrête avant de créer le programme. Vérifier le disque et préparer la carte fonctionne déjà.",
+    "guide": "Guide de compilation complet"
+  },
+  "copy": {
+    "title": "Mettez-le sur la carte SD",
+    "steps": {
+      "unpack": [
+        "Décompressez à la racine",
+        "Décompressez le zip à la racine de la carte et fusionnez-le avec le dossier switch déjà présent. Préférez exFAT."
+      ],
+      "program": [
+        "Ajoutez le programme",
+        "Si le paquet ne contient pas ngb-switch.nro, copiez le vôtre dans switch/ngb-nx."
+      ],
+      "launch": [
+        "Lancez-le avec toute la mémoire",
+        "Dans le menu HOME, maintenez R en ouvrant n’importe quel jeu. Choisissez ngb-switch dans le menu homebrew. Depuis l’Album, il ne reçoit pas assez de mémoire."
+      ],
+      "first": [
+        "Laissez finir le premier démarrage",
+        "Il se configure une seule fois et peut redémarrer. Il prépare ensuite les shaders, une étape que les démarrages suivants sautent."
+      ],
+      "black": [
+        "Patientez pendant l’écran noir",
+        "Quelques secondes de noir sont normales. Maintenez Y au démarrage pour voir ce qu’il fait."
+      ]
+    },
+    "mac": "Sur Mac, ne glissez pas le dossier switch sur la carte. Le Finder remplace tout le dossier et supprime vos autres homebrews. Utilisez plutôt cette commande :",
+    "treeTitle": "Sur la carte",
+    "tree": {
+      "program": "le programme du jeu, compilé par vous",
+      "settings": "vos réglages, en texte brut",
+      "game": "les fichiers de votre disque",
+      "saves": "vos sauvegardes, à copier ailleurs aussi",
+      "cache": "shaders, effaçables sans risque",
+      "logs": "un fichier texte par session"
+    }
+  },
+  "menu": {
+    "title": "Le menu caché",
+    "text": "Maintenez Moins et R ensemble pendant une demi-seconde, à tout moment du jeu. Le jeu se met en pause et le menu du portage s’ouvre. Le jeu ne voit jamais cette combinaison, et aucune disposition des boutons ne peut l’enlever.",
+    "try": "Essayez ici : choisissez une page, déplacez-vous avec les flèches, changez les valeurs avec gauche et droite.",
+    "pages": "Pages du menu",
+    "screen": "Copie du menu du portage",
+    "hold": "Maintenir − et R",
+    "closed": "Le jeu tourne. Maintenez − et R pour ouvrir le menu.",
+    "now": "effet immédiat",
+    "later": "demande un changement de scène ou un redémarrage",
+    "lab": "Lab regroupe une trentaine d’options de test pour chercher les problèmes. Chacune écrit une ligne dans ngb-env.txt, la plupart demandent un redémarrage, et Default les annule.",
+    "info": "Info montre le résultat réel de vos choix : taille de rendu et de sortie, vitesse du jeu, fréquences et avertissements du fichier de réglages.",
+    "english": "Le menu lui-même est en anglais et en espagnol.",
+    "combosTitle": "Combinaisons de boutons",
+    "combos": {
+      "menu": [
+        "Maintenir une demi-seconde",
+        "Ouvre ou ferme le menu caché."
+      ],
+      "quit": [
+        "Maintenir 3 secondes",
+        "Quitte le jeu. Relâchez pour annuler."
+      ],
+      "cheats": [
+        "Maintenir 1 seconde",
+        "Coupe tous les codes d’un coup. Marche quand les codes sont activés."
+      ],
+      "details": [
+        "Maintenir au démarrage",
+        "Affiche les étapes du démarrage au lieu d’un écran noir."
+      ],
+      "vulkan": [
+        "Maintenir au démarrage",
+        "Utilise le moteur de rendu Vulkan pour ce démarrage seulement."
+      ],
+      "clocks": [
+        "Maintenir au démarrage",
+        "Ignore une fois l’overclock mémorisé."
+      ],
+      "boot": [
+        "Maintenir 2 secondes",
+        "Arrête un démarrage bloqué, avant la première image."
+      ]
+    },
+    "help": {
+      "profile": "Les modes TV et portable ont des réglages graphiques séparés. Y change celui que vous modifiez.",
+      "quality": "Règle ensemble la résolution, le filtrage, l’anticrénelage et la fréquence d’images. Si vous en changez un, Custom s’affiche.",
+      "resolution": "Hauteur interne. Auto donne 720p en portable et 1080p sur la TV.",
+      "scale": "Avec Custom scale : 480 lignes multipliées par ce nombre.",
+      "filtering": "Textures plus nettes en biais, de désactivé à 16x.",
+      "shadows": "Les ombres du jeu, activées ou non. Sans elles, la puce graphique travaille moins.",
+      "wide": "Vue 16:9 au lieu du 4:3 d’origine. Lue au lancement du jeu.",
+      "msaa": "Adoucit les contours. Lourd pour la puce graphique.",
+      "upscaling": "Calcule plus petit et affine avec FSR 1. Préréglage Performance seulement.",
+      "movie": "FSR 1 sur les vidéos du jeu seulement.",
+      "stable30": "Baisse la qualité par étapes quand les 30 images par seconde flanchent. Expérimental.",
+      "even30": "Garde chaque image à l’écran pendant deux rafraîchissements en 30 fps. Expérimental.",
+      "renderer": "deko3d par défaut, Vulkan en secours. Demande un redémarrage.",
+      "fps": "60, ou une limite à 30 qui montre une image sur deux.",
+      "overlay": "Affiche la fréquence et la durée des images.",
+      "frametime": "Un petit graphique de la durée des images, avec une alerte en cas de dépassement.",
+      "overclock": "Off, Mild, Boosted ou Max. Désactivé par défaut. Plus de chaleur, moins d’autonomie, instabilité possible.",
+      "remember": "Applique le même overclock au prochain démarrage.",
+      "layout": "Xbox, Switch, Classic ou votre propre table.",
+      "deadzone": "Ignore les petites dérives du stick, de 0 à 90 %.",
+      "rumble": "De 0 à 100 %.",
+      "camera": "Vitesse de la caméra au stick droit, de 25 à 200 %.",
+      "invert": "Inverse l’axe vertical de la caméra.",
+      "language": "Langue de ce menu.",
+      "gameLanguage": "Langue du jeu, si votre disque la contient. Demande un redémarrage.",
+      "profileUse": "Suit la station d’accueil, ou force un profil.",
+      "volume": "Pourcentage du volume de la console.",
+      "reverb": "L’écho de pièce de la console d’origine sur les sons 3D.",
+      "large": "Texte du menu plus grand.",
+      "contrast": "Menu en noir et blanc.",
+      "profiler": "Écrit des mesures détaillées dans les journaux. Ralentit un peu.",
+      "cheats": "Utilise votre propre cheats.toml. Aucun code n’est fourni, et ils sont coupés à chaque démarrage.",
+      "blockSaves": "Après l’usage d’un code, le jeu ne peut plus sauvegarder avant que vous quittiez.",
+      "capture": "Enregistre une image sur la carte pour le débogage. À garder pour vous.",
+      "logs": "Rassemble les journaux dans un seul fichier texte à envoyer.",
+      "save": "Écrit vos changements dans settings.toml.",
+      "apply": "Applique ce qui attend une nouvelle scène.",
+      "discard": "Abandonne les changements non enregistrés.",
+      "resetPage": "Remet une page à ses valeurs d’origine.",
+      "resetAll": "Remet tous les réglages à leurs valeurs d’origine.",
+      "exit": "Revient au menu homebrew. Appuyez deux fois sur A."
+    }
+  },
+  "controls": {
+    "title": "Chaque bouton, vu par la Xbox",
+    "text": "Le jeu croit toujours avoir une manette Xbox. Voici les trois dispositions fournies. Vous pouvez aussi créer la vôtre dans le menu caché.",
+    "pick": "Disposition",
+    "xbox": "Positions Xbox",
+    "xboxText": "Par défaut. Chaque bouton fait ce que faisait, sur Xbox, celui placé au même endroit.",
+    "switch": "Lettres Nintendo",
+    "switchText": "A est A, B est B, X est X et Y est Y.",
+    "classic": "Gâchettes classiques",
+    "classicText": "Positions Xbox, avec les gâchettes sur L et R, et Black et White sur ZL et ZR.",
+    "table": "Ce que chaque bouton envoie",
+    "on": "Switch",
+    "sends": "Xbox",
+    "stick": "Le stick gauche et la croix ne changent pas. Le stick droit dirige la caméra.",
+    "padAlt": "Une console portable avec le bouton Xbox envoyé par chaque commande"
+  },
+  "status": {
+    "title": "Où en est le portage",
+    "version": "Branche principale : {version}",
+    "works": "Fonctionne",
+    "worksList": [
+      "Tourne comme programme Switch, sans émulateur, avec les fichiers de votre disque.",
+      "Vidéo d’ouverture, écran titre, menus et premiers chapitres, avec son, sauvegardes et commandes.",
+      "Réglages graphiques séparés pour la TV et le mode portable, et 16:9.",
+      "Deux moteurs de rendu. Si deko3d échoue, le démarrage suivant passe tout seul à Vulkan.",
+      "La vitesse du jeu suit le temps réel même quand la fréquence d’images baisse."
+    ],
+    "rough": "Encore à corriger",
+    "roughList": [
+      "Certaines textures sont corrompues sur une vraie console avec le nouveau moteur par défaut.",
+      "Les scènes chargées passent sous 30 fps et les images peuvent arriver irrégulièrement.",
+      "De longues formes sombres traversent des parties du chapitre 2.",
+      "Seule l’édition américaine est prise en charge.",
+      "Aujourd’hui, seul le développeur peut terminer une compilation."
+    ],
+    "planned": "Prévu",
+    "plannedList": [
+      "RC16.3 : corrections de textures et 30 fps plus réguliers avec le préréglage Performance.",
+      "Chapitres 1 à 3 du début à la fin, à fréquence stable et sans overclock.",
+      "Préréglages ajustés avec des mesures sur une vraie console.",
+      "Anticrénelage plus léger, image plus nette sur la TV et packs de textures depuis la carte SD.",
+      "Éditions européenne et japonaise, si cela s’avère possible."
+    ],
+    "note": "Prévu veut dire souhaité, pas promis. Il n’y a pas de dates.",
+    "more": "Feuille de route et notes techniques"
+  },
+  "help": {
+    "title": "Questions",
+    "items": [
+      [
+        "Est-ce que quelque chose est envoyé ?",
+        "Non. La page lit vos fichiers sur cet appareil et écrit le paquet sur cet appareil. Ses propres règles de sécurité l’empêchent d’envoyer des données. Vous pouvez couper internet une fois la page chargée."
+      ],
+      [
+        "Où trouver le jeu ?",
+        "Sur votre propre disque original. Ce projet ne fournit pas le jeu, n’y renvoie pas et n’explique pas comment le copier. Merci de ne pas le demander."
+      ],
+      [
+        "Quel navigateur utiliser ?",
+        "Chrome ou Edge sur ordinateur écrivent directement sur la carte SD. Firefox et Safari créent d’abord le zip dans leur propre espace et ont donc besoin de deux fois la place."
+      ],
+      [
+        "Quelle taille cela fait-il ?",
+        "Un peu plus de 6 Go, presque autant que les fichiers du disque. Rien n’est compressé ni modifié."
+      ],
+      [
+        "Est-ce un émulateur ?",
+        "Non. Le code du jeu est traduit à l’avance et compilé en programme Switch. Le portage fournit les parties de la Xbox attendues par ce code."
+      ],
+      [
+        "Est-ce que ça tourne à 60 fps ?",
+        "Les scènes légères, oui. Les scènes chargées visent un 30 régulier, pas encore atteint partout."
+      ],
+      [
+        "Le menu caché ne s’ouvre pas.",
+        "Maintenez Moins et R ensemble pendant une demi-seconde complète. Un appui bref va au jeu."
+      ],
+      [
+        "Il dit manquer de mémoire.",
+        "Il a été ouvert depuis l’Album. Maintenez R en ouvrant un jeu, puis lancez-le de là."
+      ],
+      [
+        "Une image ou un son semble faux.",
+        "Ouvrez le menu caché, allez dans Lab et choisissez Export logs. Joignez ce fichier texte à votre signalement. N’envoyez jamais le programme, les fichiers du jeu ou vos sauvegardes."
+      ]
+    ],
+    "report": "Signaler un problème"
+  },
+  "legal": {
+    "title": "Non officiel, et seulement pour votre propre copie",
+    "text": "Ceci est un projet de fans non officiel. Il n’est ni affilié à Koei Tecmo, Team Ninja, Microsoft ou Nintendo, ni approuvé par eux. Ninja Gaiden, Xbox et Nintendo Switch sont des marques de leurs propriétaires.",
+    "data": "Cette page et son dépôt ne contiennent aucune donnée du jeu. Il vous faut votre propre copie, obtenue légalement. Le paquet créé contient des fichiers du jeu : gardez-le pour vous.",
+    "homebrew": "Utiliser des homebrews est votre décision, à vos risques. Ce projet n’explique pas comment modifier une console.",
+    "credits": "Crédits",
+    "creditsText": "Le portage s’appuie sur le travail public de gamboozino (ngbrecomp), sp00nznet (xboxrecomp), des projets xemu et Cxbx-Reloaded, de devkitPro et switchbrew, de PalindromicBreadLoaf (NXVK) et d’AMD (FSR 1). L’idée d’un installateur dans le navigateur vient de nfsmw-nx, de StevensND.",
+    "allCredits": "Toutes les sources et licences",
+    "license": "Logiciel libre sous GPL-3.0 ou ultérieure."
+  },
+  "install": {
+    "lines": [
+      "Ninja Gaiden Black pour Switch (ngb-switch), préparé par l’installateur du navigateur",
+      "",
+      "Ce dossier a été créé sur VOTRE appareil depuis VOTRE PROPRE disque. Il contient des fichiers du jeu.",
+      "Gardez-le pour vous : ne partagez, n’envoyez et ne publiez rien, surtout pas le .nro.",
+      "",
+      "1. Les fichiers vont à la racine de la carte SD, dans switch/ngb-nx.",
+      "2. Si ngb-switch.nro n’y est pas, compilez-le depuis votre propre disque et copiez-le.",
+      "3. Dans le menu HOME, maintenez R en ouvrant un jeu, puis choisissez ngb-switch.",
+      "   Ne le lancez pas depuis l’Album : il n’y reçoit pas assez de mémoire.",
+      "4. Le premier démarrage se configure, peut redémarrer une fois et prépare les shaders.",
+      "5. Menu caché : maintenez Moins et R pendant une demi-seconde.",
+      "6. Pour quitter : maintenez + et - pendant 3 secondes.",
+      "",
+      "Copiez switch/ngb-nx/saves en lieu sûr. Pour mettre à jour, remplacez seulement ngb-switch.nro.",
+      "",
+      "Projet de fans non officiel, sans lien avec Koei Tecmo, Team Ninja, Microsoft ou Nintendo."
+    ]
+  }
+}

@@ -47,6 +47,7 @@ export function startCopyButtons(copied: string): void {
   }
 }
 
+const SECTIONS = ['install', 'program', 'copy', 'menu', 'controls', 'status', 'help'] as const;
 const LANGUAGE_KEY = 'ngb-switch-language';
 
 /** The first page visited follows the browser's language, once. After that the player's own choice counts. */
@@ -92,5 +93,6 @@ export function startLanguages(): void {
   const target = pickLanguage(navigator.languages, stored);
   if (!target || target.code === 'en') return;
   remember(target.code);
-  location.replace(target.page.replace('index.html', '') + location.hash);
+  const section = SECTIONS.find((id) => `#${id}` === location.hash);
+  location.replace(target.page.replace('index.html', '') + (section ? `#${section}` : ''));
 }

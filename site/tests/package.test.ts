@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { crc32 as nodeCrc32 } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { MemorySink as KeptInMemory } from '../src/adapters/sinks.ts';
 import { ZipTarget } from '../src/adapters/targets.ts';
 import { chunksOf, MemorySource, textSource, type ByteSink, type ByteSource } from '../src/core/bytes.ts';
 import { crc32 } from '../src/core/crc32.ts';
@@ -196,4 +197,14 @@ describe('settings', () => {
   it('fails loudly when the template no longer has a line it needs', () => {
     expect(() => applyChoices('[general]\n', DEFAULT_CHOICES)).toThrow(/language/);
   });
+});
+
+it('an update can be packed in memory when the browser offers no storage', async () => {
+  const sink = new KeptInMemory();
+  const program = new DiskSource(fixtures().path('ngb-switch.nro'));
+  await carryOut(planUpdate(program, { notices: 'n', license: 'l' }), new ZipTarget(sink), () => undefined, never);
+  const path = join(fixtures().folder, 'memory.zip');
+  writeFileSync(path, new Uint8Array(await sink.toFile('memory.zip').arrayBuffer()));
+  const script = 'import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nprint(z.testzip(), len(z.read("switch/ngb-nx/ngb-switch.nro")))';
+  expect(execFileSync('python3', ['-I', '-c', script, path], { encoding: 'utf8' }).trim()).toBe(`None ${program.size}`);
 });

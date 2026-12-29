@@ -73,7 +73,7 @@ test('the guide can be read without scripts', async ({ browser }) => {
   const page = await context.newPage();
   await page.goto('/');
   await expect(page.locator('h1 .whole')).toBeVisible();
-  await expect(page.locator('#stage')).toContainText('needs JavaScript');
+  await expect(page.locator('#cmd-build')).toBeVisible();
   await expect(page.locator('#page-save')).toBeVisible();
   await context.close();
 });

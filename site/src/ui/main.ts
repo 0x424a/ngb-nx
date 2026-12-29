@@ -13,7 +13,7 @@ const texts = JSON.parse(find('#texts').textContent!) as RuntimeTexts;
 
 startLanguages();
 document.documentElement.classList.add('js');
-new Installer(find('#stage'), new Moon(find('.disc'), texts), texts, language);
+new Installer(find('#stage'), new Moon(find('.disc'), texts), texts, language).start();
 startMenu(find('#menu'), texts.menuClosed);
 startControls(find('#controls'));
 startCommands(find('#program'), { check: COMMANDS.check, build: COMMANDS.build }, DEFAULT_DISC);

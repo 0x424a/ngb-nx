@@ -3,7 +3,7 @@
 // page's content security policy also forbids it.
 
 import { BlobSource } from '../adapters/blob-source.ts';
-import { PrivateStorageSink, SavedFileSink } from '../adapters/sinks.ts';
+import { MemorySink, PrivateStorageSink, SavedFileSink } from '../adapters/sinks.ts';
 import { FolderTarget, ZipTarget } from '../adapters/targets.ts';
 import type { ByteSource } from '../core/bytes.ts';
 import { asFault, Fault } from '../core/errors.ts';
@@ -26,6 +26,7 @@ let running: AbortController | null = null;
 const reply = (message: Reply) => self.postMessage(message);
 
 self.addEventListener('message', (event: MessageEvent<Request>) => {
+  if (event.origin !== '') return; // the page that made this worker has no origin here; anything else is not ours
   handle(event.data).catch((error: unknown) => {
     const fault = asFault(error, event.data.type === 'pack' ? 'writeFailed' : 'readFailed');
     reply({ type: 'fault', code: fault.code, detail: fault.detail });
@@ -105,10 +106,15 @@ async function openTarget(
       return { target: new FolderTarget(destination.handle), result: async () => null };
     case 'saved-file':
       return { target: new ZipTarget(await SavedFileSink.open(destination.handle)), result: async () => null };
-    case 'download': {
-      const { sink, handle } = await PrivateStorageSink.open(destination.name, plan.totalBytes);
-      return { target: new ZipTarget(sink), result: () => handle.getFile() };
-    }
+    case 'download':
+      try {
+        const { sink, handle } = await PrivateStorageSink.open(destination.name, plan.totalBytes);
+        return { target: new ZipTarget(sink), result: () => handle.getFile() };
+      } catch (error) {
+        if (asFault(error).code === 'noRoom' || plan.totalBytes > MemorySink.limit) throw error;
+        const sink = new MemorySink();
+        return { target: new ZipTarget(sink), result: async () => sink.toFile(destination.name) };
+      }
   }
 }
 

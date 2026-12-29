@@ -42,7 +42,7 @@ export class ZipWriter {
   }
 
   async addDirectory(path: string): Promise<void> {
-    await this.#open(`${path.replace(/\/+$/, '')}/`, 0, true);
+    await this.#open(`${path.endsWith('/') ? path.slice(0, -1) : path}/`, 0, true);
   }
 
   async addFile(path: string, source: ByteSource, onBytes?: OnBytes): Promise<void> {

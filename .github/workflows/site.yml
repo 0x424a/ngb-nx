@@ -34,10 +34,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: site/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx --no-install playwright install --with-deps chromium firefox webkit
       - run: npm run e2e
       - name: Keep the screenshots and the report
         if: ${{ !cancelled() }}

@@ -48,7 +48,7 @@ export class PrivateStorageSink implements ByteSink {
     if (quota > 0 && quota - usage < bytesNeeded) throw new Fault('noRoom');
     const folder = await PrivateStorageSink.#open(true);
     const handle = await folder.getFileHandle(name, { create: true });
-    const access = await handle.createSyncAccessHandle();
+    const access = await handle.createSyncAccessHandle().catch(() => { throw new Fault('noStorage'); });
     access.truncate(0);
     return { sink: new PrivateStorageSink(access, () => folder.removeEntry(name)), handle };
   }
@@ -86,5 +86,31 @@ export class PrivateStorageSink implements ByteSink {
   async abort(): Promise<void> {
     this.#access.close();
     await this.#discard();
+  }
+}
+
+/** For small packages, such as an update, where the browser offers no storage (private windows in some browsers). */
+export class MemorySink implements ByteSink {
+  static readonly limit = 300 * 1024 * 1024;
+  readonly #parts: { readonly at: number; readonly bytes: Uint8Array<ArrayBuffer> }[] = [];
+  #size = 0;
+
+  async write(position: number, bytes: Uint8Array): Promise<void> {
+    if (position === this.#size) {
+      this.#parts.push({ at: position, bytes: new Uint8Array(bytes) });
+      this.#size += bytes.length;
+      return;
+    }
+    // Only a checksum is ever written backwards, and it always lies inside one earlier part: its file's header.
+    const part = this.#parts.findLast((p) => p.at <= position);
+    if (!part || position + bytes.length > part.at + part.bytes.length) throw new Fault('writeFailed');
+    part.bytes.set(bytes, position - part.at);
+  }
+  async close(): Promise<void> {}
+  async abort(): Promise<void> {
+    this.#parts.length = 0;
+  }
+  toFile(name: string): File {
+    return new File(this.#parts.map((p) => p.bytes), name, { type: 'application/zip' });
   }
 }
