@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Only the Japanese page loads this: the heading font again, in the slices a Japanese text needs. */
+@import '@fontsource/dela-gothic-one/index.css';

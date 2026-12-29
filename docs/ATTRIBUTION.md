@@ -42,13 +42,17 @@ FSR1" below, notice in `tools/ngbtool/templates/NOTICES.txt`). The other reuse i
 | hacBrewPack v3.05 | https://github.com/rlaphoenix/hacBrewPack/tree/745b16ecfc9ce055743067d200572204cb2aac6c | `745b16ecfc9c` | GPL-2.0 (LICENSE) | Fetched and built from source on the user's machine, run as a separate program, never vendored or distributed | Packs the forwarder inputs into an NSP with the user's own prod.keys |
 
 ## Browser installer (`site/`)
-All code, text and drawings in `site/` are original, written for this project, GPL-3.0-or-later. The disc and program
+All code, text and pictures in `site/` are original, made for this project, GPL-3.0-or-later, except the capture
+`site/src/art/player.webp` with its helper layer `player-layers.webp`, also seen in
+`site/public/preview.jpg`: the founder took it while playing, and the game
+artwork in it belongs to Koei Tecmo. The other pictures come from a small renderer written for this page. The disc and program
 readers follow this repository's own `tools/ngbtool` (`xiso.py`, `xbe.py`, `package.py`).
 
 | Source | URL | Version | Licence (as read) | Status | What was used |
 |---|---|---|---|---|---|
 | nfsmw-nx browser installer (StevensND) | https://stevensnd.github.io/nfsmw-nx-installer/ | opened 2026-12-29 | not checked, nothing taken | Seen | The idea of preparing the SD card in a browser. No code, text or art |
 | Sofia Sans, Sofia Sans Extra Condensed (Lettersoup) | https://www.npmjs.com/package/@fontsource-variable/sofia-sans, https://www.npmjs.com/package/@fontsource-variable/sofia-sans-extra-condensed | `site/package-lock.json` | SIL OFL 1.1 (`LICENSE` in each package) | **Served with the page, unmodified** | Text and headings. Not vendored here: installed at build time. The licences are served as `font-licences.txt` |
+| Dela Gothic One (The Dela Gothic Project Authors) | https://www.npmjs.com/package/@fontsource/dela-gothic-one | `site/package-lock.json` | SIL OFL 1.1 (`LICENSE` in the package) | **Served with the page, unmodified** | The title and the large headings |
 | VT323 (Peter Hull) | https://www.npmjs.com/package/@fontsource/vt323 | `site/package-lock.json` | SIL OFL 1.1 (`LICENSE` in the package) | **Served with the page, unmodified** | The copy of the port's menu |
 | Vite, TypeScript, Vitest, Playwright, axe-core | https://www.npmjs.com | `site/package-lock.json` | MIT; Apache-2.0; MIT; Apache-2.0; MPL-2.0 | Build and test tools only | Nothing from them is served |
 

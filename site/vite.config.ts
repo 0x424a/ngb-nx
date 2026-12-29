@@ -11,6 +11,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     target: 'es2022',
+    assetsInlineLimit: 0, // the page's policy allows no fonts or pictures written into the styles
     modulePreload: { polyfill: false }, // it would fetch, and the page's policy allows no requests
     rollupOptions: { input: Object.fromEntries(LANGUAGES.map((l) => [l.code, here(l.page)])) },
   },

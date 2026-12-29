@@ -27,7 +27,32 @@
     "note": "El port sigue en desarrollo. Esta página prepara todo menos el programa del juego, que compilas tú.",
     "noteLink": "Por qué y cómo",
     "noScript": "El instalador necesita JavaScript. La guía de abajo funciona sin él.",
-    "discAlt": "Una luna llena que también es un disco, sobre colinas oscuras"
+    "discAlt": "Mapa de los archivos de tu disco",
+    "kicker": "Port no oficial para Nintendo Switch",
+    "shotAlt": "Captura del juego: un ninja de negro, de espaldas, en una caverna de luz roja, con una espada a la espalda y una hoja dentada en la mano",
+    "shotCredit": "Captura del juego. Arte del juego © Koei Tecmo."
+  },
+  "about": {
+    "title": "No es un emulador. Es el propio juego, reconstruido.",
+    "text": "El código de tu disco se traduce de antemano y se compila como programa de Switch. Lo que ves y oyes sale de tu propia copia.",
+    "facts": [
+      [
+        "Pantalla ancha",
+        "16:9 o el 4:3 original, con ajustes separados para sobremesa y portátil."
+      ],
+      [
+        "60 o 30 fps",
+        "Las escenas ligeras llegan a 60. Las cargadas apuntan a 30 y todavía no siempre lo mantienen."
+      ],
+      [
+        "Dos renderizadores",
+        "deko3d es el predeterminado. Si falla, el siguiente inicio usa Vulkan."
+      ],
+      [
+        "Un menú oculto",
+        "Gráficos, botones, trucos y velocidad de la consola, sin salir del juego."
+      ]
+    ]
   },
   "check": {
     "reading": "Leyendo tu disco",
@@ -343,7 +368,8 @@
     "credits": "Créditos",
     "creditsText": "El port se apoya en el trabajo público de gamboozino (ngbrecomp), sp00nznet (xboxrecomp), los proyectos xemu y Cxbx-Reloaded, devkitPro y switchbrew, PalindromicBreadLoaf (NXVK) y AMD (FSR 1). La idea de un instalador en el navegador viene de nfsmw-nx, de StevensND.",
     "allCredits": "Todas las fuentes y licencias",
-    "license": "Software libre bajo GPL-3.0 o posterior."
+    "license": "Software libre bajo GPL-3.0 o posterior.",
+    "art": "La captura del principio la hizo el autor del proyecto mientras jugaba; su arte pertenece a Koei Tecmo. El resto del arte de esta página es original."
   },
   "install": {
     "lines": [

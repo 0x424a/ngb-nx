@@ -7,7 +7,10 @@ description: "Operational checklist for the project's legal guardrails: what may
 Authority: `AGENTS.md` (non-negotiable). This is not legal advice; doubts go to `docs/OPEN_QUESTIONS.md` and the founder decides.
 
 ## Never in the repo, PRs, issues, logs or artifacts
-Disc images, any `.xbe`, game assets, audio/video, textures, generated C/C++ or assembly from the game, shader caches, saves, firmware, keys, hashes of keys, screenshots of game content. The repo ignores these (`.gitignore`) and `scripts/check-no-game-data.sh` plus the `guard` workflow enforce it; never weaken or bypass them.
+Disc images, any `.xbe`, game assets, audio/video, textures, generated C/C++ or assembly from the game, shader caches, saves, firmware, keys, hashes of keys, screenshots of game content (one exception, below). The repo ignores these (`.gitignore`) and `scripts/check-no-game-data.sh` plus the `guard` workflow enforce it; never weaken or bypass them.
+
+Exception (founder, 2026-12-29): the web page may show the founder's own gameplay captures, inside `site/` only, with
+a credit to the game's owner. It covers no other folder and no official art, logos, music, video or extracted files.
 
 ## The founder's dump
 - Lives outside the repo (default `~/ngb-local/`). Tools take a path argument or env var; never copy it into the tree.
