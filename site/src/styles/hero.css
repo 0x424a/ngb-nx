@@ -140,6 +140,7 @@ select, input[type='text'] { width: 100%; min-height: 2.9rem; padding: .5rem .7r
 
 /* The temple */
 .about { position: relative; isolation: isolate; display: grid; align-items: end; min-height: max(56.25vw, 46rem); padding-block: clamp(9rem, 16vw, 16rem) clamp(3rem, 6vw, 6rem); overflow: clip; }
+.about > .wrap { min-width: 0; }
 .temple { position: absolute; inset: 0; z-index: -1; }
 .temple .art { position: absolute; inset: 0; height: 100%; object-position: 68% 50%; }
 .temple::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--black), #0000 24%), linear-gradient(90deg, rgb(8 6 10 / .78), rgb(8 6 10 / .30) 46%, #0000 62%), linear-gradient(#0000 52%, rgb(8 6 10 / .80) 80%, var(--black)); }
