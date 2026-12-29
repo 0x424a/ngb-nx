@@ -3,7 +3,7 @@ ngb-switch: licences and third-party notices
 
 ngb-switch is free software under the GNU General Public License, version 3 or (at your option) any later version.
 The full text is in LICENSE-GPL-3.0.txt next to this file. The source code (the corresponding source for the
-program in this package) is at https://github.com/JairBarco/ngb-switch . You may ask for it with any copy of
+program in this package) is at https://github.com/0x424a/ngb-switch . You may ask for it with any copy of
 the program. docs/ATTRIBUTION.md in the source lists every external source with its licence and commit.
 
 This package contains the project's program (ngb-switch.nro) and, on your own request, the game files you made
