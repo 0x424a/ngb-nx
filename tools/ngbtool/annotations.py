@@ -377,8 +377,9 @@ class AnnotationsRequired(Exception):
 
 def guard_message(set_dir: Optional[str], why: str) -> str:
     return ("%s. A game NRO or console package built without the annotation set for this input does not boot (the "
-            "lift crashes with SIGBUS shortly after start). Point NGB_ANNOTATIONS_ROOT at the folder that holds the "
-            "set%s (docs/FINAL_BUILD.md section 4: export NGB_ANNOTATIONS_ROOT=\"$HOME/ngb-local/annotations\"). "
+            "lift crashes with SIGBUS shortly after start). The sets for the supported releases are in annotations/ and are "
+            "used unless NGB_ANNOTATIONS_ROOT is set: unset it, or point it at the folder that holds the set%s "
+            "(docs/FINAL_BUILD.md section 4). "
             "Developers working on the synthetic lift can pass --allow-no-annotations to `ngb build`; "
             "it is never accepted for a console package." % (why, " (%s)" % set_dir if set_dir else ""))
 

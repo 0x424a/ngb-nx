@@ -1,0 +1,75 @@
+[
+ {
+  "va": "0x0041BAD0",
+  "type": "u32",
+  "name": "mv_colour_tag_slot",
+  "note": "ADR 0037: the colour converter records its tag here"
+ },
+ {
+  "va": "0x003E7F00",
+  "type": "struct",
+  "name": "mv_colour_tag",
+  "note": "ADR 0037: the tag the colour converter records"
+ },
+ {
+  "va": "0x00414A2C",
+  "type": "f32",
+  "name": "mv_intra_dc_scale",
+  "note": "ADR 0037: the intra DC scale"
+ },
+ {
+  "va": "0x00475510",
+  "type": "ptr",
+  "name": "mv_idct_consts_ptr",
+  "note": "ADR 0037: points at the IDCT's constant vectors"
+ },
+ {
+  "va": "0x00360700",
+  "type": "struct",
+  "name": "mv_idct_stage_all",
+  "note": "ADR 0037: code: the IDCT stage over all six blocks"
+ },
+ {
+  "va": "0x00360710",
+  "type": "struct",
+  "name": "mv_idct_stage_masked",
+  "note": "ADR 0037: code: the IDCT stage over the coded blocks"
+ },
+ {
+  "va": "0x00479780",
+  "type": "ptr",
+  "name": "mv_pred_fn_table",
+  "note": "ADR 0037: the eight prediction function pointers",
+  "count": 8
+ },
+ {
+  "va": "0x00415730",
+  "type": "f64",
+  "name": "mv_dc_round_zero",
+  "note": "ADR 0037: the DC rounding's compare constant"
+ },
+ {
+  "va": "0x004148C0",
+  "type": "f32",
+  "name": "mv_dc_round_half",
+  "note": "ADR 0037: the DC rounding's half"
+ },
+ {
+  "va": "0x00D21E70",
+  "type": "u32",
+  "name": "game_ticks_next_frame",
+  "note": "ADR 0040: logic ticks the next frame runs (title default 1)"
+ },
+ {
+  "va": "0x00D21E48",
+  "type": "u32",
+  "name": "game_ticks_this_frame",
+  "note": "ADR 0040: logic ticks the current frame runs"
+ },
+ {
+  "va": "0x0097767C",
+  "type": "u32",
+  "name": "game_present_request",
+  "note": "ADR 0040: presentation interval asked for: 4 one, 5 two, 7 none"
+ }
+]

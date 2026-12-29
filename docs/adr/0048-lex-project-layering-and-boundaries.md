@@ -15,6 +15,7 @@ Switch entry, a 4270-line renderer, title policy in the runtime, 442 flat env na
 
 Rule R1 (unchanged): game data stays local-only. Game bytes, lifted C, annotation sets, recipes, profiles, keys, XBE and
 disc hashes, guest addresses and per-title tuning never enter the repo or the docs. This ADR describes categories only.
+*Amended 2026-12-29 (founder, chat, ANN-1): reviewed annotation sets are published in `annotations/`; the rest stands.*
 
 ## Decision
 
@@ -25,7 +26,7 @@ Four layers. They are a target for directory ownership and include direction, ad
 | **lex-core** (portable runtime) | `sched`, `kshim` core (kernel, objects, memory, VFS interfaces, wait contract), device bus and `StubDevice`/IRQ/MMIO (`devices` bus part, `platform/mem`), diag and trace (`diag_log`, `log_format`, `json_writer`, `sched/trace`), settings engine (parse, migrate, validate, registry), path map, atomic save, pure pacing and profiler logic | libnx, Vulkan, deko3d, any title, Xbox hardware register layouts |
 | **lex-platform-switch** | `src/switch` (boot host, backends), libnx wrappers, NXVK and deko3d presenters (`present_vk`, `gfx_dk`, `present`), audout sink, overlay host (session, compositor glue), perf and overclock backends, build scripts for devkitPro | Xbox semantics, title data |
 | **lex-xbox-hw** | NV2A (`devices/nv2a`, `pgraph`, `gfx` renderer logic, `GpuBackend`), APU (`apu*`, ADPCM, mixer), pusher, Xbox kernel exports and structures (`kshim` export tables), AC97, USB/XID | Switch APIs, a specific title |
-| **game-ngb** | annotation set (local), hooks and data names, hot hooks and movie kernels, game-speed and intro-skip policy, scene classes, presets and `default_settings` game section, menu content and strings, packaging profile (title name, icon, templates, known-hash table, checklist), tests with title text | nothing below it may include it |
+| **game-ngb** | annotation set (`annotations/`), hooks and data names, hot hooks and movie kernels, game-speed and intro-skip policy, scene classes, presets and `default_settings` game section, menu content and strings, packaging profile (title name, icon, templates, known-hash table, checklist), tests with title text | nothing below it may include it |
 
 Existing top-level dirs map onto layers; `src/platform` is split by file: portable files to core, Switch policy files
 (perf, overclock, applet, quit) to platform-switch, audio DSP to xbox-hw, title policy to game-ngb.

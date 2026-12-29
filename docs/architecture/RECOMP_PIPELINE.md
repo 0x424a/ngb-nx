@@ -175,7 +175,7 @@ Stage-gate rules:
 
 ## 3. Annotation files: our per-game knowledge
 
-Per verified XBE, `annotations/<region>-<version>/` (for example `annotations/ntsc-u-v1/`) holds JSON keyed to one
+Per verified XBE, `annotations/<region>-<version>/` (for example [`annotations/ntsc-u-5/`](../../annotations/README.md)) holds JSON keyed to one
 known-hashes row. Each file records **what is at an address**, never the bytes that are there:
 
 | File | Schema (sketch) | Feeds |
