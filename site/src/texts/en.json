@@ -38,6 +38,10 @@
     "start": "Start installing",
     "checkTitle": "Check your disc"
   },
+  "captures": {
+    "waterfall": "In-game capture: a ninja in blue stands before a narrow canyon, a red-handled sword on the back and a waterfall to the right",
+    "sword": "In-game capture: a ninja in black seen from behind under a stormy sky, holding a sword whose blade glows"
+  },
   "about": {
     "title": "Not an emulator. The game itself, rebuilt.",
     "text": "The code on your disc is translated ahead of time and built as a Switch program. What you see and hear comes from your own copy."

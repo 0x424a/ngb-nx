@@ -75,7 +75,7 @@ test('the picture for link previews', async ({ page }) => {
   await page.goto('/');
   // Styles set from a test, because the page's policy refuses added style sheets.
   await page.evaluate(() => {
-    for (const e of document.querySelectorAll<HTMLElement>('.top, .enter, .credit')) e.style.visibility = 'hidden';
+    for (const e of document.querySelectorAll<HTMLElement>('.top nav, .languages, .enter, .credit')) e.style.visibility = 'hidden';
   });
   await expect(page.locator('h1')).toBeVisible();
   await page.screenshot({ path: 'shots/preview.png', type: 'png' });

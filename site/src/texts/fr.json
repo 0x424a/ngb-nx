@@ -38,6 +38,10 @@
     "start": "Commencer l’installation",
     "checkTitle": "Vérifiez votre disque"
   },
+  "captures": {
+    "waterfall": "Capture du jeu : un ninja en bleu devant un canyon étroit, une épée à poignée rouge dans le dos et une cascade à droite",
+    "sword": "Capture du jeu : un ninja en noir vu de dos sous un ciel d’orage, tenant une épée dont la lame luit"
+  },
   "about": {
     "title": "Pas un émulateur. Le jeu lui-même, reconstruit.",
     "text": "Le code de votre disque est traduit à l’avance et compilé en programme Switch. Tout ce que vous voyez et entendez vient de votre propre copie."

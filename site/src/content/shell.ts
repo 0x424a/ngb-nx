@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What every page shares: the head, the bar at the top, and the foot.
 
-import { mark } from './art.ts';
+import { logo } from './art.ts';
 import type { Dictionary } from './dictionary.ts';
 import { html, raw, type Markup } from './html.ts';
 import { LANGUAGES, type Language } from './languages.ts';
@@ -72,12 +72,13 @@ export function shell(c: PageContext, parts: PageParts): string {
 ${LANGUAGES.map((l) => html`<link rel="alternate" hreflang="${l.code}" href="${absolute(l)}">`)}
 <link rel="alternate" hreflang="x-default" href="${absolute(LANGUAGES[0])}">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="stylesheet" href="/src/styles/main.css">${language.code === 'ja' && raw('\n<link rel="stylesheet" href="/src/styles/japanese.css">')}
 </head>
 <body>
 <a class="skip" href="#content">${d.nav.skip}</a>
 <header class="top">
-<a class="brand" href="${c.to('home')}" aria-label="${d.nav.home}">${mark()}<span>ngb-switch</span></a>
+<a class="brand" href="${c.to('home')}" aria-label="NGB-NX, ${d.nav.home}">${logo()}</a>
 <nav aria-label="${d.nav.label}">${PAGES.filter((p) => p.id !== 'home').map((p) => html`<a href="${c.to(p.id)}"${p.id === page.id && raw(' aria-current="page"')}>${d.nav[p.id]}</a>`)}</nav>
 <details class="languages"><summary aria-label="${d.nav.language}"><span>${language.name}</span></summary>
 <ul>${LANGUAGES.map((l) => html`<li><a href="${upFrom(path) + pathOf(l, page)}" lang="${l.code}" hreflang="${l.code}" data-language="${l.code}"${l.code === language.code && raw(' aria-current="page"')}>${l.name}</a></li>`)}</ul></details>
@@ -94,15 +95,31 @@ ${parts.data !== undefined && html`<script type="application/json" id="data">${r
 }
 
 const foot = ({ d, facts, repo }: PageContext): Markup => html`<footer><div class="wrap">
+${logo()}
 <h2>${d.legal.title}</h2>
 <div class="legal"><p>${d.legal.text}</p><p>${d.legal.data}</p><p>${d.legal.art}</p><p>${d.legal.homebrew}</p></div>
 <p class="credits"><strong>${d.legal.credits}</strong> ${d.legal.creditsText}</p>
 <p class="links"><a href="${facts.repository}">${d.nav.source}</a> <a href="${repo('docs/ATTRIBUTION.md')}">${d.legal.allCredits}</a> <a href="${repo('LICENSE')}">${d.legal.license}</a></p>
 </div></footer>`;
 
-/** The top of every page but the first: a real capture on one side, the title and one paragraph on the other. */
-export const cover = (page: PageId, title: string, text: string, sections: readonly (readonly [id: string, name: string])[]): Markup => html`<section class="cover ${page}-cover">
-<div class="cover-art"><img src="/src/art/player.webp" width="1600" height="1080" alt="" fetchpriority="high"></div>
+/** The author's own captures. The small ones are for phones. */
+const CAPTURES = {
+  waterfall: html`<source media="(max-width: 760px)" srcset="/src/art/waterfall-small.webp"><img src="/src/art/waterfall.webp" width="1920" height="1080" `,
+  sword: html`<source media="(max-width: 760px)" srcset="/src/art/sword-small.webp"><img src="/src/art/sword.webp" width="1280" height="720" `,
+  cave: html`<img src="/src/art/player.webp" width="1600" height="1080" `,
+} as const;
+
+export interface Cover {
+  readonly capture: keyof typeof CAPTURES;
+  readonly alt: string;
+  readonly title: string;
+  readonly text: string;
+  readonly sections: readonly (readonly [id: string, name: string])[];
+}
+
+/** The top of every page but the first: a capture with the title and one paragraph beside it. */
+export const cover = ({ capture, alt, title, text, sections }: Cover): Markup => html`<section class="cover ${capture}">
+<picture class="cover-art">${CAPTURES[capture]}alt="${alt}" fetchpriority="high"></picture>
 <div class="wrap"><h1>${title}</h1><p class="big">${text}</p>
 <ul class="jump">${sections.map(([id, name]) => html`<li><a href="#${id}">${name}</a></li>`)}</ul></div>
 </section>`;

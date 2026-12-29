@@ -22,7 +22,10 @@ export const install = (c: PageContext): PageParts => {
     title: `${d.nav.install} | ${d.meta.site}`,
     description: d.meta.description,
     data: installTexts(d),
-    main: html`${cover('install', d.nav.install, d.hero.lede, [['disc', d.hero.checkTitle], ['program', d.nav.program], ['copy', d.nav.copy]])}
+    main: html`${cover({
+      capture: 'waterfall', alt: d.captures.waterfall, title: d.nav.install, text: d.hero.lede,
+      sections: [['disc', d.hero.checkTitle], ['program', d.nav.program], ['copy', d.nav.copy]],
+    })}
 ${disc(d)}
 ${program(c)}
 ${card(d)}`,

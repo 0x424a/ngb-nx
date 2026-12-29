@@ -64,6 +64,7 @@
 .answers p { max-width: 62ch; padding-bottom: 1.4rem; }
 
 footer { padding-block: clamp(2.5rem, 5vw, 4.5rem); border-top: 1px solid var(--edge); font-size: .92em; }
+footer .logo { margin-bottom: 1.8rem; }
 footer h2 { font: 800 1.7em/1.1 var(--narrow); }
 .legal { columns: 24rem 3; column-gap: 3rem; margin-top: 1rem; color: var(--ash); }
 .legal p { break-inside: avoid; padding-bottom: .9rem; }

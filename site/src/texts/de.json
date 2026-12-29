@@ -38,6 +38,10 @@
     "start": "Installation starten",
     "checkTitle": "Prüfe deine Disc"
   },
+  "captures": {
+    "waterfall": "Aufnahme aus dem Spiel: ein Ninja in Blau vor einer engen Schlucht, ein Schwert mit rotem Griff auf dem Rücken, rechts ein Wasserfall",
+    "sword": "Aufnahme aus dem Spiel: ein Ninja in Schwarz von hinten unter einem Gewitterhimmel, mit einem Schwert, dessen Klinge leuchtet"
+  },
   "about": {
     "title": "Kein Emulator. Das Spiel selbst, neu gebaut.",
     "text": "Der Code auf deiner Disc wird vorab übersetzt und als Switch-Programm gebaut. Was du siehst und hörst, kommt von deiner eigenen Kopie."
