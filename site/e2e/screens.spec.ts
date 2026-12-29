@@ -35,6 +35,7 @@ const overlaps = (page: Page) =>
 
 for (const [width, height] of SCREENS) {
   test(`fits ${width} x ${height} in every language`, async ({ page }) => {
+    test.setTimeout(120_000); // 24 pages with pictures of each; the widest take about half a minute on a busy runner
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const language of LANGUAGES) {
