@@ -195,39 +195,39 @@ namespace ngb::overlay {
     X(HelpMovieUpscaling, "FSR 1 on the game's cutscene movies only.", "FSR 1 solo en los vídeos del juego.") \
     X(HelpStable30, "Lowers render quality step by step when 30 fps slips. Experimental.", "Baja la calidad poco a poco si falla el 30 fps. Experimental.") \
     X(HelpEven30, "Each 30 fps frame held two refreshes. Experimental.", "Cada cuadro a 30 fps dura dos refrescos. Experimental.") \
-    X(HelpExpStagingKeep, "Keeps GPU upload memory between frames. Try if frames hitch.", "Conserva memoria de subida a GPU. Prueba si hay tirones.") \
-    X(HelpExpIoScene, "Reads scene data ahead (64 blocks). Try if areas load slowly.", "Lee la escena por adelantado. Prueba si las zonas cargan lento.") \
-    X(HelpExpIoNonblock, "Disc reads off the game thread. Try if it stutters on loads.", "Lecturas fuera del hilo del juego. Prueba si se traba al cargar.") \
-    X(HelpExpFsrMovie, "Movie upscaling test switch. Use to compare video sharpness.", "Escalado de vídeos. Úsalo para comparar la nitidez del vídeo.") \
-    X(HelpExpBumpmap, "Bumpy surface detail. Turn off if surfaces look wrong.", "Relieve en superficies. Apágalo si las superficies se ven mal.") \
-    X(HelpExpShadows, "Shadow path: map, lit or legacy. Try another if shadows break.", "Sombras map, lit o legacy. Prueba otra si las sombras fallan.") \
-    X(HelpExpDrawWait, "Wait for new shaders. Try if things pop in or frames hitch.", "Espera shaders nuevos. Prueba si faltan objetos o hay tirones.") \
-    X(HelpExpRenderSplit, "Two render threads (1) or one (0). Use 0 to test for glitches.", "Dos hilos de render (1) o uno (0). Usa 0 si ves fallos.") \
-    X(HelpExpReverb, "Forces room reverb on or off now. Use to compare the sound.", "Fuerza la reverberación al instante. Úsalo para comparar.") \
-    X(HelpExpSrc, "Audio resampler. Try linear or cubic if the sound crackles.", "Remuestreo de audio. Prueba linear o cubic si el audio cruje.") \
-    X(HelpExpPaceGrace, "Frame pacing slack, 2-8 ms. Try if 60 fps drops too easily.", "Margen de ritmo, 2 a 8 ms. Prueba si el 60 fps cae muy fácil.") \
-    X(HelpExpGfxBackend, "Forces deko3d or vulkan. Use vulkan if deko3d shows problems.", "Fuerza deko3d o vulkan. Usa vulkan si deko3d da problemas.") \
-    X(HelpExpRyuAb, "Guard clip or CPU path. Use only to compare against Ryubing.", "Guard clip o ruta CPU. Solo para comparar con Ryubing.") \
+    X(HelpExpStagingKeep, "Off by default. Keeps GPU upload memory; try if frames hitch.", "Apagado. Conserva la memoria de subida; prueba si hay tirones.") \
+    X(HelpExpIoScene, "Off by default. Reads scene data ahead; try if areas load slowly.", "Apagado. Lee la escena antes; prueba si las zonas cargan lento.") \
+    X(HelpExpIoNonblock, "Off by default. Non-blocking disc reads; try if loads stutter.", "Apagado. Lecturas sin bloqueo; prueba si se traba al cargar.") \
+    X(HelpExpFsrMovie, "Overrides Movie upscaling (on by default). Use to compare video.", "Anula el escalado de vídeos (activo). Úsalo para comparar.") \
+    X(HelpExpBumpmap, "On by default: surface relief. Turn off if surfaces look wrong.", "Activo: relieve. Apágalo si las superficies se ven mal.") \
+    X(HelpExpShadows, "Overrides Shadows: map, lit (none) or legacy. Use to compare.", "Anula Sombras: map, lit (sin sombras) o legacy. Para comparar.") \
+    X(HelpExpDrawWait, "Shader wait: all (default), critical or skip. Try if hitching.", "Espera: all (por defecto), critical o skip. Prueba si hay tirones.") \
+    X(HelpExpRenderSplit, "On by default: two render threads. Turn off to test glitches.", "Activo: dos hilos de render. Apágalo si ves fallos.") \
+    X(HelpExpReverb, "Overrides the Room reverb setting at once. Use to compare.", "Anula el ajuste de reverberación al instante. Para comparar.") \
+    X(HelpExpSrc, "Resampler: linear (default), cubic or sinc. Use to compare sound.", "Remuestreo: linear (por defecto), cubic o sinc. Para comparar.") \
+    X(HelpExpPaceGrace, "Off by default. 2-8 ms grace for late frames; try if it judders.", "Apagado. Margen de 2 a 8 ms a cuadros tardíos; prueba si tiembla.") \
+    X(HelpExpGfxBackend, "Overrides the Renderer setting. Try vulkan if deko3d misbehaves.", "Anula el ajuste Renderizador. Prueba vulkan si deko3d falla.") \
+    X(HelpExpRyuAb, "Ryu drawing test: guard clip or CPU path. Use if Ryu looks wrong.", "Dibujo de Ryu: guard clip o CPU. Úsalo si Ryu se ve mal.") \
     X(HelpExpSelfTest, "Runs the self-test on next starts. Use when asked for a report.", "Autoprueba en los próximos inicios. Úsala si te piden informe.") \
     X(HelpExpDkFail, "Forces deko3d to fail next start. Use to check the fallback.", "deko3d falla en el próximo inicio. Para probar el respaldo.") \
     X(HelpActReplayCheck, "Replays the saved frames on deko3d. Log to SD.", "Reproduce los cuadros guardados en deko3d. Registro en la SD.") \
     X(HelpActProbeCheck, "Runs the deko3d probe checks. Log to SD.", "Ejecuta las pruebas de deko3d. Registro en la SD.") \
     X(HelpActDkBisect, "Runs every deko3d hang test offscreen, a few minutes. Results: dk-bisect.txt.", "Ejecuta todas las pruebas de bloqueo de deko3d, unos minutos. Resultados: dk-bisect.txt.") \
-    X(HelpExpShadowPcf, "One compare for small shadows. Try to see if it saves GPU.", "Una comparación en sombras chicas. Prueba si ahorra GPU.") \
-    X(HelpExpDeviceHold, "Device hold cap: 2 or 0 ms. Use only for a requested test.", "Tope de espera: 2 o 0 ms. Solo para una prueba solicitada.") \
-    X(HelpExpDynResCadence, "Dyn-res follows the 30 fps frame. Try if it drops at 30 fps.", "Resolución dinámica a 30 fps. Prueba si baja a 30 fps.") \
-    X(HelpExpLoadCaches, "Off disables fast-load caches. Use if files seem stale.", "Off apaga las cachés de carga. Úsalo si ves archivos viejos.") \
-    X(HelpExpPusherCore, "Moves the pusher to core 2. Use for a speed A/B test.", "Mueve el pusher al núcleo 2. Para comparar la velocidad.") \
+    X(HelpExpShadowPcf, "Off by default. Cheaper small shadows; try to save GPU time.", "Apagado. Sombras pequeñas más baratas; prueba para ahorrar GPU.") \
+    X(HelpExpDeviceHold, "Default 5 ms; 2 or 0 (none). Use only for a requested test.", "Por defecto 5 ms; 2 o 0. Solo para una prueba solicitada.") \
+    X(HelpExpDynResCadence, "On by default for deko3d Performance. Turn off to compare 30 fps.", "Activo en deko3d Rendimiento. Apágalo para comparar a 30 fps.") \
+    X(HelpExpLoadCaches, "On by default. Off disables load caches; use if files seem stale.", "Activo. Off apaga las cachés de carga; úsalo si hay datos viejos.") \
+    X(HelpExpPusherCore, "Default core 1. Core 2 moves the pusher, for a speed A/B test.", "Núcleo 1 por defecto. Core 2 mueve el pusher, para comparar.") \
     X(HelpExpEvenPacing, "No repeated frames or 1+3 jumps. Try if motion judders.", "Sin cuadros repetidos ni saltos 1+3. Prueba si hay temblor.") \
-    X(HelpExpSpeedBand, "When to return to 60 fps. Try if speed flips between 30 and 60.", "Cuándo volver a 60 fps. Prueba si alterna entre 30 y 60.") \
-    X(HelpExpPusherTiming, "Logs pusher CPU time. Turn on before sending a perf report.", "Registra el tiempo del pusher. Actívalo antes de un informe.") \
-    X(HelpExpAudioCapture, "Keeps the last 20 s of sound. Turn on to report audio bugs.", "Guarda los últimos 20 s de audio. Para reportar fallos de audio.") \
-    X(HelpExpFlipTimeout, "Longest renderer wait per frame. Use only for a requested test.", "Espera máxima por cuadro. Solo para una prueba solicitada.") \
-    X(HelpExpSlowCadence, "Stays async at 30 fps. Use to compare 30 fps smoothness.", "Sigue asíncrono a 30 fps. Para comparar la fluidez a 30 fps.") \
-    X(HelpExpPipeline, "Experimental: less renderer waiting. Try if 60 fps drops.", "Experimental: espera menos al render. Prueba si cae el 60 fps.") \
-    X(HelpExpApuHold, "Shorter wait for late sound data. Try if sound stalls the game.", "Espera menos el sonido tardío. Prueba si el audio frena el juego.") \
-    X(HelpExpOpenHint, "Skips a repeat file check. Try if file loading is slow.", "Evita revisar dos veces al abrir. Prueba si la carga es lenta.") \
-    X(HelpExpPusherPark, "Idle pusher spins, then sleeps. Use for a CPU usage A/B test.", "El pusher gira y luego duerme. Para comparar uso de CPU.") \
+    X(HelpExpSpeedBand, "Loose or Fit return to 60 fps sooner. Try if it stays at 30.", "Loose o Fit vuelven antes a 60 fps. Prueba si se queda en 30.") \
+    X(HelpExpPusherTiming, "Off by default. Logs pusher CPU time; use for a perf report.", "Apagado. Registra el tiempo del pusher; para un informe.") \
+    X(HelpExpAudioCapture, "Off by default. Keeps the last 20 s of sound for audio reports.", "Apagado. Guarda los últimos 20 s de audio para reportar fallos.") \
+    X(HelpExpFlipTimeout, "Default 33 ms (deko3d Performance), else 50. For requested tests.", "33 ms (deko3d Rendimiento) o 50. Solo pruebas solicitadas.") \
+    X(HelpExpSlowCadence, "On for deko3d Performance: stays async at 30. Off to compare.", "Activo en deko3d Rendimiento: asíncrono a 30. Off: comparar.") \
+    X(HelpExpPipeline, "Experimental, off. Less renderer waiting; try if 60 fps drops.", "Experimental, apagado. Espera menos; prueba si cae el 60 fps.") \
+    X(HelpExpApuHold, "Default 2 s wait for late sound data. Shorten if sound stalls.", "Espera 2 s el sonido tardío. Acórtala si el audio frena el juego.") \
+    X(HelpExpOpenHint, "Off by default. Skips a repeat file check; try if loads are slow.", "Apagado. Evita revisar dos veces; prueba si la carga es lenta.") \
+    X(HelpExpPusherPark, "Off by default. Idle pusher spins, then sleeps. For CPU tests.", "Apagado. El pusher espera y luego duerme. Para pruebas de CPU.") \
     X(HelpActCapture, "Saves the next frame to the SD card. Developer use.", "Guarda el siguiente cuadro en la SD. Uso de desarrollo.") \
     X(HelpActExport, "Bundles the logs into one file you can send.", "Reúne los registros en un archivo para enviar.") \
     X(HelpSave, "Writes the working settings to the file.", "Escribe los ajustes actuales en el archivo.") \
