@@ -49,6 +49,7 @@ struct DkExperiments {
     std::uint32_t scratch_kb = 0, queue_kb = 0, cmd_slice_kb = 0;
     bool msaa1 = false, scale1 = false, nodepth = false, nopack = false, nofsr = false;
     int barrier = kBarrierOff;
+    bool no_upload_barrier = false;   // NGB_DK_BARRIER=off: not even the default barrier after texture uploads (A/B only)
     std::uint32_t ubo_align = 0, code_align = 0;   // 0: deko3d's own
     int desc_mem = kMemDefault, data_mem = kMemDefault, code_mem = kMemDefault;
     std::uint32_t draw_limit = 0;      // 0: no limit
@@ -63,7 +64,7 @@ struct DkExperiments {
     std::string error;                 // values that were ignored (named in line())
 
     bool any() const {
-        return bisect || scratch_kb || queue_kb || cmd_slice_kb || msaa1 || scale1 || nodepth || nopack || hang_probe_ms || nofsr || barrier || ubo_align ||
+        return bisect || scratch_kb || queue_kb || cmd_slice_kb || msaa1 || scale1 || nodepth || nopack || hang_probe_ms || nofsr || barrier || no_upload_barrier || ubo_align ||
                code_align || desc_mem || data_mem || code_mem || draw_limit || present_readback || open_probe || scratch_force || no_ts ||
                no_open_dummy || staging_align || late_probe;
     }
@@ -83,6 +84,7 @@ struct DkExperiments {
         if (nopack) add("nopack");
         if (nofsr) add("nofsr");
         if (barrier) add(barrier == kBarrierFull ? "barrier:full" : "barrier:upload");
+        if (no_upload_barrier) add("barrier:off");
         if (ubo_align) add("ubo_align:" + std::to_string(ubo_align));
         if (code_align) add("code_align:" + std::to_string(code_align));
         if (desc_mem) add("desc:gpu_uncached");
@@ -161,7 +163,8 @@ inline DkExperiments dk_experiments_from(const std::function<const char*(const c
     if (const char* b = get("NGB_DK_BARRIER"); b && *b) {
         if (!std::strcmp(b, "full")) e.barrier = DkExperiments::kBarrierFull;
         else if (!std::strcmp(b, "upload")) e.barrier = DkExperiments::kBarrierUpload;
-        else if (std::strcmp(b, "off") != 0) bad("NGB_DK_BARRIER");
+        else if (!std::strcmp(b, "off")) e.no_upload_barrier = true;
+        else bad("NGB_DK_BARRIER");
     }
     num("NGB_DK_UBO_ALIGN", 256, 65536, &e.ubo_align);
     if (e.ubo_align && !dkexp::pow2(e.ubo_align)) {
