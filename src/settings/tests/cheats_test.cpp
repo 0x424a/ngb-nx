@@ -120,7 +120,7 @@ static void test_hold() {
         "[cheat_aa_once]\nlabel = \"o\"\norder = 2\npatch0 = \"0x1010=07\"\n"
         "[cheat_aa_off]\nlabel = \"f\"\norder = 3\nhold = false\npatch0 = \"0x1020=07\"\n"
         "[cheat_aa_bad]\nlabel = \"b\"\nhold = \"yes\"\npatch0 = \"0x1030=07\"\n");
-    const std::vector<Row>& rows = rows_for(t, "aa");
+    const std::vector<Row> rows = rows_for(t, "aa");
     CHECK(rows.size() == 3 && t.warnings.size() == 1);   // a hold that is not a boolean drops the row
     if (rows.size() != 3) return;
     CHECK(rows[0].hold && !rows[1].hold && !rows[2].hold);   // off unless asked for
