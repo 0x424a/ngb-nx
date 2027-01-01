@@ -656,7 +656,7 @@ TEST(cheats_page_notice_master_rows_and_preferences) {
     CHECK(focus_field(none, Field::CheatsAck));
     none.handle(Nav::Accept);
     v = none.items();
-    CHECK(find_item(v, Field::CheatsNone) && !find_item(v, Field::CheatsNone)->focusable && find_item(v, Field::CheatRow0) == nullptr);
+    CHECK(find_item(v, Field::CheatsNone) && !find_item(v, Field::CheatsNone)->help.empty() && find_item(v, Field::CheatRow0) == nullptr);
     // a build without the engine says so and stays off
     Menu bare = make();
     bare.set_page(Page::Cheats);
@@ -886,6 +886,64 @@ TEST(layout_adapts_to_size_and_large_text) {
     CHECK(ui_scale(1080, false) == 2 && ui_scale(400, false) == 1 && ui_scale(400, true) == 2);
     Layout tiny = compute_layout(m, 200, 100);  // degenerate surface: must not crash
     CHECK(tiny.visible_rows >= 1);
+}
+
+// Every Lab and Cheats row tells the user what it does: a help line in both languages that fits the strip (one line of 70
+// columns, whole at both text scales), and the empty Cheats table says where cheats.toml goes.
+TEST(lab_and_cheats_rows_have_help_that_fits) {
+    int lab = 0;
+    for (const char* lang : {"en", "es"}) {
+        for (bool large : {false, true}) {
+            Settings st;
+            st.general.language = lang;
+            Menu m(st, OperationMode::Docked);
+            m.hooks.experiment = [](const std::string&, const std::string&, bool, std::string*) { return true; };
+            m.hooks.cheat_master = [](bool) { return true; };
+            m.open();
+            if (large) m.set_value(Field::LargeText, 1);
+            auto shown_whole = [&](const std::string& text, bool help) {
+                DrawList dl;
+                const Layout l = compute_layout(m, 1280, 720);
+                draw_menu(m, l, dl);
+                std::string joined, tmp;
+                for (const DrawCmd& c : dl.cmds) {
+                    if (c.type != CmdType::Text) continue;
+                    const std::string t = dl.string_of(c, &tmp);
+                    if (!help && t == text) return true;
+                    if (help && c.color == theme_for(m.high_contrast()).accent && c.x == l.panel.x + 6 * l.scale && text.find(t) != std::string::npos)
+                        joined += (joined.empty() ? "" : " ") + t;
+                }
+                return help && joined == text;
+            };
+            auto check_focusable = [&]() {
+                const std::vector<ItemView> items = m.items();
+                for (std::size_t i = 0; i < items.size(); ++i) {
+                    if (!items[i].focusable) continue;
+                    CHECK(!items[i].help.empty());
+                    CHECK(utf8_length(items[i].help.c_str()) <= 70);
+                    m.set_focus(static_cast<int>(i));
+                    CHECK(shown_whole(items[i].help, true));
+                }
+            };
+            m.set_page(Page::Experiments);
+            for (const ItemView& it : m.items())
+                if (it.field >= Field::Exp0 && it.field <= Field::Exp29) { CHECK(it.focusable); ++lab; }
+            check_focusable();
+            m.set_page(Page::Cheats);
+            check_focusable();   // the one-time notice: Continue
+            CHECK(focus_field(m, Field::CheatsAck));
+            m.handle(Nav::Accept);
+            CHECK(focus_field(m, Field::CheatsNone));   // reachable, so its help shows at large text too
+            const std::vector<ItemView> empty = m.items();
+            const ItemView* none = find_item(empty, Field::CheatsNone);
+            CHECK(none && none->help.find("cheats.toml") != std::string::npos && none->help.find("settings.toml") != std::string::npos);
+            check_focusable();   // empty table: master, save block and the "no cheats" row
+            m.set_value(Field::CheatsMaster, 1);
+            m.set_cheat_rows({{"a", "Example A", ""}, {"b", "Example B", "A user written line of exactly seventy columns, to fill the strip ok."}});
+            check_focusable();   // table rows: the default help and a 70 column user help
+        }
+    }
+    CHECK(lab == 4 * static_cast<int>(experiments().size()));
 }
 
 // rc13: the help strip at every scale (normal and large text, 720p and 1080p, both languages): the focused row's help is

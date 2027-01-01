@@ -157,7 +157,7 @@ const FieldRow kFieldRows[] = {
     {Field::CheatsNote2, ItemKind::Info, 0, 0, 1, Str::CheatsNote2, Str::Count, ""},
     {Field::CheatsNote3, ItemKind::Info, 0, 0, 1, Str::CheatsNote3, Str::Count, ""},
     {Field::CheatsAck, ItemKind::Action, 0, 0, 1, Str::CheatsContinue, Str::HelpCheatsContinue, ""},
-    {Field::CheatsNone, ItemKind::Info, 0, 0, 1, Str::CheatsNone, Str::Count, ""},
+    {Field::CheatsNone, ItemKind::Info, 0, 0, 1, Str::CheatsNone, Str::HelpCheatsNone, ""},
 };
 const FieldRow& field_row(Field f) {
     static const std::vector<FieldRow> by_field = [] {
@@ -1155,7 +1155,7 @@ std::vector<ItemView> Menu::items(Page p) const {
         if (f == Field::CheatsBlockSaves) v.policy = ApplyPolicy::Immediate;
         if (f == Field::CheatsNote1 || f == Field::CheatsNote2 || f == Field::CheatsNote3 || f == Field::CheatsNone) {
             v.policy = ApplyPolicy::ReadOnly;
-            v.focusable = false;
+            v.focusable = f == Field::CheatsNone;   // its help says where cheats.toml goes
         }
         out.push_back(v);
     }
