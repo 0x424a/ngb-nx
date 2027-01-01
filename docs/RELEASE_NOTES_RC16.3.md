@@ -1,4 +1,4 @@
-# 0.9.0-rc16.3: release notes (DRAFT)
+# 0.9.0-rc16.3: release notes
 
 Build: @BUILD_ID@. Replaces RC16 and the RC16.2 test build (same title ID, install over it, saves and settings stay; the
 data folder moves to sdmc:/switch/ngb-nx on the first start). deko3d stays the default renderer; RC16.2 (main 2bf82983)
@@ -27,6 +27,20 @@ Test tools (not in the game)
 - #587, #588: pinned Switch emulators and a deko3d smoke loop on Apple Silicon
 - #590: INSTALL-NSP template without release-specific text
 
-## Fixes from lanes A-C
+## RC16.3 fixes and defaults
 
-(to be added as they land)
+deko3d
+- #619: barrier after texture and movie uploads before they are sampled (the streaked textures on the fortress stairs,
+  seen only on a console) [console confirmation pending]
+- #600, #602, #604: 30 fps pacing defaults for deko3d with the Performance preset, each with a Settings > Lab off-switch:
+  no fallback to the sync pusher at the 30 cadence (NGB_PUSHER_SLOW_CADENCE), a 33 ms flip timeout (NGB_FLIP_TIMEOUT_MS),
+  and a dynamic-resolution budget of 29.2 ms with hysteresis (NGB_DYN_RES_CADENCE). Vulkan and the 60 fps presets are
+  unchanged.
+- #601: DK_PERF (NGB_DK_PERF=1, deko3d only, off by default): renderer GPU time per flip by draw class
+- #603: NGB_DK_VP=lowmem, a vertex-program interpreter with less local memory; off by default (plain)
+
+Clocks
+- #598: the overclock stands down when another party keeps setting the clocks
+
+Start-up
+- #596: a normal build never runs the DK-BISECT chain; a stale state file from RC16.2 is moved aside
