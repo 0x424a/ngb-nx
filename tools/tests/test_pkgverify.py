@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import struct
 import sys
 import tempfile
@@ -187,6 +188,8 @@ class Verify(Base):
         for k in ("nro_sha256", "repo_commit", "toolkit_commit", "toolchain", "toolchain_image", "toolchain_image_id"):
             self.assertIn(k, m["reproducibility"])
         self.assertNotIn(BIG[:40].decode(), json.dumps(m))
+        head = subprocess.run(["git", "-C", paths.REPO_ROOT, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(m["reproducibility"]["repo_commit"], head or None)
 
     def test_reproducibility_provenance_recorded(self):
         self.make(provenance={"toolkit_commit": "c0ffee", "toolchain": "docker", "toolchain_image": "img:1",

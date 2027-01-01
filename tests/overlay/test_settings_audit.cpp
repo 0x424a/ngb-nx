@@ -82,3 +82,29 @@ TEST(a_listed_row_never_edits_a_profile_it_does_not_show) {
     CHECK(m.working().docked.anisotropic != before.docked.anisotropic);
     CHECK(m.working().handheld.anisotropic == before.handheld.anisotropic);
 }
+
+// ADR 0002 section 4, row by row: each setting the menu offers is an editable row that says when it applies. Rows of that table
+// not listed here have no editable row in the console build: output resolution and audio output follow the system (Info
+// page); V-Sync, lower detail under load and HUD are unwired and hidden.
+TEST(every_offered_adr_0002_row_is_editable_and_shows_its_apply_class) {
+    const struct { const char* row; Page page; Field field; } rows[] = {
+        {"Internal resolution", Page::Graphics, Field::ResPreset}, {"Texture filtering", Page::Graphics, Field::Aniso},
+        {"Shadow quality", Page::Graphics, Field::Shadows},        {"Anti-aliasing", Page::Graphics, Field::Msaa},
+        {"Aspect ratio", Page::Graphics, Field::Widescreen},       {"Frame-rate mode", Page::Performance, Field::FpsMode},
+        {"Performance profile (clocks)", Page::Performance, Field::Overclock}, {"FPS counter", Page::Performance, Field::PerfOverlay},
+        {"Controls: layout", Page::Input, Field::Layout},          {"Controls: camera sensitivity", Page::Input, Field::CameraSens},
+        {"Controls: axis inversion", Page::Input, Field::InvertY}, {"Audio: master volume", Page::General, Field::MasterVolume}};
+    for (OperationMode mode : {OperationMode::Docked, OperationMode::Handheld}) {
+        Menu m{Settings(), mode};
+        m.open();
+        for (const auto& r : rows) {
+            m.set_page(r.page);
+            const std::vector<ItemView> items = m.items();
+            const ItemView* it = find_item(items, r.field);
+            const bool ok = it && it->focusable && (it->kind == ItemKind::Toggle || it->kind == ItemKind::Choice || it->kind == ItemKind::Number) &&
+                            (it->policy == ApplyPolicy::Immediate || it->policy == ApplyPolicy::Later);
+            if (!ok) std::fprintf(stderr, "ADR 0002 row not offered: %s\n", r.row);
+            CHECK(ok);
+        }
+    }
+}
