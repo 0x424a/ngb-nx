@@ -1781,10 +1781,11 @@ int main(int argc, char** argv) {
     session.set_cpu_boost(perf.boost() == platform::CpuBoost::FastLoad);
     g_oc_diag = &diag_log;            // OC_RESTORE lines of the applet hook, abort and crash paths
     // RC13 Cheats (docs/architecture/CHEATS.md). Off at every launch: the engine is made once the game image is known, with the rows
-    // of the user's own <root>/cheats.toml for it; the master switch starts off and is never stored. Applied through the guest
+    // for it of the user's own <root>/cheats.toml, else of the table in a private NSP's RomFS; the master switch starts off and is never stored. Applied through the guest
     // memory window; while any cheat has been applied and "block saves" is on, the kshim gate makes the save folders read-only.
-    const cheats::Table cheat_table = cheats::load_file(root + "/cheats.toml");
-    for (const std::string& w : cheat_table.warnings) milestone("CHEATS", "table warning: " + w);
+    const cheats::Chosen cheat_choice = cheats::choose_table(root + "/cheats.toml", romfs_mounted ? "romfs:/ngb/cheats.toml" : "");
+    if (cheat_choice.source == cheats::Source::Sd)   // the user's own file: say what is wrong with it (a packed table is only counted)
+        for (const std::string& w : cheat_choice.table.warnings) milestone("CHEATS", "table warning: " + w);
     static cheats::FnPatcher cheat_patcher([](std::uint32_t va, std::uint32_t len) { return ngb_boot_guest_ptr(va, len); });
     static std::unique_ptr<cheats::Engine> cheat_engine;   // static: the guest thread may still be in the vblank hook at exit
     bool cheat_gate_on = false;
@@ -3320,7 +3321,7 @@ int main(int argc, char** argv) {
             char h[48];
             if (ngb_boot_game_image_hash(h, sizeof h) > 0) {
                 const std::string disc_hash = h;
-                const std::vector<cheats::Row>& rows = cheats::rows_for(cheat_table, disc_hash);
+                const std::vector<cheats::Row>& rows = cheats::rows_for(cheat_choice.table, disc_hash);
                 cheat_engine = std::make_unique<cheats::Engine>(cheat_patcher, rows);
                 if (!rows.empty()) g_cheats.store(cheat_engine.get(), std::memory_order_release);
                 std::vector<overlay::CheatText> texts;
@@ -3330,7 +3331,7 @@ int main(int argc, char** argv) {
                     if (wanted.find("," + rows[i].id + ",") != std::string::npos) cheat_engine->set_row(i, true);   // a wish until the master is on
                 }
                 session.menu().set_cheat_rows(std::move(texts));
-                milestone("CHEATS", "rows=" + std::to_string(rows.size()) + " master=off");   // the hash itself is not logged
+                milestone("CHEATS", cheats::boot_summary(cheat_choice, rows.size()));   // the hash itself is not logged
             }
         }
         const overlay::OverlayOutput out = session.update(dt, pf);

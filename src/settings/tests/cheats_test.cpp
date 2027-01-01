@@ -222,6 +222,34 @@ static void test_hold_threads() {
     CHECK(bad == 0);
 }
 
+static void test_choose_table() {
+    const std::string sd = "choose_sd.tmp", rom = "choose_romfs.tmp";
+    auto put = [](const std::string& p, const char* text) { std::ofstream(p, std::ios::binary) << text; };
+    auto line = [](const Chosen& c) { return boot_summary(c, rows_for(c.table, "aa").size()); };
+    const char* one = "[cheat_aa_s]\nlabel = \"s\"\npatch0 = \"0x1000=01\"\n";
+    const char* two = "[cheat_aa_r1]\nlabel = \"r\"\npatch0 = \"0x1000=01\"\n[cheat_aa_r2]\nlabel = \"r\"\npatch0 = \"0x1000=01\"\n";
+    std::remove(sd.c_str());
+    std::remove(rom.c_str());
+    CHECK(line(choose_table(sd, rom)) == "source=none rows=0 warnings=0 master=off");
+    CHECK(line(choose_table(sd, "")) == "source=none rows=0 warnings=0 master=off");   // no RomFS mounted
+    put(rom, two);
+    CHECK(line(choose_table(sd, rom)) == "source=romfs rows=2 warnings=0 master=off");
+    put(sd, one);
+    const Chosen both = choose_table(sd, rom);
+    CHECK(line(both) == "source=sd rows=1 warnings=0 master=off" && rows_for(both.table, "aa")[0].id == "s");   // never merged
+    put(sd, "[cheat_bb_x]\nlabel = \"x\"\npatch0 = \"0x1000=01\"\n");
+    CHECK(line(choose_table(sd, rom)) == "source=sd rows=0 warnings=0 master=off");    // no row for this disc: still the SD's
+    put(sd, "not toml at all");
+    CHECK(line(choose_table(sd, rom)) == "source=sd rows=0 warnings=1 master=off");
+    put(sd, "");
+    CHECK(line(choose_table(sd, rom)) == "source=sd rows=0 warnings=0 master=off");    // an empty file turns the packed table off
+    CHECK(line(choose_table(".", rom)) == "source=sd rows=0 warnings=1 master=off");   // there, but not a readable file
+    std::remove(rom.c_str());
+    put(sd, one);
+    CHECK(line(choose_table(sd, rom)) == "source=sd rows=1 warnings=0 master=off");
+    std::remove(sd.c_str());
+}
+
 static void test_fn_patcher() {
     std::vector<std::uint8_t> ram(0x100, 0xAA);
     FnPatcher p([&](std::uint32_t va, std::uint32_t len) -> std::uint8_t* {
@@ -239,6 +267,7 @@ int main() {
     test_fn_patcher();
     test_parse();
     test_example_file_is_empty();
+    test_choose_table();
     test_engine();
     test_hold();
     test_expect();

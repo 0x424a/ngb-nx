@@ -50,6 +50,16 @@ struct Table {
 Table parse(const std::string& toml_text);
 // Reads the file; a missing file is an empty table without warnings.
 Table load_file(const std::string& path);
+// Which table a launch uses. The player's own file on the SD card wins whenever it exists, even broken or without a row for this
+// disc; then the one packed into a private NSP; else none. The two are never merged.
+enum class Source { None, Sd, Romfs };
+struct Chosen {
+    Source source = Source::None;
+    Table table;
+};
+Chosen choose_table(const std::string& sd_path, const std::string& romfs_path);
+// The boot log text after "CHEATS ": "source=sd|romfs|none rows=N warnings=N master=off". Nothing from the table itself.
+std::string boot_summary(const Chosen& c, std::size_t rows_for_disc);
 // Rows for one disc, empty when the table has none.
 const std::vector<Row>& rows_for(const Table& t, const std::string& disc_hash);
 

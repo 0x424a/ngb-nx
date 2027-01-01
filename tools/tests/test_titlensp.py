@@ -1,4 +1,5 @@
 """titlensp: pure helpers and the no-keys path (no real keys, no docker, no network)."""
+import hashlib
 import json
 import os
 import re
@@ -116,6 +117,18 @@ def _test_dir(root, captures=("card-3000",), extra=None):
     return root
 
 
+# A made-up table: the address and bytes mean nothing in any game.
+CHEATS = """# synthetic
+[cheat_aa11_row-1]
+label = "Row"
+help = 'h'
+order = 1
+hold = true
+expect0 = "0x1000=01 02"  # guard
+patch0 = "0x1000=90 90"
+"""
+
+
 class RomfsInputs(unittest.TestCase):
     """RC13: the package's cache/ files and the --test-dir inputs in the RomFS (synthetic bytes, no docker, no keys)."""
 
@@ -174,13 +187,12 @@ class RomfsInputs(unittest.TestCase):
         with self.assertRaisesRegex(fw.ForwarderError, "--test-dir needs --game-dir"):
             t.build(elf, os.path.join(self.tmp, "out"), None, None, None, "0.9.0", test_dir=d)
 
-    def test_build_lays_out_romfs(self):
-        """build() with the packer and docker steps stubbed: romfs:/game, romfs:/ngb/<cache files>, romfs:/ngb/test/."""
+    def _build(self, **kw):
+        """build() with the packer and docker steps stubbed. Returns the RomFS files {path: bytes} and the log lines."""
         elf = os.path.join(self.tmp, "g.elf")
         _write(elf, b"\x7fELF")
         game = _synthetic_package(os.path.join(self.tmp, "pkg"))
-        tdir = _test_dir(os.path.join(self.tmp, "t"))
-        seen = {}
+        seen, logs = {}, []
 
         def fake_docker(image, mount, cmd):
             _write(os.path.join(mount, "main"), b"nso")
@@ -191,8 +203,10 @@ class RomfsInputs(unittest.TestCase):
 
         def fake_pack(exe, inputs, keys, tid, workdir):
             romfs = os.path.join(inputs, "romfs")
-            seen["romfs"] = sorted(os.path.relpath(os.path.join(r, f), romfs).replace(os.sep, "/")
-                                   for r, _, fs in os.walk(romfs) for f in fs)
+            for r, _, fs in os.walk(romfs):
+                for f in fs:
+                    with open(os.path.join(r, f), "rb") as fh:
+                        seen[os.path.relpath(os.path.join(r, f), romfs).replace(os.sep, "/")] = fh.read()
             out = os.path.join(workdir, "x.nsp")
             _write(out, b"nsp")
             return out
@@ -210,10 +224,50 @@ class RomfsInputs(unittest.TestCase):
                 mock.patch.object(t, "_docker", side_effect=fake_docker):
             nsp = t.build(elf, os.path.join(self.tmp, "out"), None, None, game, "0.9.0-test",
                           cache=os.path.join(self.tmp, "cache"), work=os.path.join(self.tmp, "work"),
-                          log=lambda *_: None, test_dir=tdir)
+                          log=logs.append, **kw)
         self.assertTrue(os.path.isfile(nsp))
-        self.assertEqual(seen["romfs"], [
+        return seen, logs
+
+    def test_build_lays_out_romfs(self):
+        """romfs:/game, romfs:/ngb/<cache files>, romfs:/ngb/test/."""
+        seen, _ = self._build(test_dir=_test_dir(os.path.join(self.tmp, "t")))
+        self.assertEqual(sorted(seen), [
             "game/default.xbe",
             "ngb/combiner-pack-dk.bin", "ngb/pipeline-seed.bin", "ngb/shader-recipes.bin",
             "ngb/test/captures/card-3000.ngbcap", "ngb/test/captures/card-3000.ngbcap.ref.pam",
             "ngb/test/defaults.txt", "ngb/test/route.txt"])
+
+    def _table(self, text):
+        p = os.path.join(self.tmp, "table.toml")
+        _write(p, text.encode())
+        return p
+
+    def test_cheats_only_with_the_option(self):
+        # tables lying next to the inputs are never picked up
+        for d in ("pkg", "pkg/game/..", "pkg/cache"):
+            _write(os.path.join(self.tmp, d, "cheats.toml"), CHEATS.encode())
+        plain, logs = self._build()
+        self.assertFalse([n for n in plain if "cheats" in n] + [x for x in logs if "cheats" in x])
+        with_table, logs = self._build(cheats=self._table(CHEATS))
+        self.assertEqual(with_table.pop("ngb/cheats.toml"), CHEATS.encode())
+        self.assertEqual(with_table, plain)
+        self.assertEqual([x for x in logs if "cheats" in x],
+                         ["cheats: bundled, sha256 " + hashlib.sha256(CHEATS.encode()).hexdigest()])
+        self.assertNotIn("0x1000", "\n".join(logs))
+
+    def test_cheats_errors(self):
+        elf = os.path.join(self.tmp, "g.elf")
+        _write(elf, b"\x7fELF")
+        with self.assertRaisesRegex(fw.ForwarderError, "--cheats needs --game-dir"):
+            t.build(elf, os.path.join(self.tmp, "out"), None, None, None, "0.9.0", cheats=self._table(CHEATS))
+        with self.assertRaisesRegex(fw.ForwarderError, "no readable file"):
+            self._build(cheats=os.path.join(self.tmp, "absent.toml"))
+        with self.assertRaisesRegex(fw.ForwarderError, "no readable file"):
+            self._build(cheats="")
+        for bad in ("", "not toml", "[other]\na = 1\n", CHEATS + CHEATS, CHEATS.replace("0x1000=", "0x1000:"),
+                    CHEATS.replace("=90 90", "=90 9"), CHEATS.replace("hold = true", "hold = 1"),
+                    CHEATS.replace("expect0", "expect1"), CHEATS.replace("patch0", "patch1"),
+                    CHEATS.replace("Row", "R" * 41), CHEATS.replace('label = "Row"\n', "")):
+            with self.subTest(bad=bad), self.assertRaisesRegex(fw.ForwarderError, "--cheats: ") as e:
+                self._build(cheats=self._table(bad))
+            self.assertNotIn("1000", str(e.exception))   # never what the table says
