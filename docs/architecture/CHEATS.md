@@ -21,6 +21,13 @@ game data. Every patch in a real table is the player's own, found on their own c
   save gate reads.
 - `kill()` (chord, crash, safe start) reverts everything and switches the master off; the wishes stay.
 
+- A row is written once, when it goes on. With the optional `hold = true` it is also written again every frame, right before the
+  guest's vblank, on the guest thread (`Engine::hold()`): for a value the game keeps changing. With no held row on, that hook is one
+  atomic load. Switching off puts back the bytes found when the row went on, not what the value would have become. An address is
+  fixed: there is no pointer chain. A row for data that might move can list `expect0 = "ADDRESS=bytes"` guards: unless all of them
+  match, the row does not go on, is not re-applied and is not put back.
+- The game's code is recompiled, so a patch over guest code changes nothing. Only guest data works.
+
 ## Blocking guest save writes: feasible
 
 The guest writes saves through the kernel shim's file layer (`src/kshim/file_io.cpp`) on the writable drives (`Resolved::writable`).

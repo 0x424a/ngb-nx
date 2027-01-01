@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The cheats mechanism (src/settings/cheats.hpp): table parsing and the engine, over a fake guest memory. Synthetic
 // addresses and bytes only.
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "../cheats.hpp"
@@ -112,6 +114,114 @@ static void test_engine() {
     CHECK(!e3.set_row(0, true) && g3.at(0x1000) == 0x00 && g3.at(0x1050) == 0x50 && !e3.tainted());
 }
 
+static void test_hold() {
+    const Table t = parse(
+        "[cheat_aa_held]\nlabel = \"h\"\norder = 1\nhold = true\npatch0 = \"0x1000=64 00\"\n"
+        "[cheat_aa_once]\nlabel = \"o\"\norder = 2\npatch0 = \"0x1010=07\"\n"
+        "[cheat_aa_off]\nlabel = \"f\"\norder = 3\nhold = false\npatch0 = \"0x1020=07\"\n"
+        "[cheat_aa_bad]\nlabel = \"b\"\nhold = \"yes\"\npatch0 = \"0x1030=07\"\n");
+    const std::vector<Row> rows = rows_for(t, "aa");
+    CHECK(rows.size() == 3 && t.warnings.size() == 1);   // a hold that is not a boolean drops the row
+    if (rows.size() != 3) return;
+    CHECK(rows[0].hold && !rows[1].hold && !rows[2].hold);   // off unless asked for
+    FakeGuest g;
+    Engine e(g, rows);
+    e.hold();
+    CHECK(!e.holding() && g.writes == 0 && !e.tainted());   // master off: no work
+    e.set_row(0, true);
+    e.hold();
+    CHECK(!e.holding() && g.writes == 0);                   // a wish is not a cheat that is on
+    e.set_row(0, false);
+    CHECK(e.set_master(true) && e.set_row(1, true) && !e.holding());
+    g.mem[0x1010] = 0x55;
+    const int w = g.writes;
+    e.hold();
+    CHECK(g.at(0x1010) == 0x55 && g.writes == w);           // a plain row is written once only
+    CHECK(e.set_row(0, true) && e.holding() && g.at(0x1000) == 0x64);
+    g.mem[0x1000] = 0x10;                                   // the game lowers the value
+    e.hold();
+    CHECK(g.at(0x1000) == 0x64 && g.at(0x1001) == 0x00 && g.at(0x1010) == 0x55);
+    g.mem[0x1000] = 0x10;
+    CHECK(e.set_row(0, false) && !e.holding() && g.at(0x1000) == 0x00 && g.at(0x1001) == 0x01);   // the bytes found when it went on
+    e.hold();
+    CHECK(g.at(0x1000) == 0x00);
+    CHECK(e.set_row(0, true) && e.holding());
+    e.set_master(false);
+    e.hold();
+    CHECK(!e.holding() && g.at(0x1000) == 0x00 && g.at(0x1010) == 0x10);
+    CHECK(e.set_master(true) && e.holding());               // the wish comes back with the master
+    e.kill();
+    e.hold();
+    CHECK(!e.holding() && g.at(0x1000) == 0x00);
+    // overlapping held rows: the newest wins on every frame, and taking it out leaves the older one in force
+    FakeGuest g2;
+    Row a = row("a", 0x1000, {1, 1}), b = row("b", 0x1001, {2});
+    a.hold = b.hold = true;
+    Engine e2(g2, {a, b});
+    e2.set_master(true);
+    e2.set_row(0, true);
+    e2.set_row(1, true);
+    g2.mem[0x1000] = g2.mem[0x1001] = 0;
+    e2.hold();
+    CHECK(g2.at(0x1000) == 1 && g2.at(0x1001) == 2);
+    e2.set_row(1, false);
+    e2.hold();
+    CHECK(e2.holding() && g2.at(0x1001) == 1);
+}
+
+static void test_expect() {
+    const Table t = parse(
+        "[cheat_aa_g]\nlabel = \"g\"\nhold = true\nexpect0 = \"0x1040=40 41\"\nexpect1 = \"0x1050=50\"\npatch0 = \"0x1000=64\"\n"
+        "[cheat_aa_bad]\nlabel = \"b\"\nexpect0 = \"zz=1\"\npatch0 = \"0x1000=64\"\n"
+        "[cheat_aa_only]\nlabel = \"o\"\nexpect0 = \"0x1000=00\"\n");
+    const std::vector<Row> rows = rows_for(t, "aa");
+    CHECK(rows.size() == 1 && t.warnings.size() == 2 && rows[0].expect.size() == 2 && rows[0].patches.size() == 1);
+    if (rows.size() != 1) return;
+    FakeGuest g;
+    Engine e(g, rows);
+    e.set_master(true);
+    g.mem[0x1041] = 0;                                      // something else is there
+    CHECK(!e.set_row(0, true) && !e.row_wanted(0) && g.writes == 0 && !e.tainted());
+    g.mem[0x1041] = 0x41;
+    CHECK(e.set_row(0, true) && g.at(0x1000) == 0x64);
+    g.mem[0x1000] = 7;
+    e.hold();
+    CHECK(g.at(0x1000) == 0x64);
+    g.mem[0x1000] = 7;
+    g.mem[0x1050] = 0;                                      // the data moved away while the row is on
+    e.hold();
+    CHECK(g.at(0x1000) == 7);
+    CHECK(e.set_row(0, false) && g.at(0x1000) == 7 && !e.holding());   // and is not "restored" over the new owner
+    Row u = row("u", 0x1000, {1});
+    u.expect.push_back({0x5000, {0}});                      // unmapped guard
+    Engine e2(g, {u});
+    e2.set_master(true);
+    CHECK(!e2.set_row(0, true) && g.at(0x1000) == 7);
+}
+
+// The guest thread holds while the front end switches the row: after the last "off" the guest's bytes are the originals.
+static void test_hold_threads() {
+    std::vector<std::uint8_t> ram(0x100, 0xAA);
+    FnPatcher p([&](std::uint32_t va, std::uint32_t len) -> std::uint8_t* {
+        return va >= 0x1000 && va + len <= 0x1000 + ram.size() ? ram.data() + (va - 0x1000) : nullptr;
+    });
+    Row r = row("a", 0x1010, {1, 2});
+    r.hold = true;
+    Engine e(p, {r});
+    std::atomic<bool> stop{false};
+    std::thread guest([&] { while (!stop.load()) e.hold(); });
+    e.set_master(true);
+    int bad = 0;
+    for (int i = 0; i < 2000; ++i) {
+        e.set_row(0, true);
+        e.set_row(0, false);
+        bad += ram[0x10] != 0xAA || ram[0x11] != 0xAA;
+    }
+    stop = true;
+    guest.join();
+    CHECK(bad == 0);
+}
+
 static void test_fn_patcher() {
     std::vector<std::uint8_t> ram(0x100, 0xAA);
     FnPatcher p([&](std::uint32_t va, std::uint32_t len) -> std::uint8_t* {
@@ -130,6 +240,9 @@ int main() {
     test_parse();
     test_example_file_is_empty();
     test_engine();
+    test_hold();
+    test_expect();
+    test_hold_threads();
     std::printf("cheats: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
