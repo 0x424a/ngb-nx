@@ -53,6 +53,14 @@ Tests
                         check the change took (ENV_FILE line in boot-ui.log names the key); set it back to Default.
                         Then Export logs: the row shows the path of the ngb-logs file and the file is on the card.
 
+What is new in RC16.3 (0.9.0-rc16.3, build @BUILD_ID@)
+--------------------------------------------------------------------
+Check these in addition to the lists below:
+[ ] N. deko3d picture   The title screen and the menus are upright, the game plays for 10+ minutes on deko3d
+                        (DK_STATUS lines keep counting frames), and quitting goes back to HOME without an error.
+[ ] O. Data folder      sdmc:/switch/ngb-nx exists after the first start; an old sdmc:/switch/ngb-switch was moved
+                        there with the saves (boot-ui.log: SD_ROOT MIGRATE line).
+
 What is new in RC16 (0.9.0-rc16, build @BUILD_ID@)
 --------------------------------------------------------------------
 Check these in addition to the lists below:
