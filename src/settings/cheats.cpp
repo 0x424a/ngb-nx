@@ -83,6 +83,10 @@ Table parse(const std::string& text) {
         str("help", &row.help);
         if (chars(row.label) > kMaxLabelChars || chars(row.help) > kMaxHelpChars) { t.warnings.push_back("[" + name + "]: label or help too long, skipped"); continue; }
         if (auto it = table.find("order"); it != table.end() && it->second.type == toml_lite::Value::Type::Int) row.order = static_cast<int>(it->second.i);
+        if (auto it = table.find("hold"); it != table.end()) {
+            if (it->second.type != toml_lite::Value::Type::Bool) { t.warnings.push_back("[" + name + "] hold: expected true or false, row skipped"); continue; }
+            row.hold = it->second.b;
+        }
         for (std::size_t k = 0; k < kMaxPatches && !bad; ++k) {
             const std::string key = "patch" + std::to_string(k);
             std::string v;
@@ -164,7 +168,24 @@ void Engine::revert(std::size_t i) {
     for (auto it = later.rbegin(); it != later.rend(); ++it) apply(*it);
 }
 
+void Engine::update_holding() {
+    bool any = false;
+    for (const std::size_t r : order_) any = any || rows_[r].hold;
+    holding_.store(any, std::memory_order_release);
+}
+
+void Engine::hold() {
+    if (!holding()) return;
+    const std::unique_lock<std::mutex> lock(mu_, std::try_to_lock);
+    if (!lock.owns_lock()) return;
+    for (const std::size_t r : order_) {
+        if (!rows_[r].hold) continue;
+        for (const Patch& p : rows_[r].patches) guest_.write(p.addr, p.bytes.data(), p.bytes.size());
+    }
+}
+
 bool Engine::set_master(bool on) {
+    const std::lock_guard<std::mutex> lock(mu_);
     if (on == master_) return true;
     master_ = on;
     bool all = true;
@@ -180,11 +201,13 @@ bool Engine::set_master(bool on) {
             unwind(r);
         }
     }
+    update_holding();
     return all;
 }
 
 bool Engine::set_row(std::size_t i, bool on) {
     if (i >= rows_.size()) return false;
+    const std::lock_guard<std::mutex> lock(mu_);
     on_[i] = on;
     if (!master_) return true;
     if (on) {
@@ -192,6 +215,7 @@ bool Engine::set_row(std::size_t i, bool on) {
     } else {
         revert(i);
     }
+    update_holding();
     return true;
 }
 
@@ -202,12 +226,14 @@ std::size_t Engine::active_count() const {
 }
 
 void Engine::kill() {
+    const std::lock_guard<std::mutex> lock(mu_);
     while (!order_.empty()) {
         const std::size_t r = order_.back();
         order_.pop_back();
         unwind(r);
     }
     master_ = false;
+    update_holding();
 }
 
 }  // namespace ngb::cheats

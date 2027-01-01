@@ -6,10 +6,12 @@
 //     all of them can be reverted exactly, and keeps the session's "tainted" flag that the save gate reads.
 // The master switch is the engine's state only: it starts off and is never written to settings.toml.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -31,6 +33,7 @@ struct Row {
     std::string label;
     std::string help;
     int order = 0;       // list order (then id)
+    bool hold = false;   // optional, off by default: written again once per frame (Engine::hold) for a value the game keeps changing
     std::vector<Patch> patches;
 };
 
@@ -41,7 +44,7 @@ struct Table {
 };
 
 // Parses cheats.toml text. Never throws; a table with errors is skipped with a warning, the rest still loads. Format:
-//   [cheat_<disc hash>_<row id>]   label = "..."  help = "..."  order = 1  patch0 = "0xADDRESS=hex bytes"  patch1 = ...
+//   [cheat_<disc hash>_<row id>]   label = "..."  help = "..."  order = 1  hold = true  patch0 = "0xADDRESS=hex bytes"  patch1 = ...
 Table parse(const std::string& toml_text);
 // Reads the file; a missing file is an empty table without warnings.
 Table load_file(const std::string& path);
@@ -78,6 +81,8 @@ private:
     PtrFn ptr_;
 };
 
+// The front end's thread owns the engine and calls everything except hold(), which the guest thread calls once per frame; the
+// calls that write guest memory lock against it.
 class Engine {
 public:
     Engine(IGuestPatcher& guest, std::vector<Row> rows) : guest_(guest), rows_(std::move(rows)), on_(rows_.size(), false), saved_(rows_.size()), applied_(rows_.size(), false) {}
@@ -93,6 +98,11 @@ public:
     bool row_on(std::size_t i) const { return i < on_.size() && on_[i] && master_; }   // applied now
     bool row_wanted(std::size_t i) const { return i < on_.size() && on_[i]; }
     std::size_t active_count() const;
+    // Writes the applied rows marked `hold` again. Called on the guest thread at one fixed point per frame (right before the
+    // vblank is raised). One atomic load and nothing else while no such row is applied; never waits: if the front end is
+    // changing the cheats at that moment, this frame is skipped. Where held rows overlap, the newest wins.
+    void hold();
+    bool holding() const { return holding_.load(std::memory_order_acquire); }
     // Reverts every row and the master (the chord, a crash or a safe start). The wishes stay.
     void kill();
     // True from the first applied patch of the session and never cleared: the save gate refuses guest save writes while it
@@ -104,6 +114,9 @@ private:
     bool apply(std::size_t i);
     void revert(std::size_t i);        // takes row i out; rows applied after it that overlap it are re-applied on the true originals
     void unwind(std::size_t i);        // restore one row's saved bytes (callers keep stack order)
+    void update_holding();
+    std::mutex mu_;                    // order_ and guest writes: front end against hold()
+    std::atomic<bool> holding_{false}; // some applied row is marked hold
     std::vector<std::size_t> order_;   // applied rows, oldest first
     IGuestPatcher& guest_;
     std::vector<Row> rows_;

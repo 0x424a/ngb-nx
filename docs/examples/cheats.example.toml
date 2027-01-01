@@ -9,6 +9,8 @@
 #   label    text of the row (at most 40 characters)
 #   help     one line shown under the row (at most 70 characters)
 #   order    optional number; rows are listed by it, then by id (at most 12 rows per disc)
+#   hold     optional, true or false (default false): write the patches again every frame while the row is on. Needed for a value
+#            the game itself keeps changing; leave it out for a one-time change.
 #   patch0   "ADDRESS=bytes": write these hex bytes at that guest address while the row is on; patch1, patch2 ... for more
 #            (at most 16 patches of at most 64 bytes). The original bytes are put back when the row or the master switch goes off.
 #

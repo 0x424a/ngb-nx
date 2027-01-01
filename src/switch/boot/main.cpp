@@ -530,6 +530,7 @@ struct GpuLoad {
 std::atomic<boot::GameFrames*> g_frames{nullptr};
 // ngb-remote (RC16 B1): set only while the LAN remote control runs (remote.txt present); the pad poll merges its input.
 std::atomic<sw::RemoteService*> g_remote{nullptr};
+std::atomic<cheats::Engine*> g_cheats{nullptr};   // cheat rows marked hold: re-applied by the guest's vblank hook
 std::atomic<u64> g_used_peak{0};
 u64 used_memory();
 
@@ -1245,7 +1246,10 @@ int main(int argc, char** argv) {
         pin_off_guest(pusher_core_now());
         svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kPusherThreadPriority);
     }, nullptr);
-    ngb_boot_set_vblank_pacing(1, [](void* u) { static_cast<platform::InputPump*>(u)->on_guest_vblank(); }, &pump);
+    ngb_boot_set_vblank_pacing(1, [](void* u) {
+        static_cast<platform::InputPump*>(u)->on_guest_vblank();
+        if (cheats::Engine* e = g_cheats.load(std::memory_order_acquire)) e->hold();   // nothing to do unless a held cheat is on
+    }, &pump);
     // Optional skip_intro (default off, OPEN_QUESTIONS BOOT-SKIP): Start is held twice at fixed guest times, the two
     // presses a player makes to get past the game's notice screens and intro movie. Controller input only.
     // The press times come from the game layer through platform::intro_skip_schedule() (game_ngb.cpp); null = this game has none.
@@ -1782,7 +1786,7 @@ int main(int argc, char** argv) {
     const cheats::Table cheat_table = cheats::load_file(root + "/cheats.toml");
     for (const std::string& w : cheat_table.warnings) milestone("CHEATS", "table warning: " + w);
     static cheats::FnPatcher cheat_patcher([](std::uint32_t va, std::uint32_t len) { return ngb_boot_guest_ptr(va, len); });
-    std::unique_ptr<cheats::Engine> cheat_engine;
+    static std::unique_ptr<cheats::Engine> cheat_engine;   // static: the guest thread may still be in the vblank hook at exit
     bool cheat_gate_on = false;
     auto cheat_sync = [&] {   // the save gate and the badge follow the engine (any change of master, rows or the preference)
         const bool block = cheat_engine && cheat_engine->save_blocked(session.applied().cheats.block_saves);
@@ -3318,6 +3322,7 @@ int main(int argc, char** argv) {
                 const std::string disc_hash = h;
                 const std::vector<cheats::Row>& rows = cheats::rows_for(cheat_table, disc_hash);
                 cheat_engine = std::make_unique<cheats::Engine>(cheat_patcher, rows);
+                if (!rows.empty()) g_cheats.store(cheat_engine.get(), std::memory_order_release);
                 std::vector<overlay::CheatText> texts;
                 const std::string wanted = "," + session.applied().cheats.rows + ",";
                 for (std::size_t i = 0; i < rows.size(); ++i) {
