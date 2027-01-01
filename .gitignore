@@ -41,6 +41,8 @@ lifted/
 logs/
 dist/
 ngb-local/
+# a player's own cheat table (docs/architecture/CHEATS.md): addresses in the game
+cheats.toml
 *.log
 *.bin
 *.cue

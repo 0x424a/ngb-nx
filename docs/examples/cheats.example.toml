@@ -1,4 +1,4 @@
-# cheats.toml: your own cheat table. Put it next to settings.toml; the game never ships one.
+# cheats.toml: your own cheat table. Put it next to settings.toml; public builds never ship one.
 # This file is only the format. It contains no addresses, no bytes and no game data, on purpose: every row in a real table is
 # something you found yourself on your own copy of the game.
 #

@@ -7,6 +7,7 @@ With --game-dir the folder is placed under romfs:/game, which the game reads fir
 cache/ files next to it go to romfs:/ngb/ (shader-recipes.bin, pipeline-seed.bin, combiner-pack-dk.bin: the game reads
 each from sdmc:/switch/ngb-nx/cache first, then romfs:/ngb). With --test-dir a local test-input folder goes to
 romfs:/ngb/test/ (TEST_LAYOUT), so a test build installs as one NSP with nothing copied to the SD card.
+With --cheats FILE your own cheat table goes to romfs:/ngb/cheats.toml (private NSP only; never picked up by default).
 
 Keys: YOUR prod.keys, read in place by hacBrewPack; never copied, logged, committed or put in the output. Output stays
 outside the repository. The whole thing needs docker (devkitPro image) for elf2nso and npdmtool.
@@ -128,9 +129,67 @@ def package_cache(game_dir: str, recipes: Optional[str]):
     return out
 
 
+CHEATS_ROMFS = "cheats.toml"
+CHEATS_MAX_ROWS, CHEATS_MAX_PATCHES = 12, 16   # kMaxRows, kMaxPatches (src/settings/cheats.hpp)
+_CHEAT_HEADER = re.compile(r"\[\s*(cheat_[0-9A-Fa-f]+_[A-Za-z0-9_-]+)\s*\]\s*(?:#.*)?$")
+_CHEAT_ENTRY = re.compile(r"""([A-Za-z0-9_-]+)\s*=\s*("(?:[^"\\]|\\["\\nt])*"|'[^']*'|true|false|[+-]?\d+)\s*(?:\#.*)?$""")
+_CHEAT_PATCH = re.compile(r"\s*(?:0[xX])?[0-9A-Fa-f]{1,8}\s*=\s*(?:[0-9A-Fa-f]\s*[0-9A-Fa-f]\s*){1,64}$")
+
+
+def check_cheats(path: str) -> bytes:
+    """The bytes of a cheat table that passes the rules of the game's loader (src/settings/cheats.cpp, no warning).
+
+    Errors name the line, never what is on it: the table is the player's own game data."""
+    def bad(line, why):
+        return fw.ForwarderError("--cheats: line %d: %s" % (line, why))
+    try:
+        with open(fw.checked_path(path, "file"), "rb") as fh:  # NOSONAR validated path
+            data = fh.read()
+    except (OSError, fw.ForwarderError):
+        raise fw.ForwarderError("--cheats: no readable file at %s" % path) from None
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise fw.ForwarderError("--cheats: not a UTF-8 text file") from None
+    rows, cur = {}, None
+    for n, raw in enumerate(text.split("\n"), 1):
+        line = raw.strip(" \t\r")
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("["):
+            m = _CHEAT_HEADER.match(line)
+            if not m or m.group(1) in rows:
+                raise bad(n, "expected a new [cheat_<disc hash>_<row id>]")
+            cur = rows[m.group(1)] = {"": n}
+            continue
+        m = _CHEAT_ENTRY.match(line)
+        if not m or cur is None or m.group(1) in cur:
+            raise bad(n, "expected one new key = value inside a row")
+        key, val = m.groups()
+        quoted = val[0] in "\"'"
+        if re.match(r"(patch|expect)\d+$", key) and not (quoted and _CHEAT_PATCH.match(val[1:-1])):
+            raise bad(n, "expected \"ADDRESS=bytes\"")
+        if key == "hold" and val not in ("true", "false"):
+            raise bad(n, "hold must be true or false")
+        limit = {"label": 40, "help": 70}.get(key)
+        if limit and not (quoted and len(val) - 2 <= limit):
+            raise bad(n, "expected a text of at most %d characters" % limit)
+        cur[key] = val
+    for row in rows.values():
+        if len(row.get("label", "")) <= 2 or "patch0" not in row:
+            raise bad(row[""], "the row needs a label and a patch0")
+        for kind in ("patch", "expect"):   # the loader stops at the first gap, so a later guard or patch would be lost
+            have = {k for k in row if re.match(kind + r"\d+$", k)}
+            if have != {"%s%d" % (kind, i) for i in range(len(have))} or len(have) > CHEATS_MAX_PATCHES:
+                raise bad(row[""], "%s keys must run from %s0 without a gap, at most %d" % (kind, kind, CHEATS_MAX_PATCHES))
+    if not 0 < len(rows) <= CHEATS_MAX_ROWS:
+        raise fw.ForwarderError("--cheats: expected 1 to %d cheat rows, found %d" % (CHEATS_MAX_ROWS, len(rows)))
+    return data
+
+
 def build(elf: str, out_dir: str, keys: Optional[str], icon_arg: Optional[str], game_dir: Optional[str],
           version: str, cache: Optional[str] = None, work: Optional[str] = None, log=print,
-          recipes: Optional[str] = None, test_dir: Optional[str] = None) -> str:
+          recipes: Optional[str] = None, test_dir: Optional[str] = None, cheats: Optional[str] = None) -> str:
     from . import switchbuild
     env = dict(os.environ)
     cache = fw.checked_path(cache or paths.default_cache_dir(env), "cache")
@@ -147,6 +206,9 @@ def build(elf: str, out_dir: str, keys: Optional[str], icon_arg: Optional[str], 
     if test_dir:
         test_dir = fw.checked_path(test_dir, "dir")
         tests = test_files(test_dir)
+    if cheats is not None and not game_dir:
+        raise fw.ForwarderError("--cheats needs --game-dir (your own table: private NSP only)")
+    cheat_data = check_cheats(cheats) if cheats is not None else None
     ngb_files = package_cache(game_dir, recipes) if game_dir else {}
     keyf = fw.find_keys(keys, env)
     if not keyf:
@@ -189,6 +251,11 @@ def build(elf: str, out_dir: str, keys: Optional[str], icon_arg: Optional[str], 
             os.makedirs(ngb, exist_ok=True)  # NOSONAR path built under a folder validated by checked_path
             shutil.copyfile(srcf, os.path.join(ngb, name))  # NOSONAR validated paths
             log("title: romfs:/ngb/%s from %s" % (name, srcf))
+        if cheat_data is not None:
+            os.makedirs(ngb, exist_ok=True)  # NOSONAR path built under a folder validated by checked_path
+            with open(os.path.join(ngb, CHEATS_ROMFS), "wb") as fh:  # NOSONAR path built under a folder validated by checked_path
+                fh.write(cheat_data)
+            log("cheats: bundled, sha256 %s" % hashlib.sha256(cheat_data).hexdigest())
         if test_dir:   # RC13: test inputs, so a test build is one NSP (TEST_LAYOUT)
             for rel in tests:
                 dst = os.path.join(ngb, TEST_ROMFS, *rel.split("/"))
@@ -277,10 +344,12 @@ def main(argv=None) -> int:
                                       "when present; needs --game-dir)")
     ap.add_argument("--test-dir", help="local test inputs for romfs:/ngb/test/ (route.txt, captures/, defaults.txt; "
                                        "game-derived: never in the repository; needs --game-dir)")
+    ap.add_argument("--cheats", metavar="FILE", help="your own cheat table for romfs:/ngb/cheats.toml (never in the repository or a "
+                                                     "public build; an SD card cheats.toml overrides it; needs --game-dir)")
     a = ap.parse_args(argv)
     try:
         p = build(a.elf, a.out, a.prod_keys, a.icon, a.game_dir, a.version, cache=a.cache, work=a.work, recipes=a.recipes,
-                  test_dir=a.test_dir)
+                  test_dir=a.test_dir, cheats=a.cheats)
     except fw.ForwarderError as e:
         print("error: %s" % e)
         return 1

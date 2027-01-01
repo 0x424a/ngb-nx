@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 
+#include <sys/stat.h>
 #include "toml_lite.hpp"
 
 namespace ngb::cheats {
@@ -116,6 +117,25 @@ Table load_file(const std::string& path) {
     if (!f) return {};
     std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     return parse(text);
+}
+
+Chosen choose_table(const std::string& sd_path, const std::string& romfs_path) {
+    Chosen c;
+    for (const Source s : {Source::Sd, Source::Romfs}) {
+        const std::string& path = s == Source::Sd ? sd_path : romfs_path;
+        struct stat st {};
+        if (path.empty() || ::stat(path.c_str(), &st) != 0) continue;
+        c.source = s;
+        if (S_ISREG(st.st_mode) && std::ifstream(path, std::ios::binary)) c.table = load_file(path);
+        else c.table.warnings.push_back("cheats.toml: could not be read");
+        break;
+    }
+    return c;
+}
+
+std::string boot_summary(const Chosen& c, std::size_t rows_for_disc) {
+    const char* s = c.source == Source::Sd ? "sd" : c.source == Source::Romfs ? "romfs" : "none";
+    return std::string("source=") + s + " rows=" + std::to_string(rows_for_disc) + " warnings=" + std::to_string(c.table.warnings.size()) + " master=off";
 }
 
 const std::vector<Row>& rows_for(const Table& t, const std::string& disc_hash) {
