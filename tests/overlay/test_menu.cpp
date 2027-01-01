@@ -1432,14 +1432,17 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
     {   // Dyn-res cadence (test): Off / On, one key
         const auto cad_items = m.items();
         const ItemView* cad = find_item(cad_items, Field::Exp18);
-        CHECK(cad && cad->label == "Dyn-res cadence (test) (NGB_DYN_RES_CADENCE)" && cad->value == "Off" && cad->policy == ApplyPolicy::Later);
+        CHECK(cad && cad->label == "Dyn-res cadence (test) (NGB_DYN_RES_CADENCE)" && cad->value == "Default" && cad->policy == ApplyPolicy::Later);
         calls.clear();
-        m.set_value(Field::Exp18, 1);
-        CHECK(calls.size() == 1 && calls[0].key == "NGB_DYN_RES_CADENCE" && calls[0].value == "1" && find_item(m.items(), Field::Exp18)->value == "On");
+        m.set_value(Field::Exp18, 1);   // Off writes 0: the kill switch for the RC16.3 default (on for deko3d + Performance)
+        CHECK(calls.size() == 1 && calls[0].key == "NGB_DYN_RES_CADENCE" && calls[0].value == "0" && find_item(m.items(), Field::Exp18)->value == "Off");
+        m.set_value(Field::Exp18, 2);
+        CHECK(calls.size() == 2 && calls[1].value == "1" && find_item(m.items(), Field::Exp18)->value == "On");
         m.set_value(Field::Exp18, 0);
-        CHECK(calls.size() == 2 && calls[1].value.empty() && m.experiments_restart_count() == 0);
+        CHECK(calls.size() == 3 && calls[2].value.empty() && m.experiments_restart_count() == 0);
         auto env = [](const char* v) { return std::function<const char*(const char*)>([v](const char* k) -> const char* { return std::string(k) == "NGB_DYN_RES_CADENCE" ? v : nullptr; }); };
-        CHECK(experiment_launch_value(experiments()[18], env("1")) == "1" && experiment_launch_value(experiments()[18], env(nullptr)).empty());
+        CHECK(experiment_launch_value(experiments()[18], env("1")) == "On" && experiment_launch_value(experiments()[18], env("0")) == "Off" &&
+              experiment_launch_value(experiments()[18], env(nullptr)).empty());
     }
     {   // Load caches (test): Default / Off, three keys
         const auto lc_items = m.items();

@@ -5,10 +5,11 @@
 //      step it had before the pin (the RC12 log: every step up brought back 2.0, then GPU hitch bursts and a step
 //      back down within seconds).
 //  (b) While the game runs two ticks per frame (30 fps under a 60 target), the controller budgets against the game's
-//      own frame (1000 * ticks / 60 = 33.3 ms) and steps up a little more readily (kDynResCadenceUpAt), so the scale
+//      own frame (1000 * ticks / 60 = 33.3 ms, times kDynResCadenceFrameFrac = 29.2 ms) and steps up a little more readily (kDynResCadenceUpAt), so the scale
 //      can sit at 1.5-2.0 instead of being pinned to 1.0 by a 16.7 ms budget the game never runs at. Back at one tick
 //      per frame, the plan's own budget and step-up rule return.
-// Changes the image (resolution) and GPU timing when set: founder's OK before any default.
+// Changes the image (resolution) and GPU timing when set. RC16.3: on by default for deko3d with the Performance preset only
+// (dyn_res_cadence_default); every other combination keeps it off.
 #pragma once
 #include <algorithm>
 #include <cstdlib>
@@ -20,7 +21,19 @@ namespace ngb::gfx {
 // Step-up threshold in cadence mode: the predicted cost at the next step must stay under 90 % of the game's frame
 // (the default 0.75 is tuned for a 16.7 ms budget; the RC12 console's GPU time barely follows the scale, 18.8 ms at
 // 1.0 and 23.7 ms at 1.5, so the pixel model over-predicts). [estimate, for the console A/B]
-constexpr double kDynResCadenceUpAt = 0.9;
+constexpr double kDynResCadenceUpAt = 0.85;
+// RC16.3: the cadence budget is a fraction of the game's frame, not all of it: 29.2 ms of the 33.3 ms slot at two ticks. A GPU frame at the
+// edge of the slot spikes over it half the time (the RC16.2 deko3d log: over33 13 %, p99 97 ms in the Performance preset); with the step-down
+// point at kDynResDownAt (0.95) of the budget (27.7 ms) and the step-up at 0.85 of it (24.8 ms) the band between them is 2.9 ms of hysteresis,
+// on top of the controller's own lockout after an undone step up. [estimate, for the console A/B]
+constexpr double kDynResCadenceFrameFrac = 0.875;
+
+// RC16.3: whether the cadence rules are on by default: NGB_DYN_RES_CADENCE decides when it is set ("0" off, anything else on), else on for
+// deko3d with the Performance preset (the 30 fps one), off everywhere else.
+inline bool dyn_res_cadence_default(const char* env, bool deko_performance) {
+    if (env && *env) return *env != '0';
+    return deko_performance;
+}
 
 inline bool dyn_res_cadence_from_env() {
     const char* e = std::getenv("NGB_DYN_RES_CADENCE");
@@ -44,7 +57,7 @@ public:
     // frame or with the policy off, else at least the game's frame time.
     double budget_ms(double plan_budget_ms, unsigned ticks_per_frame) const {
         if (!on_ || ticks_per_frame < 2) return plan_budget_ms;
-        return std::max(plan_budget_ms, 1000.0 * ticks_per_frame / 60.0);
+        return std::max(plan_budget_ms, 1000.0 * ticks_per_frame / 60.0 * kDynResCadenceFrameFrac);
     }
     double up_at(unsigned ticks_per_frame) const { return on_ && ticks_per_frame >= 2 ? kDynResCadenceUpAt : kDynResUpAt; }
     // Applies (b) to the controller; true when the budget changed (for a diag line). Off: never touches it.

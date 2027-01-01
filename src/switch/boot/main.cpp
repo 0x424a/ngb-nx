@@ -1980,7 +1980,16 @@ int main(int argc, char** argv) {
     gfx::DynResController dyn_res;
     // rc13 fix 2 (gfx/dyn_res_cadence.hpp, opt-in NGB_DYN_RES_CADENCE): restart at the floor after a Stable 30 pin, and a
     // budget that follows the game's ticks per frame. Off: never touches dyn_res.
-    gfx::DynResCadence dyn_cadence;
+    gfx::DynResCadence dyn_cadence(gfx::dyn_res_cadence_default(std::getenv("NGB_DYN_RES_CADENCE"), g_dk_performance));   // RC16.3
+    {   // RC16.3: one line that says which of the three 30 fps defaults are in force (source = why), for the founder's logs
+        const char* sc = std::getenv("NGB_PUSHER_SLOW_CADENCE");
+        char b[200];
+        std::snprintf(b, sizeof b, "cadence_async=%d flip_timeout_ms=%d dynres_cadence=%d dynres_budget_ms=%.1f source=%s",
+                      sc && sc[0] == '1' ? 1 : 0, pgraph::flip_timeout_ms(std::getenv("NGB_FLIP_TIMEOUT_MS"), g_dk_performance),
+                      gfx::dyn_res_cadence_default(std::getenv("NGB_DYN_RES_CADENCE"), g_dk_performance) ? 1 : 0,
+                      1000.0 * 2 / 60.0 * gfx::kDynResCadenceFrameFrac, g_dk_performance ? "deko3d+performance" : "other");
+        milestone("PACING_DEFAULTS", b);
+    }
     double dyn_plan_budget = 16.7;
     gfx::NvQuality quality_base;
     // Stable 30 (settings v16 `stable30`, opt-in; NGB_STABLE30=1 / =0 in ngb-env.txt forces it): a graded controller on the
