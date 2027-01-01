@@ -138,6 +138,9 @@ settings/settings.cpp settings/toml_lite.cpp gfx/frame_stats.cpp gfx/frame_pacer
     glslangValidator -V --quiet --vn kDkshimClearFragSpv -o "$gen_pg/dkshim_clear_frag_spv.h" "$src/pgraph/dkshim/dkshim_clear.frag"
     mkdir -p "$gen_pg/dkshim"
     python3 "$out/repo/scripts/gen-dkshim-dksh.py" "$gen_pg/pgraph_spec.frag" "$gen_pg/dkshim"
+    # NGB_DK_VP=lowmem's stand-in program: the --vp-lowmem rewrite kept in Vulkan dialect (test-only SPIR-V, src/pgraph/Makefile).
+    python3 "$out/repo/scripts/glsl_vk_to_dk.py" --vp-lowmem --vulkan-out "$src/pgraph/shaders/pgraph_vp.vert" "$gen_pg/pgraph_vp_lowmem.vert"
+    glslangValidator -V --quiet -S vert --vn kPgraphVpLowmemVertSpv -o "$gen_pg/pgraph_vp_lowmem_vert_spv.h" "$gen_pg/pgraph_vp_lowmem.vert"
     dk_src="switch/gfx_dk/dk_renderer.cpp pgraph/dkshim/dkshim.cpp pgraph/dkshim/pgraph_programs.cpp"
     pg_def="$pg_def -DNGB_HOST_DKSHIM"
     echo "host-boot: deko3d stand-in enabled (--renderer dk-shim)"
