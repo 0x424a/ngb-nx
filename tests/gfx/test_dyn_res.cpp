@@ -292,6 +292,19 @@ TEST(cadence_env) {
     unsetenv("NGB_DYN_RES_CADENCE");
 }
 
+// RC16.3: on by default for deko3d with the Performance preset only; the env decides when it is set.
+TEST(cadence_default_is_on_for_deko3d_performance_only) {
+    CHECK(dyn_res_cadence_default(nullptr, true) && !dyn_res_cadence_default(nullptr, false));
+    CHECK(dyn_res_cadence_default("", true) && !dyn_res_cadence_default("", false));
+    CHECK(!dyn_res_cadence_default("0", true));    // the kill switch wins
+    CHECK(dyn_res_cadence_default("1", false));    // an explicit On wins on every other renderer / preset
+    CHECK(dyn_res_cadence_default("1", true));
+    // The band: step down at 0.95 of the 29.2 ms budget, step up at 0.85 of it: 2.9 ms of hysteresis.
+    const double b = 1000.0 / 30.0 * kDynResCadenceFrameFrac;
+    CHECK_NEAR(b * kDynResDownAt - b * kDynResCadenceUpAt, b * 0.10, 1e-9);
+    CHECK(b * kDynResDownAt - b * kDynResCadenceUpAt > 2.5);
+}
+
 TEST(cadence_stable30_release_restarts_at_floor) {
     const DynResCadence cad(true);
     DynResController c;
@@ -306,8 +319,9 @@ TEST(cadence_stable30_release_restarts_at_floor) {
 TEST(cadence_budget_follows_ticks) {
     const DynResCadence cad(true);
     CHECK_NEAR(cad.budget_ms(16.7, 1), 16.7, 1e-12);
-    CHECK_NEAR(cad.budget_ms(16.7, 2), 1000.0 / 30.0, 1e-9);
-    CHECK_NEAR(cad.budget_ms(20.0, 2), 1000.0 / 30.0, 1e-9);
+    CHECK_NEAR(cad.budget_ms(16.7, 2), 1000.0 / 30.0 * kDynResCadenceFrameFrac, 1e-9);   // 29.2 ms of the 33.3 ms slot (RC16.3)
+    CHECK_NEAR(cad.budget_ms(20.0, 2), 1000.0 / 30.0 * kDynResCadenceFrameFrac, 1e-9);
+    CHECK(cad.budget_ms(16.7, 2) > 29.0 && cad.budget_ms(16.7, 2) < 29.5);
     CHECK_NEAR(cad.budget_ms(40.0, 2), 40.0, 1e-12);   // never below the plan's own
     CHECK_NEAR(cad.up_at(1), kDynResUpAt, 1e-12);
     CHECK_NEAR(cad.up_at(2), kDynResCadenceUpAt, 1e-12);
@@ -319,19 +333,39 @@ TEST(cadence_budget_follows_ticks) {
     CHECK_NEAR(c.up_at(), kDynResUpAt, 1e-12);
 }
 
-TEST(cadence_rc12_climbs_to_1_5_and_holds) {
+// RC16.3: the cadence budget is 29.2 ms (0.875 of the 33.3 ms slot) with the step-up at 0.85 of it. The RC12 console's GPU time (18.8 ms at 1.0) is
+// heavy enough that the pixel model predicts 29.4 ms at 1.25 (over 24.8 ms): the controller holds at 1.0 and never hunts. A light scene still
+// climbs: 10 ms at 1.0 predicts 15.6 ms at 1.25 and 22.5 ms at 1.5 (under 24.8), and it stops at 1.5 (30.6 ms at 1.75).
+TEST(cadence_margin_budget_holds_a_heavy_scene_at_1_0_and_lets_a_light_one_climb) {
     const DynResCadence cad(true);
     DynResController c = balanced_docked();
     double t = 0;
-    const double s = run_rc12(c, cad, 2, 200, &t);   // 100 s at two ticks per frame
-    CHECK_MSG(s >= 1.5 - 1e-9 && s <= 2.0 + 1e-9, "scale " + std::to_string(s));
-    CHECK(rc12_gpu(s) < c.budget_ms() * c.down_at());   // fits the game's frame
-    const int ch = c.changes();
-    run_rc12(c, cad, 2, 200, &t);
-    CHECK_EQ(c.changes(), ch);                         // stable, no hunting
+    const double s = run_rc12(c, cad, 2, 200, &t);   // the RC12 GPU numbers: heavy
+    CHECK_NEAR(s, 1.0, 1e-9);
+    CHECK_EQ(c.changes(), 0);                         // no hunting
+    // A light scene (10 ms at the floor, pixel-proportional).
+    DynResController l = balanced_docked();
+    double tl = 0;
+    for (int i = 0; i < 400; ++i) {
+        tl += 500;
+        cad.apply(l, 16.7, 2);
+        l.feed(10.0 * l.scale() * l.scale(), tl);
+    }
+    CHECK_MSG(l.scale() >= 1.5 - 1e-9 && l.scale() <= 1.5 + 1e-9, "scale " + std::to_string(l.scale()));
+    const int ch = l.changes();
+    for (int i = 0; i < 200; ++i) {
+        tl += 500;
+        cad.apply(l, 16.7, 2);
+        l.feed(10.0 * l.scale() * l.scale(), tl);
+    }
+    CHECK_EQ(l.changes(), ch);                        // stable
     // Back to one tick per frame: the 16.7 budget steps it down again.
-    run_rc12(c, cad, 1, 40, &t);
-    CHECK_NEAR(c.scale(), 1.0, 1e-9);
+    for (int i = 0; i < 40; ++i) {
+        tl += 500;
+        cad.apply(l, 16.7, 1);
+        l.feed(10.0 * l.scale() * l.scale(), tl);
+    }
+    CHECK_NEAR(l.scale(), 1.0, 1e-9);
 }
 
 TEST_MAIN("dyn_res")

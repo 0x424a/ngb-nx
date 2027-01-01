@@ -1618,7 +1618,7 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
     if (samples_target) dkCmdBufBarrier(cmd_, DkBarrier_Full, DkInvalidateFlags_Image);   // a target drawn earlier, now a texture
     // NGB_DK_BARRIER=full: every draw; =upload: after an upload since the last draw. Every cache invalidated.
     if (exp_.barrier == DkExperiments::kBarrierFull || (exp_.barrier == DkExperiments::kBarrierUpload && upload_since_draw_)) exp_barrier();
-    upload_since_draw_ = false;
+    barrier_after_uploads();   // RC16.3: the uploads recorded above (this draw's textures) complete before it samples them
     bind_targets(tgt, zt);
     if (perf_on_) {   // DK_PERF: a new segment where the draw class changes (vertex program kind x bump / shadow)
         const DkPerfClass dc = dk_perf_draw_class(vp ? 2 : ff ? 1 : 0, any_bump, shadow_draw);
@@ -1858,6 +1858,7 @@ bool DkNvRenderer::movie_image(int w, int h, Img* im) {
 }
 
 void DkNvRenderer::fsr_pass(Img* dst, const DkShader* fs, const Img* src, const pgraph::movie::FsrParams& p) {
+    barrier_after_uploads();   // RC16.3: the movie frame just uploaded completes before EASU samples it
     DkImageView v;
     dkImageViewDefaults(&v, &dst->image);
     dkCmdBufBindRenderTarget(cmd_, &v, nullptr);
