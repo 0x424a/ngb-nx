@@ -295,6 +295,34 @@ TEST(migrate_removes_an_empty_new_folder_first) {
     CHECK(line == "MIGRATE ngb-switch -> ngb-nx (removed empty ngb-nx)" && SdCard::is_dir(c.new_root + "/saves") && !SdCard::is_dir(c.old_root));
 }
 
+TEST(migrate_only_calls_a_readable_folder_with_no_entries_empty) {
+    SdCard c;
+    PosixFileOps fs;
+    std::string line, err;
+    CHECK(!sd_dir_is_empty(c.new_root));   // missing: the read fails
+    CHECK(mkdir(c.new_root.c_str(), 0777) == 0 && sd_dir_is_empty(c.new_root));
+    CHECK(fs.make_dirs(c.new_root + "/game"));
+    CHECK(!sd_dir_is_empty(c.new_root));   // a subfolder is an entry too
+    const uint8_t g = 'g';
+    CHECK(fs.write_file(c.new_root + "/game/file.bin", &g, 1));
+    CHECK(prepare_root(c.old_root, &err));
+    CHECK(migrate_sd_root(c.old_root, c.new_root, &line) == Migrate::Renamed);   // game/ only: set aside, not removed
+    CHECK(line == "MIGRATE ngb-switch -> ngb-nx (set aside skeleton ngb-nx.pre-migrate)");
+    CHECK(fs.exists(c.new_root + ".pre-migrate/game/file.bin"));
+}
+
+TEST(migrate_leaves_an_unreadable_new_folder_alone) {
+    if (getuid() == 0) return;   // root reads anything
+    SdCard c;
+    std::string line, err;
+    CHECK(prepare_root(c.old_root, &err));
+    CHECK(mkdir(c.new_root.c_str(), 0777) == 0 && chmod(c.new_root.c_str(), 0) == 0);
+    CHECK(!sd_dir_is_empty(c.new_root));
+    CHECK(migrate_sd_root(c.old_root, c.new_root, &line) == Migrate::BothExist);   // neither removed nor renamed
+    CHECK(SdCard::is_dir(c.new_root) && SdCard::is_dir(c.old_root));
+    chmod(c.new_root.c_str(), 0755);
+}
+
 TEST(migrate_sets_a_skeleton_aside_after_a_failed_start_and_a_logs_only_folder) {
     SdCard c;
     std::string line, err;

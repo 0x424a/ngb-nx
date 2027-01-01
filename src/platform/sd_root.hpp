@@ -25,5 +25,7 @@ enum class Migrate { NotNeeded, Renamed, BothExist, Failed };
 // holds settings or saves.
 Migrate migrate_sd_root(const std::string& from, const std::string& to, std::string* line);
 bool sd_root_has_user_data(const std::string& root);
+// True only when `dir` can be read to the end and holds no entry: a failed open or read counts as not empty.
+bool sd_dir_is_empty(const std::string& dir);
 
 }  // namespace ngb::platform
