@@ -1373,7 +1373,7 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
             return s == "NGB_GFX_BACKEND" ? "deko3d" : s == "NGB_GFX_DEKO3D_FAIL" ? "1" : nullptr;
         };
         CHECK(experiment_launch_value(experiments()[15], dk) == "One launch");
-        CHECK(experiments().size() == 29 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
+        CHECK(experiments().size() == 30 && experiments().size() <= static_cast<std::size_t>(kMaxExperiments));
     }
     {   // Replay / Probe checks: hidden without a hook, run and report PASS / FAIL on the row and in the status
         Menu c = make();
@@ -1580,6 +1580,21 @@ TEST(experiments_page_writes_keys_and_counts_restarts) {
         auto env = [](const char* v) { return std::function<const char*(const char*)>([v](const char* k) -> const char* { return std::string(k) == "NGB_PUSHER_SLOW_CADENCE" ? v : nullptr; }); };
         CHECK(experiment_launch_value(experiments()[28], env("0")) == "Off" && experiment_launch_value(experiments()[28], env("1")) == "On" &&
               experiment_launch_value(experiments()[28], env(nullptr)).empty());
+    }
+    {   // Flip timeout (test): Default / 33 / 50 / 100 ms, one key (NGB_FLIP_TIMEOUT_MS)
+        const auto ft_items = m.items();
+        const ItemView* ft = find_item(ft_items, Field::Exp29);
+        CHECK(ft && ft->label == "Flip timeout (test) (NGB_FLIP_TIMEOUT_MS)" && ft->value == "Default" && ft->policy == ApplyPolicy::Later);
+        calls.clear();
+        m.set_value(Field::Exp29, 1);
+        CHECK(calls.size() == 1 && calls[0].key == "NGB_FLIP_TIMEOUT_MS" && calls[0].value == "33" && m.experiment_value(29) == "33 ms");
+        m.set_value(Field::Exp29, 3);
+        CHECK(calls.size() == 2 && calls[1].value == "100");
+        m.set_value(Field::Exp29, 0);
+        CHECK(calls.size() == 3 && calls[2].value.empty() && m.experiments_restart_count() == 0);
+        auto env = [](const char* v) { return std::function<const char*(const char*)>([v](const char* k) -> const char* { return std::string(k) == "NGB_FLIP_TIMEOUT_MS" ? v : nullptr; }); };
+        CHECK(experiment_launch_value(experiments()[29], env("33")) == "33 ms" && experiment_launch_value(experiments()[29], env("100")) == "100 ms" &&
+              experiment_launch_value(experiments()[29], env("40")).empty() && experiment_launch_value(experiments()[29], env(nullptr)).empty());
     }
     calls.clear();
     {   // launch values come from the three environment variables
