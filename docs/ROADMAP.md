@@ -19,20 +19,23 @@ repository. No agent fetches, asks for or searches for one. Each agent says exac
 > `tools/lift.sh`, `tools/build.sh` (and the later stages) = `tools/ngb build`; `platform/` = `src/platform`.
 > The model is unchanged; ADR 0010 and [USER_BUILD_FLOW.md](architecture/USER_BUILD_FLOW.md) are the current reference.
 
-Status as of 2026-12-15 (agents report; the founder closes milestones):
+Status as of 2027-01-01 (agents report; the founder closes milestones). "Mac" means host tests, the host harness, proxy benches
+or a Switch emulator; "console" means seen on the founder's Switch. Nothing is marked done here, and no fixed-route frame-rate
+measurement exists, so no frame rate is claimed.
 
 **Verification scope (founder, 2026-12-15):** the Mac emulator is out of scope. Verification uses the host harness, proxy benches and CI only. Results already marked "emulator-verified, console unconfirmed" (BENCH-1, PC-6) keep that label; everything else on-device is "awaiting console run" for the founder's final install test.
+Since then the Mac also runs pinned Switch emulators for a deko3d smoke loop (#587, #588); an emulator result is not a console result.
 
 | Milestone | Needs disc? | Status |
 |---|---|---|
 | M0 Scaffold | No | **Closed by the founder, 2026-12-15** |
-| M1 Toolchain + hello-world NRO | No | In progress: `Makefile`, pinned devkitA64 image, `build.yml` builds the NROs in CI; hello NRO presents through the framebuffer presenter, reads a button and exits (ADR 0024); NXVK image (#49) builds the probe and the Vulkan hello NRO (`NGB_VULKAN=1`: device, swapchain, GPU clear, dock resize; CI compile and link); probe evaluation and swapchain policy host-tested; not yet run on a console |
-| M2 Platform layer with synthetic input | No | In progress: `src/platform` portable logic with host tests and the `ngb-diag` NRO (ADR 0012); MMIO bus, AArch64 load/store decoder and fault path host-tested with real faults on arm64 (ADR 0018); guest arena mapping on Horizon, display not built |
-| M3 Recompile pipeline against the user's disc | **Yes** | In progress: founder's disc verified locally (known-hashes MATCH, #31); `discover` and `lift` implemented and run locally (#37, 0 lift failures, output only in `~/ngb-local`); `apply-annotations` and `switch-build` in progress; local devkitA64 toolchain (#42) |
-| M4 Boots | Yes | Groundwork: kshim on the real scheduler (#28, #35), MMIO fault path (ADR 0018, #33), NV2A/APU/AC97 on the device bus (#40); interrupts/vblank in progress |
-| M5 Playable at stable fps | Yes | Not started; proxy evidence and optimisation recipe v1 in [BENCH_RESULTS.md](architecture/BENCH_RESULTS.md) / ADR 0009; gate G0 redefined as a proxy gate and passed on host and arm64 proxy ([ADR 0021](adr/0021-gate-g0-proxy.md), [FRAME_BUDGET.md](perf/FRAME_BUDGET.md)); G1/G2 open |
-| M6 Settings menu | Partly (UI and store no; tuning yes) | In progress: settings library v4 (every ADR 0002 section 4 row has a key) and the overlay menu with goldens (ADR 0016); the overlay session (settings.toml load/save, corrupt file kept as `.bad`, handheld/docked profile switch, pause hook) runs in the hello NRO and the game boot path, composited over the game frame through the presenter (both backends); host-verified, console unconfirmed; criteria table in [OVERLAY_MENU.md section 9](architecture/OVERLAY_MENU.md) |
-| M7 Enhancements | Yes | Not started |
+| M1 Toolchain + hello-world NRO | No | In progress. Mac and CI: pinned devkitA64 image, `Makefile`, `build.yml` builds the NROs, NXVK image and Vulkan hello NRO (#49). Console: the game NRO built with this toolchain runs; no record found of the exit criteria's hello NRO or probe run |
+| M2 Platform layer with synthetic input | No | In progress. Mac: `src/platform`, scheduler and MMIO fault path host-tested (ADR 0012, 0018); SD data folder moved to `ngb-nx` (#584). Console: the layer hosts the game NRO; no record of the on-console synthetic tests (scheduler, 10-minute sine) |
+| M3 Recompile pipeline against the user's disc | **Yes** | In progress. Mac: disc verified known-hashes MATCH (#31), `discover` and `lift` (#37, 0 lift failures), `ngb` user build driver (ADR 0010), browser SD installer (#605); missing translated functions behind the chapter 2 freeze added in RC16. A build by someone else is not yet confirmed |
+| M4 Boots | Yes | In progress. Console: rc4 played Chapter 1 (founder run, 2026-12-18, [FRAME_PACING.md section 5](perf/FRAME_PACING.md)) with bad audio and low guest frame rate. Developer builds reach movie, title, menus and Chapter 2 (README; not stated there to be console). No record found of a console save reload after restart or of a clean kernel log on the whole path |
+| M5 Playable at stable fps | Yes | In progress; exit criteria not met or not measured. Console: 2026-12-28, RC16.2 ran the deko3d renderer (32k presents, no fatal errors, 20-30 fps, texture corruption on a staircase). The fix (#619) and the RC16.3 30 fps defaults (#600, #602, #604) are merged and host-checked only; not yet confirmed on console. No `docs/performance-history.md`, no fixed route |
+| M6 Settings menu | Partly (UI and store no; tuning yes) | In progress. Mac: overlay menu with goldens, settings store, corrupt file kept as `.bad`, Cheats page (#448, #451, #481), Lab rows. Console: no criterion-by-criterion record; presets and per-setting costs are not measured ([SETTINGS_GFX_MATRIX.md](architecture/SETTINGS_GFX_MATRIX.md): estimates) |
+| M7 Enhancements | Yes | Partial work, no item meets the exit criteria (a stock-clock measurement on the M5 route): deko3d default with Vulkan fallback (#556; console run above), LTO on by default, PGO and function-order switches in the `Makefile` (ADR 0042), installable NSP (ADR 0044) |
 
 ---
 
