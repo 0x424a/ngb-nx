@@ -118,6 +118,22 @@ TEST(method_runs_equal_per_method_calls_at_every_offset_and_flip_position) {
     }
 }
 
+// RC16.3: the flip timeout: 50 ms like every earlier build, 33 ms for deko3d with the Performance preset, NGB_FLIP_TIMEOUT_MS (10..200) wins.
+TEST(flip_timeout_default_is_50_and_33_for_deko3d_performance) {
+    using ngb::pgraph::flip_timeout_ms;
+    CHECK_EQ(flip_timeout_ms(nullptr, false), 50);
+    CHECK_EQ(flip_timeout_ms("", false), 50);
+    CHECK_EQ(flip_timeout_ms(nullptr, true), 33);
+    CHECK_EQ(flip_timeout_ms("100", true), 100);       // the env wins over the default
+    CHECK_EQ(flip_timeout_ms("25", false), 25);
+    CHECK_EQ(flip_timeout_ms("10", false), 10);
+    CHECK_EQ(flip_timeout_ms("200", false), 200);
+    for (const char* bad : {"9", "201", "0", "-5", "abc", "33x", " 33", "1e2"}) {   // out of range or not a whole number: the default
+        CHECK_EQ(flip_timeout_ms(bad, false), 50);
+        CHECK_EQ(flip_timeout_ms(bad, true), 33);
+    }
+}
+
 TEST(flip_waits_for_the_render_thread) {
     PgraphTap tap(PgraphTap::Options{10, 1000});
     Collect c;
