@@ -131,6 +131,10 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(s.errors), static_cast<unsigned long long>(s.hazards),
                 static_cast<unsigned long long>(s.descriptor_hazards), static_cast<unsigned long long>(s.draws), s.last_error.c_str());
     ok = ok && s.errors == 0 && s.hazards == 0 && s.descriptor_hazards == 0;
+    // Which vertex programs drew (the VP interpreter's coverage, e.g. for NGB_DK_VP=lowmem / ngb-dk-replay-vp-lowmem).
+    std::printf("dk-replay: vertex vp_draws=%llu ff_draws=%llu other_draws=%llu\n", static_cast<unsigned long long>(dk.work().vp_draws),
+                static_cast<unsigned long long>(dk.work().ff_draws),
+                static_cast<unsigned long long>(dk.work().draws - dk.work().vp_draws - dk.work().ff_draws));
     std::printf("dk-replay: %s\n", ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }
