@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <string>
 #include <unistd.h>
 
@@ -74,6 +75,26 @@ TEST(output_has_comments_and_version) {
     CHECK(t.find("config_version = 20") != std::string::npos);
     CHECK(t.find("# anisotropic") != std::string::npos);
     CHECK(t.find("[docked]") != std::string::npos && t.find("[handheld]") != std::string::npos);
+}
+
+// The file is its own template: every key written has a comment in its table that names it, or sits right under one.
+TEST(output_documents_every_key) {
+    std::istringstream in(to_toml(Settings()));
+    std::string line, comments, table;
+    int keys = 0;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        if (line[0] == '[') { table = line; comments.clear(); continue; }
+        if (line[0] == '#') { comments += line + "\n"; continue; }
+        const std::string key = line.substr(0, line.find(' '));
+        if (table.empty()) continue;   // config_version, under the file header
+        // [controls] is one block comment for all its keys (the Xbox inputs), not one line each.
+        const bool named = comments.find(table == "[controls]" ? "Each Xbox input" : key) != std::string::npos;
+        if (!named) std::printf("no comment names %s %s\n", table.c_str(), key.c_str());
+        CHECK(named);
+        ++keys;
+    }
+    CHECK(keys > 40);
 }
 
 TEST(invalid_values_fall_back_with_warnings) {
