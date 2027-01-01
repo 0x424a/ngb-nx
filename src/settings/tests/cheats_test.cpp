@@ -169,6 +169,36 @@ static void test_hold() {
     CHECK(e2.holding() && g2.at(0x1001) == 1);
 }
 
+static void test_expect() {
+    const Table t = parse(
+        "[cheat_aa_g]\nlabel = \"g\"\nhold = true\nexpect0 = \"0x1040=40 41\"\nexpect1 = \"0x1050=50\"\npatch0 = \"0x1000=64\"\n"
+        "[cheat_aa_bad]\nlabel = \"b\"\nexpect0 = \"zz=1\"\npatch0 = \"0x1000=64\"\n"
+        "[cheat_aa_only]\nlabel = \"o\"\nexpect0 = \"0x1000=00\"\n");
+    const std::vector<Row> rows = rows_for(t, "aa");
+    CHECK(rows.size() == 1 && t.warnings.size() == 2 && rows[0].expect.size() == 2 && rows[0].patches.size() == 1);
+    if (rows.size() != 1) return;
+    FakeGuest g;
+    Engine e(g, rows);
+    e.set_master(true);
+    g.mem[0x1041] = 0;                                      // something else is there
+    CHECK(!e.set_row(0, true) && !e.row_wanted(0) && g.writes == 0 && !e.tainted());
+    g.mem[0x1041] = 0x41;
+    CHECK(e.set_row(0, true) && g.at(0x1000) == 0x64);
+    g.mem[0x1000] = 7;
+    e.hold();
+    CHECK(g.at(0x1000) == 0x64);
+    g.mem[0x1000] = 7;
+    g.mem[0x1050] = 0;                                      // the data moved away while the row is on
+    e.hold();
+    CHECK(g.at(0x1000) == 7);
+    CHECK(e.set_row(0, false) && g.at(0x1000) == 7 && !e.holding());   // and is not "restored" over the new owner
+    Row u = row("u", 0x1000, {1});
+    u.expect.push_back({0x5000, {0}});                      // unmapped guard
+    Engine e2(g, {u});
+    e2.set_master(true);
+    CHECK(!e2.set_row(0, true) && g.at(0x1000) == 7);
+}
+
 // The guest thread holds while the front end switches the row: after the last "off" the guest's bytes are the originals.
 static void test_hold_threads() {
     std::vector<std::uint8_t> ram(0x100, 0xAA);
@@ -211,6 +241,7 @@ int main() {
     test_example_file_is_empty();
     test_engine();
     test_hold();
+    test_expect();
     test_hold_threads();
     std::printf("cheats: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

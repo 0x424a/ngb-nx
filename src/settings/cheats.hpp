@@ -34,6 +34,7 @@ struct Row {
     std::string help;
     int order = 0;       // list order (then id)
     bool hold = false;   // optional, off by default: written again once per frame (Engine::hold) for a value the game keeps changing
+    std::vector<Patch> expect;   // optional: bytes that must be in the guest before anything of this row is written (or put back)
     std::vector<Patch> patches;
 };
 
@@ -45,6 +46,7 @@ struct Table {
 
 // Parses cheats.toml text. Never throws; a table with errors is skipped with a warning, the rest still loads. Format:
 //   [cheat_<disc hash>_<row id>]   label = "..."  help = "..."  order = 1  hold = true  patch0 = "0xADDRESS=hex bytes"  patch1 = ...
+//   optional  expect0 = "0xADDRESS=hex bytes" ...
 Table parse(const std::string& toml_text);
 // Reads the file; a missing file is an empty table without warnings.
 Table load_file(const std::string& path);
@@ -113,6 +115,7 @@ public:
 private:
     bool apply(std::size_t i);
     void revert(std::size_t i);        // takes row i out; rows applied after it that overlap it are re-applied on the true originals
+    bool expected(std::size_t i);      // every expect of row i matches the guest now
     void unwind(std::size_t i);        // restore one row's saved bytes (callers keep stack order)
     void update_holding();
     std::mutex mu_;                    // order_ and guest writes: front end against hold()
