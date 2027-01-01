@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -160,7 +161,9 @@ class Driver(unittest.TestCase):
         app = os.path.join(self.out, "dist", "sd", "switch", "ngb-nx")
         self.assertTrue(os.path.isfile(os.path.join(app, "game", "media", "intro.txt")))
         with open(os.path.join(self.out, "dist", "MANIFEST.json")) as fh:
-            self.assertIn(tk.COMMIT, json.dumps(json.load(fh)["provenance"]))
+            prov = json.load(fh)["provenance"]
+        self.assertEqual(prov["toolkit_commit"], tk.COMMIT)
+        self.assertEqual(prov["input_sha256"], hashlib.sha256(self.xbe).hexdigest())
 
     def test_offline_without_cache_fails_clearly(self):
         code, text = self.run_build(offline=True)
