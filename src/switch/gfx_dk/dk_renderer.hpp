@@ -313,6 +313,18 @@ private:
         dkCmdBufBarrier(cmd_, DkBarrier_Full,
                         DkInvalidateFlags_Image | DkInvalidateFlags_Shader | DkInvalidateFlags_Descriptors | DkInvalidateFlags_L2Cache);
     }
+    // RC16.3 (console stairs corruption): a texture or movie upload recorded since the last draw must be complete and out
+    // of every texture cache before a draw samples it. The copy runs on the copy/2D engine and nothing orders the next 3D
+    // draw after it, and a new texture often lands in memory a retired one used (the texture cache may still hold the old
+    // texels): streaks of another texture on a surface, on the console only (the stand-in and Ryubing serialise and have
+    // no such cache). deko3d's rule: dkCmdBufBarrier(Full, Image) between a copy into an image and its sampling.
+    void barrier_after_uploads() {
+        if (!upload_since_draw_) return;
+        upload_since_draw_ = false;
+        if (exp_.no_upload_barrier) return;   // NGB_DK_BARRIER=off (A/B)
+        dkCmdBufBarrier(cmd_, DkBarrier_Full, DkInvalidateFlags_Image);
+        ++work_.barriers;
+    }
     void after_copy() {
         upload_since_draw_ = true;
         if (exp_.barrier == DkExperiments::kBarrierFull) exp_barrier();
