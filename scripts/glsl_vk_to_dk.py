@@ -25,7 +25,18 @@ and origin), but deko3d 0.5.0 (the pinned libdeko3d) has no Y-axis flag and its 
 (every vertex shader, scripts/gen-pgraph-dksh.sh) renames main() and calls it from a new main() that negates
 gl_Position.y afterwards: Vulkan's clip space on that device (RC16.2: without it every deko3d target was upside down).
 
-Usage: glsl_vk_to_dk.py [--pc-binding N] [--spec ID=VALUE ...] <in.glsl> <out.glsl>
+--vp-lowmem (pgraph_vp.vert only, RC16.2): the vertex-program interpreter keeps its 44 dynamically indexed vec4 (V[16],
+R[12], O[16]) in local memory, 22,528 bytes of scratch per warp, the queue's maximum (the only shader above the uber
+combiner's 7,680; the dec27 console hang suspect 1, dk-hang-plan.md). For uam it is rewritten so that only R[12] stays
+an array: the inputs are fetched from the vertex ring at each use (fetch(), no V[16]), and of the outputs only the eight
+the epilogue reads (oPos, oD0, oD1, oFog, oT0-oT3) are kept, as plain variables written through one select chain
+(writes to the others are dropped: nothing reads them). Same values, same order of writes. Each anchor must match
+exactly once, so a change to pgraph_vp.vert fails the build instead of silently skipping the rewrite.
+--vulkan-out: apply --vp-lowmem to the Vulkan-dialect text only (no dialect rewrite), for a TEST-ONLY SPIR-V that the
+host stand-in replays against the references (the shipped Vulkan shader is never built from it).
+
+Usage: glsl_vk_to_dk.py [--pc-binding N] [--spec ID=VALUE ...] [--clip-y-flip] [--vp-lowmem [--vp-lowmem-mode regs|array]]
+                        [--vulkan-out] <in.glsl> <out.glsl>
 """
 import argparse
 import os
@@ -132,6 +143,48 @@ def select_arrays(lines):
     return out
 
 
+VP_OUTS = (0, 3, 4, 5, 9, 10, 11, 12)   # gfx::VpOut slots the epilogue reads: oPos, oD0, oD1, oFog, oT0-oT3
+
+
+def vp_lowmem(text, mode="regs"):
+    """pgraph_vp.vert for uam with less local memory (see the module docstring); `text` is the inlined source.
+
+    mode "regs": the kept outputs are plain variables (least local memory, more registers); "array": they stay one
+    compact array O[8] in local memory (fewer registers)."""
+    if mode not in ("regs", "array"):
+        raise SystemExit(f"glsl_vk_to_dk: --vp-lowmem {mode!r}: regs or array")
+    slot = {k: n for n, k in enumerate(VP_OUTS)}
+    name = (lambda k: f"O{k}") if mode == "regs" else (lambda k: f"Oc[{slot[k]}]")
+    def once(old, new):
+        nonlocal text
+        if text.count(old) != 1:
+            raise SystemExit(f"glsl_vk_to_dk: --vp-lowmem anchor not found exactly once: {old.strip()[:60]!r}")
+        text = text.replace(old, new)
+
+    once("vec4 V[16];    // inputs v0-v15\n", "uint ngb_vi;   // the vertex index: inputs are fetched at each use, not stored\n")
+    once("        s = V[vidx & 15u];\n", "        s = fetch(int(vidx & 15u), ngb_vi);\n")
+    once("    for (int i = 0; i < 16; ++i) V[i] = fetch(i, vi);\n", "    ngb_vi = vi;\n")
+    decl = ("vec4 " + ", ".join(f"O{k}" for k in VP_OUTS)) if mode == "regs" else f"vec4 Oc[{len(VP_OUTS)}]"
+    once("vec4 O[16];    // outputs, indexed as gfx::VpOut\n", decl + ";   // the outputs the epilogue reads (gfx::VpOut slots)\n")
+    chain = "\n".join(f"    {'if' if n == 0 else 'else if'} (o == {k}u) {name(k)} = masked({name(k)}, v, m);" for n, k in enumerate(VP_OUTS))
+    once("void reg_write(uint i, vec4 v, uint m) {\n",
+         "// An output write (o: gfx::VpOut); outputs nothing reads are dropped.\nvoid o_write(uint o, vec4 v, uint m) {\n" +
+         chain + "\n}\nvoid reg_write(uint i, vec4 v, uint m) {\n")
+    once("                O[o] = masked(O[o], from_ilu ? I : M, omask);\n", "                o_write(o, from_ilu ? I : M, omask);\n")
+    once("    for (int i = 0; i < 16; ++i) O[i] = vec4(0.0);\n", "    O[5] = vec4(0.0);\n")
+    once("    O[3] = O[4] = O[7] = O[8] = vec4(0.0, 0.0, 0.0, 1.0);", "    O[3] = O[4] = vec4(0.0, 0.0, 0.0, 1.0);")
+
+    def lit(m):
+        k = int(m.group(1))
+        if k not in VP_OUTS:
+            raise SystemExit(f"glsl_vk_to_dk: --vp-lowmem: O[{k}] is read but not kept")
+        return name(k)
+    text = re.sub(r"\bO\[(\d+)\]", lit, text)
+    if re.search(r"\b[VO]\s*\[", text):
+        raise SystemExit("glsl_vk_to_dk: --vp-lowmem: a V[] or O[] use is left")
+    return text
+
+
 MAIN = re.compile(r'^(\s*)void\s+main\s*\(\s*(?:void)?\s*\)')
 
 
@@ -183,6 +236,9 @@ def main(argv):
     ap.add_argument("--pc-binding", type=int, default=15)
     ap.add_argument("--spec", action="append", default=[], metavar="ID=VALUE")
     ap.add_argument("--clip-y-flip", action="store_true", help="vertex shaders: negate gl_Position.y after main() (deko3d 0.5.0)")
+    ap.add_argument("--vp-lowmem", action="store_true")
+    ap.add_argument("--vp-lowmem-mode", default="regs", choices=("regs", "array"))
+    ap.add_argument("--vulkan-out", action="store_true")
     ap.add_argument("src")
     ap.add_argument("dst")
     a = ap.parse_args(argv)
@@ -190,7 +246,15 @@ def main(argv):
     for s in a.spec:
         k, _, v = s.partition("=")
         spec[int(k)] = str(int(v, 0))
-    text = "\n".join(convert(inline(checked_path(a.src, "file")), a.pc_binding, spec, a.clip_y_flip))
+    src = inline(checked_path(a.src, "file"))
+    if a.vulkan_out:   # test only: the VP rewrite on the Vulkan-dialect text
+        if not a.vp_lowmem:
+            raise SystemExit("glsl_vk_to_dk: --vulkan-out needs --vp-lowmem")
+        text = vp_lowmem("\n".join(src), a.vp_lowmem_mode)
+    else:
+        if a.vp_lowmem:
+            src = vp_lowmem("\n".join(src), a.vp_lowmem_mode).split("\n")
+        text = "\n".join(convert(src, a.pc_binding, spec, a.clip_y_flip))
     with open(checked_path(a.dst, "out"), "w", encoding="utf-8") as f:  # NOSONAR validated by checked_path
         f.write(text)
     return 0

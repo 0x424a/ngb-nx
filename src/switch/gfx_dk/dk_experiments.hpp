@@ -29,6 +29,8 @@
 //   NGB_DK_DRAW_LIMIT=N      only the first N draws of each frame are recorded (the rest are skipped).
 //   NGB_DK_NOPACK=1          no combiner-pack programs: the uber combiner draws everything.
 //   NGB_DK_NOFSR=1           no movie upscaling.
+//   NGB_DK_VP=lowmem         the vertex-program interpreter rewritten for less local memory (glsl_vk_to_dk.py
+//                            --vp-lowmem: 6144 B/warp instead of 22528, 72 GPRs instead of 38); default plain.
 //   NGB_DK_PRESENT=readback  the framebuffer presenter (CPU readback) instead of the zero-copy deko3d presenter (main.cpp).
 // Existing switches that the bisect matrix also uses: NGB_DK_WAIT_IDLE=1 (one submit context), NGB_DK_OVERLAY=cpu.
 #pragma once
@@ -54,6 +56,7 @@ struct DkExperiments {
     int desc_mem = kMemDefault, data_mem = kMemDefault, code_mem = kMemDefault;
     std::uint32_t draw_limit = 0;      // 0: no limit
     bool present_readback = false;
+    bool vp_lowmem = false;
     // RC16.2 open-time probes (dk-hang-plan.md, Ryubing: the renderer queue never completes its first list):
     bool open_probe = false;        // NGB_DK_OPEN_PROBE=1: p1 empty / p2 timestamp-only / p3 copy-only lists at open, each waited 500 ms
     bool scratch_force = false;     // NGB_DK_SCRATCH_FORCE=<KiB>: the queue scratch AND no per-shader scratch check (probe use)
@@ -66,7 +69,7 @@ struct DkExperiments {
     bool any() const {
         return bisect || scratch_kb || queue_kb || cmd_slice_kb || msaa1 || scale1 || nodepth || nopack || hang_probe_ms || nofsr || barrier || no_upload_barrier || ubo_align ||
                code_align || desc_mem || data_mem || code_mem || draw_limit || present_readback || open_probe || scratch_force || no_ts ||
-               no_open_dummy || staging_align || late_probe;
+               no_open_dummy || staging_align || late_probe || vp_lowmem;
     }
     // " exp=bisect:1/500ms,msaa1,..." for the GFX_DEKO3D and DK_STATUS lines; "" when every switch is off.
     std::string line() const {
@@ -92,6 +95,7 @@ struct DkExperiments {
         if (code_mem) add("code:gpu_uncached");
         if (draw_limit) add("draw_limit:" + std::to_string(draw_limit));
         if (present_readback) add("present:readback");
+        if (vp_lowmem) add("vp:lowmem");
         if (open_probe) add("open_probe");
         if (scratch_force) add("scratch_force");
         if (no_ts) add("no_ts");
@@ -180,6 +184,10 @@ inline DkExperiments dk_experiments_from(const std::function<const char*(const c
     mem("NGB_DK_DATA_FLAGS", &e.data_mem);
     mem("NGB_DK_CODE_FLAGS", &e.code_mem);
     num("NGB_DK_DRAW_LIMIT", 1, 1u << 24, &e.draw_limit);
+    if (const char* v = get("NGB_DK_VP"); v && *v) {
+        if (!std::strcmp(v, "lowmem")) e.vp_lowmem = true;
+        else if (std::strcmp(v, "plain") != 0) bad("NGB_DK_VP");
+    }
     if (const char* p = get("NGB_DK_PRESENT"); p && *p) {
         if (!std::strcmp(p, "readback")) e.present_readback = true;
         else if (std::strcmp(p, "zero-copy") != 0) bad("NGB_DK_PRESENT");

@@ -880,6 +880,21 @@ int main(int argc, char** argv) {
               "DK_PERF: per draw class (pass, ff, vp) per flip, reset once taken", l);
         dpf.close();
     }
+    {   // NGB_DK_VP=lowmem: the rewritten VP interpreter (its test SPIR-V on the stand-in) renders every scene, no error
+        setenv("NGB_DK_VP", "lowmem", 1);
+        ngb::sw::DkNvRenderer dl;
+        const bool opened = dl.open();
+        unsetenv("NGB_DK_VP");
+        bool ok = opened && dl.experiments().vp_lowmem;
+        for (ngbt_nv::Stream& s : ngbt_nv::all_scenes()) {
+            if (!ok || kGaps.count(s.name)) continue;
+            Image img;
+            ok = ngbt_nv::run(s, dl, &img);
+        }
+        check(ok && !dl.fatal() && dl.work().vp_draws > 0, "NGB_DK_VP=lowmem: the rewritten interpreter draws every scene",
+              "vp_draws " + std::to_string(dl.work().vp_draws) + " " + dl.error());
+        dl.close();
+    }
     {   // NGB_DK_BISECT=1: every op submitted alone and waited for; the scenes still render, the log names the progress.
         setenv("NGB_DK_BISECT", "1", 1);
         ngb::sw::DkNvRenderer db;

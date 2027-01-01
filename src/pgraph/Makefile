@@ -135,7 +135,7 @@ $(BUILD)/test_vk_renderer: $(T)/test_vk_renderer.cpp vk_renderer.cpp render_spli
 # no Switch build names these files.
 DKSHIM_SRC := dkshim/dkshim.cpp dkshim/pgraph_programs.cpp
 DKSHIM_HDR := $(wildcard dkshim/*.hpp) dkshim/deko3d.h ../switch/gfx_dk/dk_renderer.hpp
-DKSHIM_GEN := $(BUILD)/gen/dkshim/pgraph_frag_dksh.h $(BUILD)/gen/dkshim_clear_vert_spv.h $(BUILD)/gen/dkshim_clear_frag_spv.h
+DKSHIM_GEN := $(BUILD)/gen/dkshim/pgraph_frag_dksh.h $(BUILD)/gen/dkshim_clear_vert_spv.h $(BUILD)/gen/dkshim_clear_frag_spv.h $(BUILD)/gen/pgraph_vp_lowmem_vert_spv.h
 $(BUILD)/gen/dkshim_clear_vert_spv.h: dkshim/dkshim_clear.vert
 	@mkdir -p $(BUILD)/gen
 	$(GLSLANG) -V --quiet --vn kDkshimClearVertSpv -o $@ $<
@@ -202,10 +202,29 @@ $(BUILD)/ngb-dk-replay: $(T)/dk_replay.cpp ../switch/gfx_dk/dk_renderer.cpp $(DK
 		../switch/gfx_dk/dk_renderer.cpp $(DKSHIM_SRC) vk_renderer.cpp render_split.cpp $(GFX_SRC) -o $@ -ldl -lpthread
 dk-replay: $(BUILD)/ngb-dk-replay
 
+# RC16.2 semantic check of the deko3d VP rewrite (scripts/glsl_vk_to_dk.py --vp-lowmem): the rewrite in Vulkan dialect
+# (--vulkan-out), a TEST-ONLY SPIR-V, bound as the stand-in's VP program; the stand-in test then compares DkNvRenderer
+# (rewritten VP) with VkNvRenderer (the shipped VP SPIR-V, untouched) frame by frame. Nothing shipped is built from it.
+$(BUILD)/gen/pgraph_vp_lowmem.vert: shaders/pgraph_vp.vert shaders/pgraph_attr.glsl ../../scripts/glsl_vk_to_dk.py
+	@mkdir -p $(BUILD)/gen
+	python3 ../../scripts/glsl_vk_to_dk.py --vp-lowmem --vulkan-out shaders/pgraph_vp.vert $@
+$(BUILD)/gen/pgraph_vp_lowmem_vert_spv.h: $(BUILD)/gen/pgraph_vp_lowmem.vert
+	$(GLSLANG) -V --quiet -S vert --vn kPgraphVpLowmemVertSpv -o $@ $<
+$(BUILD)/test_dk_shim_vp_lowmem: $(T)/test_dk_shim.cpp ../switch/gfx_dk/dk_renderer.cpp $(DKSHIM_SRC) $(DKSHIM_HDR) $(DKSHIM_GEN) $(DKSHIM_OVL) vk_renderer.cpp render_split.cpp $(GFX_SRC) $(HDR) \
+		$(BUILD)/gen/pgraph_vp_lowmem_vert_spv.h $(BUILD)/test_dk_shim
+	$(CXX) -std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-missing-field-initializers -DNGB_DKSHIM_VP_LOWMEM -Idkshim -I$(BUILD)/gen/dkshim $(INC) \
+		$(T)/test_dk_shim.cpp ../switch/gfx_dk/dk_renderer.cpp $(DKSHIM_OVL) $(DKSHIM_SRC) vk_renderer.cpp render_split.cpp $(GFX_SRC) -o $@ -ldl -lpthread
+$(BUILD)/ngb-dk-replay-vp-lowmem: $(T)/dk_replay.cpp ../switch/gfx_dk/dk_renderer.cpp $(DKSHIM_SRC) $(DKSHIM_HDR) $(DKSHIM_GEN) vk_renderer.cpp render_split.cpp $(GFX_SRC) $(HDR) \
+		$(BUILD)/gen/pgraph_vp_lowmem_vert_spv.h $(BUILD)/ngb-dk-replay
+	$(CXX) -std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-missing-field-initializers -DNGB_DKSHIM_VP_LOWMEM -Idkshim -I$(BUILD)/gen/dkshim $(INC) \
+		$(T)/dk_replay.cpp ../switch/gfx_dk/dk_renderer.cpp $(DKSHIM_SRC) vk_renderer.cpp render_split.cpp $(GFX_SRC) -o $@ -ldl -lpthread
+dk-shim-vp-lowmem: $(BUILD)/test_dk_shim_vp_lowmem
+	@cd $(T) && "$(CURDIR)/$(BUILD)/test_dk_shim_vp_lowmem"
+
 # The stand-in test, then ngb-dk-replay --vk on the synthetic capture it writes (our own data, under $(BUILD)).
 dk-shim: $(BUILD)/test_dk_shim $(BUILD)/ngb-dk-replay
 	@cd $(T) && "$(CURDIR)/$(BUILD)/test_dk_shim" "$(CURDIR)/$(BUILD)/dk-shim-capture.ngbcap"
 	@if [ -f "$(CURDIR)/$(BUILD)/dk-shim-capture.ngbcap" ]; then "$(CURDIR)/$(BUILD)/ngb-dk-replay" --capture "$(CURDIR)/$(BUILD)/dk-shim-capture.ngbcap" \
 	  --out "$(CURDIR)/$(BUILD)/dk-replay-out" --vk --shadows legacy; fi
 
-.PHONY: all test tsan bench clean vk-replay dk-shim dk-replay
+.PHONY: all test tsan bench clean vk-replay dk-shim dk-replay dk-shim-vp-lowmem

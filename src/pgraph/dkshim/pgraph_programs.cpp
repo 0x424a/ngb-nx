@@ -18,6 +18,10 @@
 #include "pgraph_spec_frag_spv.h"
 #include "pgraph_vert_spv.h"
 #include "pgraph_vp_vert_spv.h"
+// The deko3d --vp-lowmem rewrite of pgraph_vp.vert kept in Vulkan dialect (a test-only SPIR-V, never shipped): the
+// stand-in's program for NGB_DK_VP=lowmem, and with NGB_DKSHIM_VP_LOWMEM (make dk-shim-vp-lowmem) the VP program for every
+// draw, so the whole stand-in suite replays the rewritten interpreter against the Vulkan renderer's original one.
+#include "pgraph_vp_lowmem_vert_spv.h"
 
 namespace ngb::dkshim {
 
@@ -38,7 +42,12 @@ void add(const char* name, Stage stage, const std::uint32_t (&spv)[N], int push_
 void register_pgraph_programs() {
     add("pgraph.vert", Stage::Vertex, kPgraphVertSpv, -1);
     add("pgraph_ff.vert", Stage::Vertex, kPgraphFfVertSpv, -1);
+#ifdef NGB_DKSHIM_VP_LOWMEM
+    add("pgraph_vp.vert", Stage::Vertex, kPgraphVpLowmemVertSpv, -1);
+#else
     add("pgraph_vp.vert", Stage::Vertex, kPgraphVpVertSpv, -1);
+#endif
+    add("pgraph_vp_lowmem.vert", Stage::Vertex, kPgraphVpLowmemVertSpv, -1);
     add("pgraph.frag", Stage::Fragment, kPgraphFragSpv, kPushSlot);
     add("pgraph_spec.frag", Stage::Fragment, kPgraphSpecFragSpv, kPushSlot);
     add("pgraph_bump.frag", Stage::Fragment, kPgraphBumpFragSpv, kPushSlot);
