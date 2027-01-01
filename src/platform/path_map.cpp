@@ -257,7 +257,7 @@ namespace {
 bool has_file_under(const std::string& dir, int depth = 0) {
     if (depth > 16) return true;   // a tree that deep is not a skeleton
     DIR* d = opendir(dir.c_str());
-    if (!d) return false;
+    if (!d) return errno != ENOENT;   // a folder that cannot be read may hold saves
     bool found = false;
     while (dirent* e = readdir(d)) {
         const std::string n = e->d_name;
@@ -275,6 +275,23 @@ bool has_file_under(const std::string& dir, int depth = 0) {
 }
 }  // namespace
 
+bool sd_dir_is_empty(const std::string& dir) {
+    DIR* d = opendir(dir.c_str());
+    if (!d) return false;
+    bool empty = true;
+    errno = 0;
+    while (dirent* e = readdir(d)) {
+        const std::string n = e->d_name;
+        if (n != "." && n != "..") {
+            empty = false;
+            break;
+        }
+    }
+    if (errno != 0) empty = false;
+    closedir(d);
+    return empty;
+}
+
 bool sd_root_has_user_data(const std::string& root) {
     struct stat st;
     return ::stat((root + "/settings.toml").c_str(), &st) == 0 || has_file_under(root + "/saves");
@@ -290,8 +307,9 @@ Migrate migrate_sd_root(const std::string& from, const std::string& to, std::str
     bool removed_empty = false;
     std::string aside;
     if (have_to) {
-        // An empty `to` (made by an earlier failed start) is not a choice to keep: rmdir only ever removes an empty folder.
-        removed_empty = S_ISDIR(sb.st_mode) && ::rmdir(to.c_str()) == 0;
+        // An empty `to` (made by an earlier failed start) is not a choice to keep. It is listed first: rmdir is never called on
+        // a folder with entries (the console returns an error, but the Ryubing emulator crashes).
+        removed_empty = S_ISDIR(sb.st_mode) && sd_dir_is_empty(to) && ::rmdir(to.c_str()) == 0;
         // A skeleton `to` (no settings.toml, no file under saves/: made by a failed migration's prepare_root, or logs of a
         // test build or another NRO) is set aside under a free name, never deleted, and the old folder moves in.
         if (!removed_empty && S_ISDIR(sb.st_mode) && !sd_root_has_user_data(to)) {
