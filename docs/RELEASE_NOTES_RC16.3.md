@@ -44,3 +44,11 @@ Clocks
 
 Start-up
 - #596: a normal build never runs the DK-BISECT chain; a stale state file from RC16.2 is moved aside
+
+Menu, cheats and SD card (merged after the list above was written)
+- #621: every Settings > Lab row now says what it does and when to use it; with no cheat rows for the disc, the Cheats
+  page says to put cheats.toml next to settings.toml and restart
+- #625: a row in your own cheats.toml may hold a value (written again every frame) and may check memory first (the row
+  stays off unless the expected bytes match). Cheats are still off at every launch, and no cheat table ships with the game
+- #622: the data-folder migration lists the new folder before removing it, and leaves a folder it cannot read alone
+- #623, #624: roadmap status and tests only
