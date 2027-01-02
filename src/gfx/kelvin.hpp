@@ -137,6 +137,8 @@ public:
     // one method() per item. Returns how many items it took: 0 when the first one is not such a method, the span is a
     // single item, or a list would pass its cap (the caller then calls method(), which counts the truncation).
     std::size_t method_span(const std::uint32_t* items, std::size_t n);
+    // L4 B2: the constant window of method_span one vec4 per store (NGB_PGRAPH_CONST_VEC4=0: per word, as before).
+    static bool const_vec4();
     static bool may_span(std::uint32_t cls, std::uint32_t m) {
         return cls == 0x97 && (m == 0x1800 || m == 0x1808 || m == 0x1818 || (m >= 0x0B00 && m < 0x0C00 && (m & 3) == 0));
     }
@@ -208,6 +210,7 @@ private:
         else if (index == 59) ff_dirty_ |= kFfMisc;
     }
     unsigned ff_dirty_ = kFfAll;
+    std::size_t constant_span(const std::uint32_t* items, std::size_t n);
     void vp_gpu_state(NvVpDraw* d);
     bool fetch_array_vertex(std::uint32_t index, std::array<Vec4f, kVpInputs>* in);
     void finish_immediate_vertex();
