@@ -1,4 +1,4 @@
-# Contributing to ngb-switch
+# Contributing to ngb-nx
 
 Thanks for helping. Read `AGENTS.md` (the legal guardrails apply to humans too) and `docs/LEGAL.md` first.
 By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
