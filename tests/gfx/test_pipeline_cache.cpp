@@ -463,6 +463,42 @@ TEST(prune_old_epochs_in_memory) {
     CHECK(fs.exists("/r/settings.toml"));
 }
 
+namespace {
+// MemFileSystem with deletes that can fail, recording every remove_dir call.
+struct PruneFs final : FileSystem {
+    MemFileSystem mem;
+    bool fail_remove = false;
+    std::vector<std::string> removed_dirs;
+    bool read_file(const std::string& p, std::vector<std::uint8_t>* o, std::uint64_t m) override { return mem.read_file(p, o, m); }
+    std::int64_t file_size(const std::string& p) override { return mem.file_size(p); }
+    bool write_file(const std::string& p, const std::vector<std::uint8_t>& d) override { return mem.write_file(p, d); }
+    bool rename(const std::string& a, const std::string& b) override { return mem.rename(a, b); }
+    bool remove(const std::string& p) override { return !fail_remove && mem.remove(p); }
+    bool make_dirs(const std::string& p) override { return mem.make_dirs(p); }
+    bool remove_dir(const std::string& p) override { removed_dirs.push_back(p); return mem.remove_dir(p); }
+    std::vector<std::string> list_dir(const std::string& p) override { return mem.list_dir(p); }
+    bool exists(const std::string& p) override { return mem.exists(p); }
+};
+}  // namespace
+
+TEST(prune_old_epochs_never_removes_a_folder_with_entries) {
+    PruneFs fs;
+    const std::string keep(64, 'b'), old = "/r/" + std::string(64, 'a');
+    fs.make_dirs("/r/" + keep);
+    fs.make_dirs(old);
+    fs.write_file(old + "/modules.bin", blob(3, 1));
+    fs.fail_remove = true;   // the delete fails: the folder stays, uncounted
+    CHECK_EQ(prune_old_epochs(fs, "/r", keep), 0u);
+    CHECK(fs.removed_dirs.empty() && fs.exists(old + "/modules.bin"));
+    fs.fail_remove = false;
+    fs.make_dirs(old + "/sub");   // a subfolder: its sibling files go, the folder stays
+    CHECK_EQ(prune_old_epochs(fs, "/r", keep), 0u);
+    CHECK(fs.removed_dirs.empty() && !fs.exists(old + "/modules.bin") && fs.exists(old));
+    CHECK(fs.mem.remove_dir(old + "/sub"));
+    CHECK_EQ(prune_old_epochs(fs, "/r", keep), 1u);   // the next start
+    CHECK(fs.removed_dirs.size() == 1 && !fs.exists(old));
+}
+
 static std::vector<PrewarmItem> synth_items(std::size_t n) {
     std::vector<PrewarmItem> v;
     for (std::size_t i = 0; i < n; ++i) {

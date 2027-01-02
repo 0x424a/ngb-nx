@@ -440,7 +440,9 @@ std::size_t prune_old_epochs(FileSystem& fs, const std::string& root, const std:
         if (name.size() != 64 || name.find_first_not_of("0123456789abcdef") != std::string::npos) continue;
         const std::string dir = join_path(root, name);
         for (const std::string& f : fs.list_dir(dir)) fs.remove(join_path(dir, f));
-        if (fs.remove_dir(dir)) ++removed;
+        // A failed delete or a subfolder: left for the next start. remove_dir is never called on a folder with entries
+        // (the console returns an error, but the Ryubing emulator crashes).
+        if (fs.list_dir(dir).empty() && fs.remove_dir(dir)) ++removed;
     }
     return removed;
 }
