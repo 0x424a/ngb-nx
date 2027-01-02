@@ -53,5 +53,40 @@
   "start": "0x000F7980",
   "source": "feedback",
   "note": "found by scanning static tables; a callback hidden behind an inline byte table"
+ },
+ {
+  "start": "0x0012A520",
+  "source": "feedback",
+  "note": "console icall-miss (chapter 2)"
+ },
+ {
+  "start": "0x002663C0",
+  "source": "feedback",
+  "note": "static scan: start after an earlier function's end, named by a pointer in data"
+ },
+ {
+  "start": "0x00299660",
+  "source": "feedback",
+  "note": "static scan: callback whose address is passed as a constant"
+ },
+ {
+  "start": "0x0029C2E0",
+  "source": "feedback",
+  "note": "static scan: target of a direct tail jump, not translated before"
+ },
+ {
+  "start": "0x0030C4B0",
+  "source": "feedback",
+  "note": "static scan: start after an earlier function's end, named in a table of function pointers"
+ },
+ {
+  "start": "0x003752D1",
+  "source": "feedback",
+  "note": "static scan: target of a direct call, not translated before"
+ },
+ {
+  "start": "0x003BCD39",
+  "source": "feedback",
+  "note": "static scan: callback whose address is passed as a constant, not translated before"
  }
 ]
