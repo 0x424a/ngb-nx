@@ -1239,8 +1239,8 @@ int main(int argc, char** argv) {
             return 2;
         }
         ngb::evlog::enable(true);
-        // NGB_HOST_DIAG_MAP=<file>: the load map too (log_watch.hpp). Guest time runs faster than the host's here, so the
-        // watchdog's limits mean host seconds.
+        // NGB_HOST_DIAG_MAP=<file>: the load map too (log_watch.hpp). The watchdog counts guest time here:
+        // it runs faster than the host's.
         ngb::platform::LogWatch::Hooks wh;
         wh.title = [] { return ngb::boot::game_image_hash(); };
         wh.guest = [](std::uint32_t va, std::uint32_t n) -> const std::uint8_t* { return ngb::boot::guest_ptr(va, n); };
@@ -1254,7 +1254,7 @@ int main(int argc, char** argv) {
         const char* em = std::getenv("NGB_HOST_DIAG_MAP");
         static ngb::platform::LogWatch ev_watch(ev_session, std::move(wh), ngb::platform::choose_load_map(em ? em : "", ""));
         ngb::platform::LogFlusher::Hooks eh;
-        eh.poll = [](std::uint64_t t) { ev_watch.poll(t); };
+        eh.poll = [](std::uint64_t) { ev_watch.poll(static_cast<std::uint64_t>(std::max<long long>(0, ngb::boot::live_counters().guest_ms))); };
         ev_flusher.start(std::move(eh));
         ngb::platform::set_boot_log_target(&ev_session.boot);
     }
