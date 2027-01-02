@@ -77,11 +77,13 @@ git clone https://github.com/0x424a/ngb-nx
 cd ngb-nx
 tools/ngb doctor                                  # is this computer ready?
 tools/ngb verify-input ~/ngb-local/disc/NGB.iso   # is this the supported release?
-tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir ~/ngb-switch-package
+docker buildx build --platform linux/amd64 --load -t ngb-switch-toolchain:nxvk-c3abea1e docker/   # once, takes a while
+tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir ~/ngb-switch-package --vulkan
 ```
 
 `install` also writes a complete SD card folder, so on the computer where you build you can use it in place of the page.
-The list of addresses it needs is in [annotations](annotations/README.md) and is used by default. The full
+With the `prod.keys` of your own console, `tools/ngb nsp --package-dir ~/ngb-switch-package` makes one installable file (NSP)
+from that folder instead. The list of addresses it needs is in [annotations](annotations/README.md) and is used by default. The full
 recipe is in the [user guide](docs/USER_GUIDE.md) and [FINAL_BUILD.md](docs/FINAL_BUILD.md).
 
 ### 3. Start it
@@ -275,6 +277,7 @@ A longer tour is in the [technical overview](docs/TECH-OVERVIEW.md) and the
 | `fetch-recompiler` | Downloads and verifies the pinned recompiler |
 | `build` | Runs the stages in order and resumes where it stopped |
 | `install`, `package` | Builds and writes the SD card folder, or only writes it |
+| `nsp` | Makes one installable file from that folder, with your own console's keys |
 
 For development:
 

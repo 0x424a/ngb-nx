@@ -66,7 +66,7 @@ The log thread looks four times a second, from outside, and writes:
 
 The load map says where one title keeps this state (`src/platform/load_map.hpp` has the format). Like a cheat table it holds addresses in the
 game, so it is the player's own file and never in this repository or a public build: `<root>/diagmap.toml` on the card, else
-`romfs:/ngb/diagmap.toml` from `tools/ngbtool/titlensp.py --diag-map FILE` (private NSP). It is refused when its `title` is not the SHA-1 of the
+`romfs:/ngb/diagmap.toml` from `ngb nsp --diag-map FILE` (private NSP). It is refused when its `title` is not the SHA-1 of the
 loaded game image; `LOAD_MAP source= rows= use=` in the log says what happened. Without it everything else still works.
 
 ## What can still be lost

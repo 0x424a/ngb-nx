@@ -8,7 +8,8 @@ import sys
 from typing import List, Optional
 
 from . import (annotations, bind_imports, build, doctor, fetch, icallsites, inputs, install, ioprefetch, known_hashes,
-               liftgaps, package, paths, pgo, pkgverify, profile, recipe_record, smoke, titleprofile, xbe, xiso)
+               liftgaps, package, paths, pgo, pkgverify, profile, recipe_record, smoke, titlensp, titleprofile,
+               xbe, xiso)
 
 REPO_ROOT = paths.REPO_ROOT
 DEFAULT_HASHES = titleprofile.load()["known_hashes"]
@@ -480,6 +481,7 @@ def build_parser() -> argparse.ArgumentParser:
     icallsites.register(sub)
     liftgaps.register(sub)
     recipe_record.register(sub)
+    titlensp.register(sub)
     return p
 
 

@@ -71,9 +71,8 @@ NXVK_BUILD_HINT = "docker buildx build --platform linux/amd64 --load -t %s docke
 PINNED_GLSLANG = "16.7.0"
 SPV_DIR = "spv"     # in the staged tree, so the same relative path works natively and in the container
 SPV_SCRIPT = "gen-pgraph-spv.sh"
-# The experimental deko3d backend (docs/research/DEKO3D.md): opt-in at build time (NGB_DEKO3D=1 in the environment of
-# `ngb build` / `ngb install`) and again at run time (NGB_GFX_BACKEND=deko3d in ngb-env.txt). Off: the NRO is built
-# exactly as before.
+# The deko3d backend (docs/research/DEKO3D.md), the game's default renderer since RC16: built in with every Vulkan build,
+# which stays its fallback. NGB_DEKO3D=0 in the environment of `ngb build` / `ngb install` leaves it out.
 DKSH_DIR = "dksh"
 DKSH_SCRIPTS = ("gen-pgraph-dksh.sh", "glsl_vk_to_dk.py")
 DKSH_HEADERS = ("dk_present_dksh.h", "pgraph_frag_dksh.h", "pgraph_fsr_dksh.h", "pgraph_bump_frag_dksh.h", "pgraph_vert_dksh.h", "pgraph_ff_vert_dksh.h", "pgraph_vp_vert_dksh.h", "pgraph_spec_key.h")
@@ -288,6 +287,12 @@ def want_vulkan(option: Optional[bool], env: Dict[str, str]) -> Optional[bool]:
     return None
 
 
+def want_deko3d(env: Dict[str, str], vulkan_on: bool) -> bool:
+    """Whether to build the deko3d backend in: NGB_DEKO3D=1/0, else with every Vulkan build."""
+    v = (env.get("NGB_DEKO3D") or "").strip().lower()
+    return v in ("1", "yes", "on", "true") or (vulkan_on and v not in ("0", "no", "off", "false"))
+
+
 @dataclass
 class VulkanPlan:
     on: bool
@@ -425,6 +430,8 @@ def vulkan_fingerprint(option: Optional[bool], env: Dict[str, str], which=shutil
     # build.py is lift-guarded) only when set, so a normal build keeps its earlier fingerprint and is never reused for it.
     if dk_bisect_build(env):
         fp["dk_bisect_build"] = 1
+    if want_deko3d(env, want is not False):   # a build made without the backend is not reused once it is wanted
+        fp["deko3d"] = 1
     if want is False:
         return fp
     tc = plan = None
@@ -487,7 +494,7 @@ def generate_dksh(tree: str, env: Dict[str, str], run: Runner, tc: Toolchain, pl
                   why: List[str]) -> Optional[str]:
     """The deko3d backend's shader headers (scripts/gen-pgraph-dksh.sh, staged) into <tree>/dksh, with uam: in the
     toolchain image for the Docker toolchain, else on the host. None when it cannot be done; the build then goes on
-    without the backend (it is optional and experimental), with the reason in `why`."""
+    without the backend (the game uses Vulkan), with the reason in `why`."""
     script = os.path.join(tree, "scripts", DKSH_SCRIPTS[0])
     if not all(os.path.isfile(os.path.join(tree, "scripts", n)) for n in DKSH_SCRIPTS):
         why.append("scripts/%s is missing" % DKSH_SCRIPTS[0])
@@ -625,11 +632,11 @@ def build(repo_root: str, out_build: str, gen: str, toolkit: str, jobs: int, env
             log("Vulkan renderer off: %s; the game NRO presents with Vulkan and renders on the CPU reference renderer"
                 % reason)
     dksh = None
-    if env.get("NGB_DEKO3D") == "1":
+    if want_deko3d(env, plan.on):
         dwhy: List[str] = []
         dksh = generate_dksh(tree, env, run, tc, plan, dwhy)
-        log("deko3d backend (experimental, untested on a console): %s" %
-            ("built in, off unless ngb-env.txt has NGB_GFX_BACKEND=deko3d" if dksh else "left out: " + "; ".join(dwhy)))
+        log("deko3d backend: %s" % ("built in (the default renderer, Vulkan is its fallback)" if dksh else
+                                    "left out, the game will use Vulkan: " + "; ".join(dwhy)))
     image = _build_image(tc, plan, env)
     image_id = _image_id(tc, image, env, run)      # before the compile: the manifest records what the build ran in
     if pgo:

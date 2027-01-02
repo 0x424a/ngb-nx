@@ -286,8 +286,8 @@ def run_smoke(package_dir: str, out: str, seconds: int = DEFAULT_SECONDS, cache_
         # The host harness cannot show which renderer the console NRO has, so check what the package records: a
         # --vulkan package on the CPU renderer is a failed smoke, never a pass.
         from . import package
-        rp = package.renderer_check(manifest.get("provenance"), os.path.join(package_dir, "switch-sd", "switch",
-                                                                            "ngb-switch", "ngb-switch.nro"))
+        rp = package.renderer_check(manifest.get("provenance"), os.path.join(package_dir, package.CONSOLE_SD,
+                                                                            *package.APP_DIR, package.NRO_NAME))
         if rp and env.get("NGB_ALLOW_CPU_RENDERER") != "1":
             say("smoke FAIL: %s" % rp)
             return 1

@@ -6,10 +6,8 @@ Design details: [USER_BUILD_FLOW.md](architecture/USER_BUILD_FLOW.md) and [ADR 0
 The exact local build recipe for the final install is [FINAL_BUILD.md](FINAL_BUILD.md); what to run on the console
 afterwards is [CONSOLE_TEST_CHECKLIST.md](CONSOLE_TEST_CHECKLIST.md).
 
-> **Status, December 2026.** The build stops partway with "not implemented yet: needs real game analysis on the
-> founder's own disc" (exit code 6). That is expected until the recompilation stages are wired. Everything before
-> that point already works: checking your dump, unpacking it, and fetching the recompiler. This guide will not
-> change when the rest arrives; you will just get further.
+> **Status, January 2027.** All steps work on the USA release. This guide is the overview; the full recipe, with every option,
+> is [FINAL_BUILD.md](FINAL_BUILD.md). Most results are checked on a computer only, not on a console.
 
 ## Legal reminder: your own copy only
 
@@ -60,11 +58,14 @@ tools/ngb doctor
 # 2. Is this the release the port supports? (reads default.xbe straight from the .iso)
 tools/ngb verify-input ~/ngb-local/disc/NGB.iso
 
+# once: the toolchain image. Without it the program draws on the CPU, far too slow to play
+docker buildx build --platform linux/amd64 --load -t ngb-switch-toolchain:nxvk-c3abea1e docker/
+
 # 3. See what will happen, without writing anything (it also checks that the image can be read)
 tools/ngb build --input ~/ngb-local/disc/NGB.iso --out ~/ngb-local/build --dry-run
 
 # 4. Build. Safe to stop with Ctrl-C and run again: it resumes where it stopped.
-tools/ngb build --input ~/ngb-local/disc/NGB.iso --out ~/ngb-local/build
+tools/ngb build --input ~/ngb-local/disc/NGB.iso --out ~/ngb-local/build --vulkan
 ```
 
 When the build finishes, copy **the contents** of `~/ngb-local/build/dist/sd/` to the root of your SD card. You get:
@@ -77,7 +78,7 @@ sdmc:/switch/ngb-nx/saves/  cache/  logs/
 
 Launch it from the homebrew menu opened **through a game title** (application mode), not from the Album: other
 Xbox-era ports report that applet mode does not leave enough memory. Settings (resolution, graphics, frame rate)
-are stored in `ngb-switch.toml` next to the `.nro`, created on first run.
+are stored in `settings.toml` next to the `.nro`, created on first run.
 
 ### One step: build and make the console package
 
@@ -85,7 +86,7 @@ are stored in `ngb-switch.toml` next to the `.nro`, created on first run.
 writes a folder ready for the SD card, with step-by-step instructions inside:
 
 ```sh
-tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir ~/ngb-switch-package    # add --vulkan if you have the NXVK image
+tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir ~/ngb-switch-package --vulkan
 ```
 
 ```
@@ -106,6 +107,12 @@ The game files are stored compressed (zpack, about 17 % smaller, [ADR 0020](adr/
 --package-dir <dir>` writes the same folder from an existing build without running any stage. `NGB_PACKAGE_DIR`
 can stand in for `--package-dir`. The folder must be outside every git repository; other files in it (your disc
 image, for example) are left alone. Keep it to yourself, like everything built from your disc.
+
+### Or one installable file
+
+`tools/ngb nsp --package-dir ~/ngb-switch-package --prod-keys <your prod.keys>` turns that package into one file to install
+(NSP), with the game in it. It needs the `prod.keys` of your own console. See "The one-file install" in
+[FINAL_BUILD.md](FINAL_BUILD.md).
 
 Handy extras:
 
@@ -225,17 +232,13 @@ applied if you left Overclock Off, or picked a profile without ticking Remember.
 
 Stock clocks stay the target: the quality presets are tuned for them. Not tested on a console yet.
 
-## Renderer: Vulkan or deko3d (RC13)
+## Renderer: deko3d or Vulkan
 
-Settings > Graphics has a **Renderer** row (tagged EXP). The game renders with **Vulkan (NXVK) by default**: it is the
-proven renderer. **deko3d (experimental)** is a second, Switch-native renderer. **It has never run on a console**: expect
-it to be slow, to draw some things wrong, or not to start. Nothing about it is a measured improvement
-(`docs/research/DEKO3D_PARITY.md` (arriving with PR #491) lists what is done and what is untested).
+Settings > Graphics has a **Renderer** row. **deko3d** is the default since RC16. **Vulkan (NXVK)** is the fallback.
 
 - **A change needs a restart.** The renderer opens once, at launch. Pick it, save, and restart the game (the menu offers
   "Restart" when the choice differs from the one the game started with; otherwise close the game and open it again).
-- **It is only in packages built with it.** If the package was built without deko3d, the row has nothing to offer and the
-  game stays on Vulkan.
+- **It is built in together with Vulkan** (`--vulkan`). If the build log says deko3d was left out, the game stays on Vulkan.
 - **Automatic fallback.** If deko3d cannot start, the game opens on Vulkan as usual, writes Vulkan back into
   `settings.toml` (the previous file is kept as `settings.toml.bak`) and shows a notice in the menu: "deko3d did not start
   last time: using Vulkan". The diagnostics log has a `GFX_BACKEND` line with the reason.
@@ -247,9 +250,6 @@ it to be slow, to draw some things wrong, or not to start. Nothing about it is a
   `settings.toml`. The crash-loop guard still covers it, but a stale marker is not cleared by an override: while the line
   is there, every launch after an early end ignores it and uses Vulkan, until you remove the line (or set Lab > Renderer
   to Default).
-
-The Vulkan default has not changed for RC13. Making deko3d the default is a separate decision, gated on console results
-(draft PR #490); nothing in this guide assumes it.
 
 ## Cheats tab (RC13)
 

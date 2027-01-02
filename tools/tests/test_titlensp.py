@@ -237,6 +237,48 @@ class RomfsInputs(unittest.TestCase):
             "ngb/test/captures/card-3000.ngbcap", "ngb/test/captures/card-3000.ngbcap.ref.pam",
             "ngb/test/defaults.txt", "ngb/test/route.txt"])
 
+    def _build_and_package(self, packaged=b"nro"):
+        """A build folder and the console package made from it, as `ngb install` leaves them."""
+        out, pkg = os.path.join(self.tmp, "out"), os.path.join(self.tmp, "pkg")
+        app = os.path.join(pkg, "switch-sd", "switch", "ngb-nx")
+        elf, game = os.path.join(out, "build", "tree", "ngb-switch.elf"), os.path.join(app, "game")
+        for p, data in ((elf, b"\x7fELF"), (os.path.join(out, "build", "ngb-switch.nro"), b"nro"),
+                        (os.path.join(app, "ngb-switch.nro"), packaged), (os.path.join(game, "default.xbe"), b"x")):
+            _write(p, data)
+        return out, pkg, elf, game
+
+    def test_package_inputs(self):
+        out, pkg, elf, game = self._build_and_package()
+        self.assertEqual(t.package_inputs(out, pkg), (elf, game))
+        self._build_and_package(packaged=b"older nro")
+        with self.assertRaisesRegex(fw.ForwarderError, "another build"):
+            t.package_inputs(out, pkg)
+        os.remove(elf)
+        with self.assertRaisesRegex(fw.ForwarderError, "ngb install"):
+            t.package_inputs(out, pkg)
+
+    def test_ngb_nsp_command(self):
+        from ngbtool import cli
+        out, pkg, elf, game = self._build_and_package()
+        keys = os.path.join(self.tmp, "k.keys")
+        _write(keys, b"")
+        base = ["nsp", "--out", out, "--package-dir", pkg, "--prod-keys", keys]
+        with mock.patch.object(t, "main", return_value=0) as m:
+            self.assertEqual(cli.main(base + ["--dry-run"]), 0)
+            m.assert_not_called()
+            self.assertEqual(cli.main(base + ["--work", "/w"]), 0)
+        m.assert_called_once_with(["--elf", elf, "--game-dir", game, "--out", os.path.join(out, "nsp"),
+                                   "--prod-keys", keys, "--work", "/w"])
+
+    def test_docker_step_names_the_platform(self):
+        with mock.patch.object(t.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            t._docker("img", "/m", "true")
+        cmd = run.call_args[0][0]
+        self.assertEqual(cmd[cmd.index("--platform") + 1], "linux/amd64")
+        with mock.patch.object(t.subprocess, "run", side_effect=FileNotFoundError("docker")):
+            with self.assertRaisesRegex(fw.ForwarderError, "docker is needed"):
+                t._docker("img", "/m", "true")
+
     def _table(self, text):
         p = os.path.join(self.tmp, "table.toml")
         _write(p, text.encode())

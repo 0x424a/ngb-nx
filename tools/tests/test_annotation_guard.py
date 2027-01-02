@@ -287,6 +287,18 @@ class SmokeRun(test_install.Install):
         with open(os.path.join(self.pdir, "MANIFEST.json")) as fh:
             return json.load(fh)
 
+    def test_a_vulkan_package_reaches_the_run(self):
+        # the renderer check reads the NRO in switch/ngb-nx; with the old folder name every Vulkan package failed here
+        m = self.manifest()
+        m["provenance"].update(vulkan=True, renderer="vulkan", spv_sha256="ab" * 32)
+        with open(os.path.join(self.pdir, "MANIFEST.json"), "w") as fh:
+            json.dump(m, fh)
+        with open(os.path.join(self.pdir, "switch-sd", "switch", "ngb-nx", "ngb-switch.nro"), "ab") as fh:
+            fh.write(b"\0NGB-RENDERER:vulkan\0")
+        code, text, built = self.run_smoke(report())
+        self.assertNotIn("marker", text)
+        self.assertTrue(built, text)
+
     def test_pass_is_recorded_and_harness_is_built_from_the_nro_lift(self):
         code, text, built = self.run_smoke(report())
         self.assertEqual(code, 0, text)

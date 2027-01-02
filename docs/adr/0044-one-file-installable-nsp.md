@@ -75,7 +75,7 @@ on macOS arm64, FAT32 split, one console test. The reader change is a game-data 
 ## Amendment (RC13, 2026-12-25): cache files and test inputs in the RomFS
 
 A test build installs as one NSP, with nothing copied to the SD card.
-- **Cache files.** `make-title-nsp --game-dir` puts the package's `cache/` files beside the game folder into
+- **Cache files.** `make-title-nsp --game-dir` (since January 2027 also `ngb nsp --package-dir`) puts the package's `cache/` files beside the game folder into
   `romfs:/ngb/`: `shader-recipes.bin`, `pipeline-seed.bin` and, new, the deko3d `combiner-pack-dk.bin` (only with at
   least one program). The game reads each from `sdmc:/switch/ngb-nx/cache` first, then from `romfs:/ngb/`
   (src/switch/boot).
