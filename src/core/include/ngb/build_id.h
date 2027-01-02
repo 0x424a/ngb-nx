@@ -8,5 +8,8 @@
 #ifndef NGB_GIT_HASH
 #define NGB_GIT_HASH "unknown"
 #endif
+#ifndef NGB_LIFT_HASH
+#define NGB_LIFT_HASH "unknown"   // the lifted code of this build (tools/ngbtool/switchbuild.py), for the log header
+#endif
 
 #define NGB_BUILD_ID "ngb-switch " NGB_VERSION_STR " (" NGB_GIT_HASH ")"

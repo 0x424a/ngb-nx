@@ -96,6 +96,8 @@ constexpr int kCompileThreadPriority = 0x2E;
 // thread at kCompileThreadPriority takes the twins draws wait for: the application's lowest priority, so they only use
 // time nothing else wants and a twin's build preempts them on the shared core.
 constexpr int kCompileBackgroundPriority = 0x3B;
+// The log flusher (diag_session.hpp): the lowest application priority, so it runs only when its core is idle.
+constexpr int kLogThreadPriority = 0x3B;
 // The I/O worker's core: the same rule as audio_core (the presenter's, else the guest's, else -1).
 int io_core(const CorePlan& plan);
 

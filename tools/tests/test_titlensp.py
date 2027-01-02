@@ -255,6 +255,18 @@ class RomfsInputs(unittest.TestCase):
                          ["cheats: bundled, sha256 " + hashlib.sha256(CHEATS.encode()).hexdigest()])
         self.assertNotIn("0x1000", "\n".join(logs))
 
+    def test_diag_map(self):
+        good = 'title = "%s"\nstage = "at=0x10 width=2 unsure"  # note\n' % ("ab" * 20)
+        plain, _ = self._build()
+        seen, logs = self._build(diag_map=self._table(good))
+        self.assertEqual(seen.pop("ngb/diagmap.toml"), good.encode())
+        self.assertEqual(seen, plain)
+        self.assertNotIn("0x10", "\n".join(logs))
+        for bad in ("", 'stage = "at=1"\n', good + 'stage = "at=2"\n', good + 'x = "secret"\n', good + "x = 1\n"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(fw.ForwarderError, "--diag-map: ") as e:
+                self._build(diag_map=self._table(bad))
+            self.assertNotIn("secret", str(e.exception))
+
     def test_cheats_errors(self):
         elf = os.path.join(self.tmp, "g.elf")
         _write(elf, b"\x7fELF")

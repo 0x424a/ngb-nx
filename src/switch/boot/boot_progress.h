@@ -61,6 +61,12 @@ bool boot_progress_open_log(const char* path, const char* fallback = nullptr);
 std::string boot_progress_log_status();   // "ok path=..." or "failed path=... errno=N (...)"
 // Writes a pending TICK line now (the watchdog does it once a second).
 void boot_progress_flush_ticks();
+// Every line of boot-ui.log also goes to `tee` (called with the log's lock held: memory only). Null: off.
+void boot_progress_set_tee(void (*tee)(const char*));
+// Once the boot is Done, lines that are not urgent are written by the watchdog thread at its next poll (one second)
+// instead of on the caller's thread. Needs boot_progress_start_watchdog(). Default off.
+void boot_progress_defer_when_done(bool on);
+
 // A raw line for the same file (the NGB_HELLO milestones), so one handle owns boot-ui.log. A trailing newline is optional.
 void boot_progress_log_line(const char* line);
 

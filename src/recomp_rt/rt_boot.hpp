@@ -241,6 +241,8 @@ constexpr int kApuFeedCounters = 13;
 void apu_feed_counters(uint64_t out[kApuFeedCounters]);
 // Maxima since the last call (resets them): {VP thread iterations, wake lateness ns, spin-lock wait ns, locked chunk ns}; zeros without a VP thread.
 void apu_vp_diag(uint64_t out[4]);
+// Guest RAM for the log: pages committed and the budget, in bytes (racy reads; zeros before the boot).
+void guest_memory_use(uint64_t* committed, uint64_t* budget);
 
 // Host harness (tools/host-boot --realtime-from-ms): switch the voice processor to the wall clock now (ADR 0039, as
 // the game NRO does at boot) and set its feed hold (ADR 0043). Guest thread only (the vblank service).

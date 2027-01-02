@@ -105,6 +105,7 @@ private:
     uint32_t npages() const { return static_cast<uint32_t>(pages_.size()); }
     bool range_free(uint32_t first, uint32_t count) const;
     uint32_t find_free(uint32_t lo_page, uint32_t hi_page, uint32_t count, uint32_t align_pages, bool top_down) const;
+    void note_failed(const char* what, uint64_t bytes) const;   // event log only
     void take(uint32_t first, uint32_t count, MemKind kind, bool commit, uint32_t protect, uint32_t base);
     void release(uint32_t first, uint32_t count);
     void set_canary(const Allocation& a);

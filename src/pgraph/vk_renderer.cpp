@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../gfx/hash.hpp"
+#include "../platform/diag_event.hpp"
 #include "../platform/prof_hooks.hpp"
 #include "vk_renderer.hpp"
 #include <cstdio>
@@ -140,6 +141,7 @@ VkBlendOp blend_op(std::uint32_t e) {
 
 bool VkNvRenderer::fail(const char* step, VkResult r) {
     err_ = std::string(step) + " failed (VkResult " + std::to_string(static_cast<int>(r)) + ")";
+    evlog::limited(evlog::Area::Gfx, evlog::key_of(step), "vulkan: %s", err_.c_str());
     if (r == VK_ERROR_DEVICE_LOST || r == VK_ERROR_OUT_OF_DEVICE_MEMORY || r == VK_ERROR_OUT_OF_HOST_MEMORY) {
         if (fatal_.load(std::memory_order_relaxed) == VK_SUCCESS) fatal_.store(r, std::memory_order_relaxed);
         ok_ = false;  // every later call is a no-op; the owner switches to the CPU renderer (R-06)

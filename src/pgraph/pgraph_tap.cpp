@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "pgraph_tap.hpp"
+#include "../platform/diag_event.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -139,6 +140,7 @@ void PgraphTap::wait_flip(std::uint64_t h, const std::atomic<bool>* cancel) {
         const std::int64_t waited = now_us() - t0;
         if (waited > limit) {
             flip_timeouts_.fetch_add(1, std::memory_order_relaxed);
+            evlog::limited(evlog::Area::Present, 2, "flip wait timed out after %lld ms (the renderer is behind)", (long long)(waited / 1000));
             break;
         }
         if (++spins < 32) std::this_thread::yield();

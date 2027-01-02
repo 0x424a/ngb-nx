@@ -9,6 +9,9 @@
 #include "../../src/switch/gfx_dk/dk_renderer.hpp"
 
 namespace ngb::hostboot {
+namespace {
+sw::DkNvRenderer* g_renderer = nullptr;   // lives until the process exits; for the summary
+}
 
 std::unique_ptr<pgraph::GpuBackend> open_dk_shim(std::string* err) {
     dkshim::register_pgraph_programs();
@@ -22,6 +25,7 @@ std::unique_ptr<pgraph::GpuBackend> open_dk_shim(std::string* err) {
         const std::size_t n = r->load_combiner_pack(pack);
         std::fprintf(stderr, "[pgraph] dk-shim combiner pack %s: %zu programs\n", pack, n);
     }
+    g_renderer = r.get();
     return r;
 }
 
@@ -38,7 +42,11 @@ std::string dk_shim_summary() {
                   (unsigned long long)s.barriers, (unsigned long long)s.pipelines, (unsigned long long)s.images,
                   (unsigned long long)s.memblocks, s.memblock_bytes / 1048576.0, (unsigned long long)s.cmd_bytes_peak,
                   s.last_error.c_str());
-    return t;
+    std::string out = t;
+    // DK_PERF over the whole run. The stand-in's timestamps are host time, not a GPU's.
+    if (g_renderer && g_renderer->dk_perf())
+        if (const std::string l = g_renderer->take_perf_line(); !l.empty()) out += "\n" + l;
+    return out;
 }
 
 }  // namespace ngb::hostboot

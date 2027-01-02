@@ -21,6 +21,7 @@
 #include <unistd.h>
 
 #include "../kshim/binding.hpp"
+#include "../platform/diag_event.hpp"
 #include "../kshim/kernel.hpp"
 #include "ngb_perf.h"
 #include "../platform/prof_hooks.hpp"
@@ -555,6 +556,7 @@ extern "C" void ngb_rt_stub_hit(uint32_t va, uint32_t esp) {
         n = icall_miss_note(2, va, esp, top);
     }
     icall_miss_repeat_log("stub", va, n);
+    ngb::evlog::limited(ngb::evlog::Area::Call, va | 2ull << 32, "unresolved direct call target=0x%08X return=0x%08X esp=0x%08X", va, top, esp);
     std::string msg = "unresolved direct-call target " + hex32(va) + " reached (return " + hex32(top) + ", esp " +
                       hex32(esp) + "); call skipped. Seed the address in annotations/<id>/icall_targets.json";
     ngb_rt_log_once("stub", va, msg.c_str());
@@ -571,6 +573,7 @@ void recomp_icall_fail_log(uint32_t va) {
         n = icall_miss_note(0, va, r[3], top);
     }
     icall_miss_repeat_log("icall-miss", va, n);
+    ngb::evlog::limited(ngb::evlog::Area::Call, va, "no translated function target=0x%08X return=0x%08X esp=0x%08X: call skipped", va, top, r[3]);
     std::string msg = "no translated function at " + hex32(va) + " (esp " + hex32(r[3]) +
                       "); call skipped, eax = 0. Feed the address to annotations/<id>/icall_targets.json";
     ngb_rt_log_once("icall-miss", va, msg.c_str());
@@ -589,6 +592,7 @@ void recomp_icall_not_code_log(uint32_t va) {
             n = icall_miss_note(1, va, r[3], top);
         }
         icall_miss_repeat_log("icall-not-code", va, n);
+        ngb::evlog::limited(ngb::evlog::Area::Call, va | 1ull << 32, "indirect call outside the code target=0x%08X return=0x%08X esp=0x%08X: skipped", va, top, r[3]);
     }
     std::string msg = "indirect call to " + hex32(va) + " outside the title's code range; skipped";
     const int first = ngb_rt_log_once("icall-not-code", va, msg.c_str());

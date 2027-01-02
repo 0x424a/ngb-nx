@@ -5,6 +5,7 @@
 // NtFsControlFile. Synthetic files only.
 #include "kshim_test.hpp"
 #include "posix_vfs.hpp"
+#include "../../src/platform/diag_event.hpp"
 #include <fstream>
 #include <unistd.h>
 
@@ -974,4 +975,29 @@ TEST(open_hint_skipped_when_a_name_changes_between_stat_and_open) {
     CHECK(vfs.hinted == 1);                       // generation moved: the open re-checks as before
     std::string got;
     CHECK(vfs.mem.get_file("sd/cache/Z/c.afs", got));
+}
+
+// The event log's lines for opens and reads. The long name is past any small-string buffer: the open's timer logs it in its
+// destructor, after the function's other locals are gone.
+TEST(event_log_names_failed_opens_and_hides_saves) {
+    namespace ev = ngb::evlog;
+    ev::reset_for_test();
+    ev::enable(true);
+    FileEnv e;
+    uint32_t h;
+    const std::string longname = "\\Device\\CdRom0\\Media\\" + std::string(90, 'q') + "_end.bin";
+    CHECK(e.open(longname, R, fa::OPEN, 0, h) == st::OBJECT_NAME_NOT_FOUND);
+    CHECK(e.open("\\Device\\CdRom0\\" + std::string(60, 'z') + "\\x.bin", R, fa::OPEN, 0, h) == st::OBJECT_PATH_NOT_FOUND);
+    CHECK(e.open(longname, R, 9, 0, h) == st::INVALID_PARAMETER);   // returns before the name is read
+    CHECK(e.open("\\??\\T:\\player-named-save-file-with-a-long-name.bin", R, fa::OPEN, 0, h) != st::SUCCESS);
+    CHECK(e.open("\\Device\\CdRom0\\Media\\Title.XPR", R, fa::OPEN, 0, h) == st::SUCCESS);
+    std::string all;
+    ev::Line l;
+    while (ev::take(&l)) all += std::string(l.text) + "\n";
+    ev::reset_for_test();
+    CHECK(all.find("open failed: " + longname + " ms=") != std::string::npos);
+    CHECK(all.find(std::string(60, 'z')) != std::string::npos);
+    CHECK(all.find("(save or cache file)") != std::string::npos);
+    CHECK(all.find("player-named") == std::string::npos);
+    CHECK(all.find("Title.XPR") == std::string::npos);   // a fast, good open says nothing
 }

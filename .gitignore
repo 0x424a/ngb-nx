@@ -43,6 +43,8 @@ dist/
 ngb-local/
 # a player's own cheat table (docs/architecture/CHEATS.md): addresses in the game
 cheats.toml
+# a player's own load map for the logs (docs/architecture/DIAG_LOGS.md): addresses in the game
+diagmap.toml
 *.log
 *.bin
 *.cue

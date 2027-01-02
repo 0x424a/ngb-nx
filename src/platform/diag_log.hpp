@@ -6,6 +6,7 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -151,23 +152,40 @@ public:
     bool open(const std::string& path);          // truncates nothing: appends to an existing file
     void close();                                // flush + close
     void append(std::string_view text);          // memory only; a missing trailing newline is added
+    // Writes the buffer. The buffer lock is held only to take the text, never during the file write, so append() on
+    // another thread never waits for the card. One flushing thread at a time; a second caller returns false.
     bool flush();
+    // Text at the top of the file and again after every rotation (the old file keeps the earlier one).
+    void set_header(const std::string& text);
+    // The same lines also go to `path`, at most max_bytes of them (older readers of that path).
+    void set_mirror(const std::string& path, size_t max_bytes);
     // Crash path: appends `line` and writes everything now. Safe to call from an exception or signal handler of this
     // process: it never blocks on the buffer lock (when another thread holds it, only `line` is written, by itself).
     void crash(std::string_view line);
-    size_t pending_bytes() const { return pending_.size(); }
+    size_t pending_bytes() const { return pending_.size() + unsent_.size(); }
+    std::mutex& buffer_mutex_for_test() { return mu_; }
     uint64_t file_bytes() const { return file_bytes_; }
     int rotations() const { return rotations_; }
     const std::string& path() const { return path_; }
 private:
-    bool write_out(const std::string& s);        // under the lock
+    bool write_out(const std::string& s);        // under io_
     void rotate();
+    // The buffer: append() runs on the guest, main and boot threads, the writer has the lowest priority and may share the
+    // guest's core. So never a spin lock: a spinning waiter would keep a preempted writer from ever letting go. On the
+    // console std::mutex is libnx's Mutex, whose waiters sleep in the kernel (svcArbitrateLock) and lend the owner their
+    // priority. Held only to append or to swap two buffers; both keep their capacity, so a normal line allocates nothing.
+    std::mutex mu_;
+    static constexpr size_t kReserve = 32u << 10;
+    char header_[512] = {};                      // under mu_; longer text is cut
+    std::string mirror_;
+    std::string out_, unsent_;                   // under io_: what is being written; what a failed write left
+    size_t mirror_left_ = 0;
+    std::atomic_flag io_ = ATOMIC_FLAG_INIT;     // the file (flush, crash)
     std::string path_;
     size_t max_;
     std::string pending_;
     uint64_t file_bytes_ = 0;
     int rotations_ = 0;
-    std::atomic_flag busy_ = ATOMIC_FLAG_INIT;
 };
 
 // Process-wide crash target: the console glue registers the session log once; fault/abort/out-of-memory hooks call

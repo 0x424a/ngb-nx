@@ -19,6 +19,8 @@
 
 #include "boot_fail_log.hpp"
 #include "boot_progress.h"
+#include "diag_event.hpp"
+#include "diag_session.hpp"
 #include "boot_runtime.h"
 #include "event_trace.hpp"
 #include "kernel.hpp"
@@ -99,12 +101,22 @@ int ngb_boot_runtime_init(const char* argv0, char* status, size_t size) {
     if (o.game_speed.mode == ngb::rt::GameSpeedMode::Off) o.game_speed.mode = ngb::rt::GameSpeedMode::Measure;  // always count
     g_boot_started = true;
     g_log_path = o.root + "/boot.log";
-    // boot.log: truncated once, then every line is appended with open, write, flush, fsync, close (as boot-ui.log and
-    // diag-NNN.txt): rc2 kept it open with fflush only and the card's copy stopped before the guest's first kernel call.
+    // boot.log: truncated once. While the log flusher runs (diag_session.hpp) a line is an append to memory and the
+    // flusher writes it, to logs/boot-NNN.txt and here; without it each line is appended with open, write, flush, fsync,
+    // close: rc2 kept it open with fflush only and the card's copy stopped before the guest's first kernel call.
     if (!g_log_append)
         if (FILE* f = std::fopen(g_log_path.c_str(), "w")) std::fclose(f);
     o.log = [](const std::string& m) {
-        if (FILE* f = std::fopen(g_log_path.c_str(), "a")) {
+        // Kernel-shim warnings and runtime notes also go to the event log, with the time and the place in the game. The
+        // digits are left out of the key, so one message with changing numbers is one repeating thing.
+        if (ngb::evlog::on() && (m.compare(0, 7, "[kshim ") == 0 || (m.compare(0, 8, "[ngb-rt]") == 0 && m.compare(0, 14, "[ngb-rt] icall") != 0))) {
+            uint64_t k = ngb::evlog::key_of("");
+            for (const char c : m)
+                if (c < '0' || c > '9') k = (k ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+            ngb::evlog::limited(ngb::evlog::Area::Kernel, k, "%s", m.c_str());
+        }
+        if (ngb::platform::boot_log_append(m)) {
+        } else if (FILE* f = std::fopen(g_log_path.c_str(), "a")) {
             std::fputs(m.c_str(), f);
             std::fputc('\n', f);
             std::fflush(f);
@@ -243,6 +255,14 @@ int ngb_boot_io_live(unsigned long long* out) {
 
 void ngb_boot_io_flush(int commit) { ngb::kshim::io_write_behind_flush(commit != 0); }
 
+void ngb_boot_icall_counts(unsigned long long* out) {
+    ngb_rt_stats st{};
+    ngb_rt_get_stats(&st);
+    out[0] = st.icall_fail;
+    out[1] = st.icall_not_code;
+    out[2] = st.stub_hits;
+}
+
 int ngb_boot_icall_summary(char* out, size_t size) {
     if (!out || !size) return 0;
     ngb_rt_stats st{};
@@ -281,6 +301,13 @@ int ngb_boot_apu_voices(unsigned long long* out) {
     ngb::boot::apu_voice_counters(v);
     for (int i = 0; i < 5; ++i) out[i] = v[i];
     return ngb::boot::live_counters().running ? 1 : 0;
+}
+
+void ngb_boot_guest_memory(unsigned long long* committed, unsigned long long* budget) {
+    uint64_t c = 0, b = 0;
+    ngb::boot::guest_memory_use(&c, &b);
+    *committed = c;
+    *budget = b;
 }
 
 int ngb_boot_apu_vp_diag(unsigned long long* out) {

@@ -10,6 +10,7 @@
 // The renderer's frame is held (PresentSlots) from the frame that first shows it until the GPU work of every frame that
 // sampled it completed; the queue waits on the frame's copy fence before the blit.
 #include "dk_present.hpp"
+#include "../../platform/diag_event.hpp"
 
 #include <deko3d.h>
 
@@ -314,6 +315,7 @@ bool DkBackend::submit_gpu(const present::GpuRecorder& rec) {
     const int slot = dkQueueAcquireImage(queue_, swap_);
     if (slot < 0 || slot > 1) {
         ++acquire_fail_;
+        evlog::limited(evlog::Area::Present, 1, "deko3d acquire refused slot=%d frame=%llu", slot, (unsigned long long)frame_);
         return false;
     }
     last_slot_ = slot;

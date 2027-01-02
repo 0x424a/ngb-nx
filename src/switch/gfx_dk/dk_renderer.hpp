@@ -207,7 +207,7 @@ public:
     const pgraph::GpuWorkCounters& work() const override { return work_; }
     // NGB_PGRAPH_GPU_PASSES=1 (read at open): per-pass GPU time from timestamp reports, the same segments and tables
     // as on Vulkan (gpu_pass_prof.hpp). Timestamp unit [untested] on a console (dk_timestamp.hpp).
-    bool gpu_pass_profiling() const override { return pass_marks_ != 0; }
+    bool gpu_pass_profiling() const override { return pass_marks_ != 0 && perf_every_ <= 1; }   // not the sampled DK_PERF
     const pgraph::GpuPassStats& gpu_pass_stats() const { return pass_stats_; }
     // NGB_DK_PERF=1 (read at open; dk_perf.hpp): any thread. The DK_PERF line for the flips since the last call, then reset;
     // "" when off or before a flip.
@@ -421,6 +421,7 @@ private:
         DkFence fence{};
         std::uint64_t serial = 0;   // its last submit
         bool pending = false;       // submitted, fence not seen yet
+        bool marked = false;        // its list carried the segment reports
     };
     Ctx ctx_[kMaxCtx];
     int nctx_ = pgraph::submit::kDefaultContexts, cur_ = 0;
@@ -437,6 +438,8 @@ private:
     std::vector<pgraph::GpuSegMeta> segs_[kMaxCtx];
     // NGB_DK_PERF (dk_perf.hpp): each segment's class, parallel to segs_; per-flip totals for the diag line.
     bool perf_on_ = false;
+    std::uint32_t perf_every_ = 0;   // segment reports on every Nth frame (1: all; 0: no DK_PERF)
+    bool mark_on_ = false;           // the open list carries them
     std::vector<DkPerfClass> seg_cls_[kMaxCtx];
     DkPerf perf_;
     mutable std::mutex perf_mu_;
@@ -444,10 +447,10 @@ private:
     const Img* seg_z_ = nullptr;
     pgraph::GpuPassStats pass_stats_;
     void gpu_mark(pgraph::GpuSeg kind, const Img* im = nullptr, const Img* z = nullptr);
-    pgraph::GpuSegMeta* gpu_seg() { return pass_marks_ && !segs_[cur_].empty() ? &segs_[cur_].back() : nullptr; }
+    pgraph::GpuSegMeta* gpu_seg() { return mark_on_ && !segs_[cur_].empty() ? &segs_[cur_].back() : nullptr; }
     void upload_mark() {   // back-to-back uploads: one segment
         upload_since_draw_ = true;
-        if (pass_marks_ && (!gpu_seg() || gpu_seg()->kind != pgraph::GpuSeg::Upload)) gpu_mark(pgraph::GpuSeg::Upload);
+        if (mark_on_ && (!gpu_seg() || gpu_seg()->kind != pgraph::GpuSeg::Upload)) gpu_mark(pgraph::GpuSeg::Upload);
     }
     void collect_passes(int ctx, const std::uint8_t* reports);
     std::uint32_t code_used_ = 0, data_used_ = 0, scratch_per_warp_ = 0;

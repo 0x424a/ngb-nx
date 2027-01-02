@@ -258,6 +258,8 @@ bool DiagLog::open(const std::string& path) {
         return false;
     }
     std::fclose(f);
+    pending_.reserve(kReserve);
+    out_.reserve(kReserve);
     return true;
 }
 
@@ -268,15 +270,14 @@ void DiagLog::close() {
 
 void DiagLog::append(std::string_view text) {
     if (path_.empty() || text.empty()) return;
-    while (busy_.test_and_set(std::memory_order_acquire)) {}
+    std::lock_guard<std::mutex> g(mu_);
     pending_.append(text);
     if (text.back() != '\n') pending_ += '\n';
-    if (pending_.size() > max_) {   // never grow without bound if flushing keeps failing: drop the oldest text
-        const size_t cut = pending_.size() - max_;
+    if (pending_.size() > max_) {   // never grow without bound if flushing keeps failing: drop the oldest quarter at once
+        const size_t cut = pending_.size() - max_ + max_ / 4;
         const size_t nl = pending_.find('\n', cut);
         pending_.erase(0, nl == std::string::npos ? cut : nl + 1);
     }
-    busy_.clear(std::memory_order_release);
 }
 
 void DiagLog::rotate() {
@@ -287,26 +288,64 @@ void DiagLog::rotate() {
     ++rotations_;
 }
 
+void DiagLog::set_header(const std::string& text) {
+    std::string h = text.substr(0, sizeof header_ - 2);
+    if (!h.empty() && h.back() != '\n') h += '\n';
+    std::lock_guard<std::mutex> g(mu_);
+    const bool had = header_[0] != 0;
+    std::memcpy(header_, h.c_str(), h.size() + 1);
+    if (!had) pending_.insert(0, h);
+}
+
+void DiagLog::set_mirror(const std::string& path, size_t max_bytes) {
+    mirror_ = path;
+    mirror_left_ = max_bytes;
+}
+
 bool DiagLog::write_out(const std::string& s) {
     if (path_.empty() || s.empty()) return true;
-    if (file_bytes_ + s.size() > max_ && file_bytes_ > 0) rotate();
+    bool fresh = false;
+    if (file_bytes_ + s.size() > max_ && file_bytes_ > 0) rotate(), fresh = true;
     FILE* f = std::fopen(path_.c_str(), "ab");
     if (!f) return false;
+    if (fresh) {
+        char h[sizeof header_] = {};
+        if (mu_.try_lock()) {   // also on the crash path, where the owner may never let go
+            std::memcpy(h, header_, sizeof h);
+            mu_.unlock();
+        }
+        file_bytes_ += std::fwrite(h, 1, std::strlen(h), f);
+    }
     const size_t w = std::fwrite(s.data(), 1, s.size(), f);
     std::fflush(f);
     std::fclose(f);
     file_bytes_ += w;
+    if (mirror_left_ > 0) {
+        if (FILE* m = std::fopen(mirror_.c_str(), "ab")) {
+            const size_t n = s.size() < mirror_left_ ? s.size() : mirror_left_;
+            std::fwrite(s.data(), 1, n, m);
+            mirror_left_ -= n;
+            if (!mirror_left_) std::fputs("\n(size limit: the rest is in logs/)\n", m);
+            std::fclose(m);
+        }
+    }
     return w == s.size();
 }
 
 bool DiagLog::flush() {
-    if (busy_.test_and_set(std::memory_order_acquire)) return false;   // someone else is in; the next tick retries
-    bool ok = true;
-    if (!pending_.empty()) {
-        ok = write_out(pending_);
-        if (ok) pending_.clear();
+    if (io_.test_and_set(std::memory_order_acquire)) return false;   // someone else is in; the next tick retries
+    out_.clear();
+    {
+        std::lock_guard<std::mutex> g(mu_);
+        out_.swap(pending_);
     }
-    busy_.clear(std::memory_order_release);
+    if (!unsent_.empty()) {   // what the last try could not write goes first, bounded
+        if (unsent_.size() + out_.size() <= max_) out_.insert(0, unsent_);
+        unsent_.clear();
+    }
+    const bool ok = write_out(out_);
+    if (!ok) unsent_ = out_;
+    io_.clear(std::memory_order_release);
     return ok;
 }
 
@@ -314,14 +353,19 @@ void DiagLog::crash(std::string_view line) {
     if (path_.empty()) return;
     std::string s(line);
     if (s.empty() || s.back() != '\n') s += '\n';
-    if (!busy_.test_and_set(std::memory_order_acquire)) {
-        pending_ += s;
-        const bool ok = write_out(pending_);
-        if (ok) pending_.clear();
-        busy_.clear(std::memory_order_release);
+    if (!io_.test_and_set(std::memory_order_acquire)) {
+        if (mu_.try_lock()) {
+            pending_ += s;
+            s.swap(pending_);
+            pending_.clear();
+            mu_.unlock();
+        }
+        write_out(unsent_ + s);
+        unsent_.clear();
+        io_.clear(std::memory_order_release);
         return;
     }
-    // The buffer is in use (possibly by the faulting thread itself): write the line alone, straight to the file.
+    // The file is in use (possibly by the faulting thread itself): write the line alone, straight to the file.
     FILE* f = std::fopen(path_.c_str(), "ab");
     if (!f) return;
     std::fwrite(s.data(), 1, s.size(), f);

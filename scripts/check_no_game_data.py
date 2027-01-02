@@ -40,6 +40,8 @@ BAD_NAME = re.compile(
     r"|recomp_[^/]*\.(c|h)|hooks_(orig|table)\.c|[^/]*_analysis\.json|xbe_summary\.json"
     # A player's cheat table holds addresses in the game (docs/architecture/CHEATS.md); cheats.example.toml is only the format.
     r"|cheats\.toml"
+    # The same for a load map (docs/architecture/DIAG_LOGS.md).
+    r"|diagmap\.toml"
     r"|state\.json|MANIFEST\.json|SOURCE\.txt)$", re.I)
 # `ngb profile --order` outputs name the player's functions (ADR 0030 item 7): never in the repo, whatever their
 # content. The synthetic CI fixture under tests/fixtures/ is the one exception. PGO training profiles (ADR 0042:
@@ -498,9 +500,10 @@ def self_test():
         expect("allow cannot waive XBE", blocked("bad/xbe.dat", allow=["bad/*"]))
         expect("allow cannot waive game filename", blocked("bad/d3d_orig.c", allow=["bad/*"]))
         expect("profile order file blocked", blocked("x/func_order.tsv") and blocked("func_order.ld64", allow=["*"]))
-        for rel in ("cheats.toml", "x/Cheats.toml", "docs/cheats.example.toml"):
+        for rel in ("cheats.toml", "x/Cheats.toml", "docs/cheats.example.toml", "diagmap.toml", "x/diagmap.toml"):
             put(t, rel, b"# synthetic\n")
         expect("cheat table blocked by name", blocked("cheats.toml") and blocked("x/Cheats.toml", allow=["*"]))
+        expect("load map blocked by name", blocked("diagmap.toml") and blocked("x/diagmap.toml", allow=["*"]))
         expect("cheat table example passes", not blocked("docs/cheats.example.toml"))
         expect("profile sample file blocked", blocked("samples-20260101-120000.txt"))
         expect("synthetic order fixture ok", not blocked("tests/fixtures/func_order.ld"))

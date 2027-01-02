@@ -7,6 +7,7 @@ With --game-dir the folder is placed under romfs:/game, which the game reads fir
 cache/ files next to it go to romfs:/ngb/ (shader-recipes.bin, pipeline-seed.bin, combiner-pack-dk.bin: the game reads
 each from sdmc:/switch/ngb-nx/cache first, then romfs:/ngb). With --test-dir a local test-input folder goes to
 romfs:/ngb/test/ (TEST_LAYOUT), so a test build installs as one NSP with nothing copied to the SD card.
+With --diag-map FILE your own load map for the logs goes to romfs:/ngb/diagmap.toml (the same rules as --cheats).
 With --cheats FILE your own cheat table goes to romfs:/ngb/cheats.toml (private NSP only; never picked up by default).
 
 Keys: YOUR prod.keys, read in place by hacBrewPack; never copied, logged, committed or put in the output. Output stays
@@ -187,9 +188,41 @@ def check_cheats(path: str) -> bytes:
     return data
 
 
+DIAG_MAP_ROMFS = "diagmap.toml"
+_MAP_LINE = re.compile(r'([A-Za-z0-9_]+)\s*=\s*"([^"]*)"\s*(?:#.*)?$')
+_MAP_WORD = re.compile(r"(?:[a-z0-9_]+=(?:0[xX][0-9A-Fa-f]{1,8}|\d+)|unsure)$")
+
+
+def check_diag_map(path: str) -> bytes:
+    """The bytes of a load map the game's reader accepts (src/platform/load_map.cpp). Errors name the line, never what is on it."""
+    try:
+        with open(fw.checked_path(path, "file"), "rb") as fh:  # NOSONAR validated path
+            data = fh.read()
+        text = data.decode("utf-8")
+    except (OSError, UnicodeDecodeError, fw.ForwarderError):
+        raise fw.ForwarderError("--diag-map: no readable text file at %s" % path) from None
+    names = set()
+    for n, raw in enumerate(text.split("\n"), 1):
+        line = raw.strip(" \t\r")
+        if not line or line.startswith("#"):
+            continue
+        m = _MAP_LINE.match(line)
+        ok = bool(m) and m.group(1) not in names
+        if ok:
+            name, val = m.groups()
+            names.add(name)
+            ok = bool(re.match(r"[0-9A-Fa-f]{40}$", val)) if name == "title" else all(_MAP_WORD.match(w) for w in val.split())
+        if not ok:
+            raise fw.ForwarderError("--diag-map: line %d: expected one new name = \"word=number ...\"" % n)
+    if "title" not in names or len(names) < 2 or len(data) > 65536:
+        raise fw.ForwarderError("--diag-map: needs a title and at least one entry, in at most 64 KiB")
+    return data
+
+
 def build(elf: str, out_dir: str, keys: Optional[str], icon_arg: Optional[str], game_dir: Optional[str],
           version: str, cache: Optional[str] = None, work: Optional[str] = None, log=print,
-          recipes: Optional[str] = None, test_dir: Optional[str] = None, cheats: Optional[str] = None) -> str:
+          recipes: Optional[str] = None, test_dir: Optional[str] = None, cheats: Optional[str] = None,
+          diag_map: Optional[str] = None) -> str:
     from . import switchbuild
     env = dict(os.environ)
     cache = fw.checked_path(cache or paths.default_cache_dir(env), "cache")
@@ -209,6 +242,9 @@ def build(elf: str, out_dir: str, keys: Optional[str], icon_arg: Optional[str], 
     if cheats is not None and not game_dir:
         raise fw.ForwarderError("--cheats needs --game-dir (your own table: private NSP only)")
     cheat_data = check_cheats(cheats) if cheats is not None else None
+    if diag_map is not None and not game_dir:
+        raise fw.ForwarderError("--diag-map needs --game-dir (your own file: private NSP only)")
+    map_data = check_diag_map(diag_map) if diag_map is not None else None
     ngb_files = package_cache(game_dir, recipes) if game_dir else {}
     keyf = fw.find_keys(keys, env)
     if not keyf:
@@ -256,6 +292,11 @@ def build(elf: str, out_dir: str, keys: Optional[str], icon_arg: Optional[str], 
             with open(os.path.join(ngb, CHEATS_ROMFS), "wb") as fh:  # NOSONAR path built under a folder validated by checked_path
                 fh.write(cheat_data)
             log("cheats: bundled, sha256 %s" % hashlib.sha256(cheat_data).hexdigest())
+        if map_data is not None:
+            os.makedirs(ngb, exist_ok=True)  # NOSONAR path built under a folder validated by checked_path
+            with open(os.path.join(ngb, DIAG_MAP_ROMFS), "wb") as fh:  # NOSONAR path built under a folder validated by checked_path
+                fh.write(map_data)
+            log("diag map: bundled, sha256 %s" % hashlib.sha256(map_data).hexdigest())
         if test_dir:   # RC13: test inputs, so a test build is one NSP (TEST_LAYOUT)
             for rel in tests:
                 dst = os.path.join(ngb, TEST_ROMFS, *rel.split("/"))
@@ -344,12 +385,14 @@ def main(argv=None) -> int:
                                       "when present; needs --game-dir)")
     ap.add_argument("--test-dir", help="local test inputs for romfs:/ngb/test/ (route.txt, captures/, defaults.txt; "
                                        "game-derived: never in the repository; needs --game-dir)")
+    ap.add_argument("--diag-map", metavar="FILE", help="your own load map for the logs, romfs:/ngb/diagmap.toml (never in the repository or a "
+                                                       "public build; an SD card diagmap.toml overrides it; needs --game-dir)")
     ap.add_argument("--cheats", metavar="FILE", help="your own cheat table for romfs:/ngb/cheats.toml (never in the repository or a "
                                                      "public build; an SD card cheats.toml overrides it; needs --game-dir)")
     a = ap.parse_args(argv)
     try:
         p = build(a.elf, a.out, a.prod_keys, a.icon, a.game_dir, a.version, cache=a.cache, work=a.work, recipes=a.recipes,
-                  test_dir=a.test_dir, cheats=a.cheats)
+                  test_dir=a.test_dir, cheats=a.cheats, diag_map=a.diag_map)
     except fw.ForwarderError as e:
         print("error: %s" % e)
         return 1
