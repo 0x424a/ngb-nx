@@ -239,6 +239,14 @@ std::string log_name(const std::string& path, bool writable) {
     const size_t g = path.rfind("/game/");
     return g == std::string::npos ? path : path.substr(g + 6);
 }
+// A guest path for the log. Save drives and folders are hidden even when the path did not resolve (`writable` is unknown then).
+std::string log_guest_name(const std::string& name, bool writable) {
+    std::string l = name;
+    for (char& c : l) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+    const bool save = writable || l.find("udata") != std::string::npos || l.find("tdata") != std::string::npos ||
+                      l.find("t:") != std::string::npos || l.find("u:") != std::string::npos;
+    return save ? "(save or cache file)" : name;
+}
 void log_read(const std::string& host_path, bool writable, uint64_t off, uint32_t want, uint32_t got, VfsError e, int64_t ns) {
     const bool bad = e != VfsError::Ok || got < want, slow = ns >= kSlowIoNs;
     if ((!bad && !slow) || !evlog::on()) return;
@@ -625,6 +633,7 @@ NTSTATUS Kernel::create_file(uint32_t handle_va, uint32_t access, uint32_t oa_va
                              uint32_t disposition, uint32_t options, const char* who) {
     if (!mem.valid(handle_va, 4)) return st::ACCESS_VIOLATION;
     if (disposition > fa::OVERWRITE_IF) return st::INVALID_PARAMETER;
+    std::string name;   // before the timer, whose destructor reads it
     struct OpenTimer {   // every return below counts: the host time of the open, whatever its result
         Kernel* k;
         int64_t t0 = steady_ns_io();
@@ -637,7 +646,7 @@ NTSTATUS Kernel::create_file(uint32_t handle_va, uint32_t access, uint32_t oa_va
             const auto ns = static_cast<uint64_t>(t1 - t0);
             // A name the game only probes for fails too: the first ones of each are logged, the count says how often.
             if (evlog::on() && name && (!ok || t1 - t0 >= kSlowIoNs)) {
-                const std::string n = writable ? log_name(*name, true) : *name;
+                const std::string n = log_guest_name(*name, writable);
                 evlog::limited(evlog::Area::Io, ok ? 2 : evlog::key_of(n.c_str()), "%s: %s ms=%.1f", ok ? "slow open" : "open failed", n.c_str(), (t1 - t0) / 1e6);
             }
             // Phase split: each phase ends where the next starts; a return inside a phase ends it at t1.
@@ -659,7 +668,6 @@ NTSTATUS Kernel::create_file(uint32_t handle_va, uint32_t access, uint32_t oa_va
         }
     } open_timer{this};
     if ((options & fa::DIRECTORY_FILE) && (options & fa::NON_DIRECTORY_FILE)) return st::INVALID_PARAMETER;
-    std::string name;
     NTSTATUS err;
     if (!object_name(oa_va, name, err)) return err;
     open_timer.name = &name;
