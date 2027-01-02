@@ -366,3 +366,27 @@ TEST(KeSynchronizeExecution_runs_the_routine_at_the_interrupt_irql) {
     CHECK(r.eax == 1 && r.esp == esp + 16 && seen_routine == 0x14000 && seen_ctx == 0x77);
     CHECK(e.fatals.empty() && !e.saw("KfRaiseIrql"));
 }
+
+TEST(ExQueryNonVolatileSetting_all_is_unset_by_default_and_zero_when_fixed) {
+    {
+        KernelConfig c = small_config();
+        Env e(c);
+        const uint32_t type = e.buf(4), val = e.buf(xc::kEepromSize), len = e.buf(4);
+        CHECK(e.k.ExQueryNonVolatileSetting(xc::ALL, type, val, xc::kEepromSize, len) == st::INVALID_PARAMETER);
+        CHECK(!e.saw("EEPROM_ALL unset"));  // diagnostics are opt-in (NGB_EEPROM_UNSET_DUMP)
+        CHECK(e.saw("EEPROM value 0x0000FFFF is not emulated"));
+    }
+    {
+        KernelConfig c = small_config();
+        c.eeprom_fixed = true;
+        Env e(c);
+        const uint32_t type = e.buf(4), val = e.buf(xc::kEepromSize), len = e.buf(4);
+        e.k.mem.fill(val, 0xAB, xc::kEepromSize);
+        CHECK(e.k.ExQueryNonVolatileSetting(xc::ALL, type, val, 16, len) == st::BUFFER_TOO_SMALL);
+        CHECK(e.k.ExQueryNonVolatileSetting(xc::ALL, type, val, xc::kEepromSize, len) == st::SUCCESS);
+        CHECK(e.k.mem.rd32(type) == 3 && e.k.mem.rd32(len) == xc::kEepromSize);
+        bool zero = true;
+        for (uint32_t i = 0; i < xc::kEepromSize; ++i) zero = zero && e.k.mem.rd8(val + i) == 0;
+        CHECK(zero);
+    }
+}

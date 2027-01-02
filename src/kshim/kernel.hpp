@@ -37,7 +37,9 @@ constexpr uint32_t kObDosDevicesDirectory = 0xFFFFFFFDu, kObWin32NamedObjectsDir
 namespace xc {
 constexpr uint32_t TIMEZONE_BIAS = 0, LANGUAGE = 7, VIDEO = 8, AUDIO = 9, P_CONTROL_GAMES = 0xA,
                    P_CONTROL_PASSWORD = 0xB, P_CONTROL_MOVIES = 0xC, MISC = 0x11, DVD_REGION = 0x12,
-                   FACTORY_AV_REGION = 0x103, FACTORY_GAME_REGION = 0x104;
+                   FACTORY_AV_REGION = 0x103, FACTORY_GAME_REGION = 0x104,
+                   ALL = 0xFFFF;  // the whole 256-byte EEPROM image (XQueryValue(XC_MAX_ALL))
+constexpr uint32_t kEepromSize = 256;
 }  // namespace xc
 
 struct KernelConfig {
@@ -60,6 +62,12 @@ struct KernelConfig {
     uint32_t timezone_bias = 0;
     uint32_t parental_games = 0, parental_movies = 0;
     uint32_t max_handles = 4096;
+    // ExQueryNonVolatileSetting(xc::ALL): XAPI's non-roamable XCalculateSignature reads the whole EEPROM when
+    // XboxHDKey is zero (always here) and keys the signature with 16 bytes of it. false (default, the console today) =
+    // the query fails and those bytes are whatever the title's stack buffer held; true = an all-zero 256-byte image,
+    // so non-roamable save signatures are deterministic and the same on every build and host (host-boot
+    // NGB_EEPROM_FIXED=1 only; it changes the title's settings-save path, so it is not identity-neutral).
+    bool eeprom_fixed = false;
     // Host memory backing the guest window (GuestMemory's `external`); null = an owned buffer (tests).
     uint8_t* host_window = nullptr;
 
@@ -304,6 +312,7 @@ public:
     void ExFreePool(uint32_t p);
     uint32_t ExQueryPoolBlockSize(uint32_t p);
     NTSTATUS ExQueryNonVolatileSetting(uint32_t index, uint32_t type_va, uint32_t value_va, uint32_t length, uint32_t result_len_va);
+    NTSTATUS query_eeprom_all(uint32_t type_va, uint32_t value_va, uint32_t length, uint32_t result_len_va);
     NTSTATUS ExSaveNonVolatileSetting(uint32_t index, uint32_t type, uint32_t value_va, uint32_t length);
     uint64_t ExInterlockedAddLargeInteger(uint32_t addend_va, uint64_t increment, uint32_t lock_va);
     void ExInterlockedAddLargeStatistic(uint32_t addend_va, uint32_t increment);
@@ -628,6 +637,7 @@ private:
     std::vector<uint32_t> shutdown_regs_;
     std::map<uint32_t, uint32_t> mutant_owner_;  // mutant VA -> tid
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> eeprom_;  // index -> (type, value) overrides
+    std::vector<std::string> eeprom_all_fps_;  // distinct fingerprints of the unset xc::ALL buffer already logged
     std::map<uint32_t, uint32_t> smbus_writes_;  // (address << 8 | command) -> last value written
     // Io manager (io.cpp)
     uint32_t call_guest(uint32_t routine, const uint32_t* args, uint32_t n, const char* who);
