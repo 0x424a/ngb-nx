@@ -185,11 +185,19 @@ class Verify(Base):
         self.assertEqual(st["original_size"], len(BIG))
         self.assertEqual(set(st), {"path", "size", "sha256", "original_size", "original_sha256"})
         self.assertNotIn("original_size", by["switch-sd/switch/ngb-nx/game/default.xbe"])
-        for k in ("nro_sha256", "repo_commit", "toolkit_commit", "toolchain", "toolchain_image", "toolchain_image_id"):
+        for k in ("nro_sha256", "repo_commit", "repo_dirty", "toolkit_commit", "toolchain", "toolchain_image", "toolchain_image_id"):
             self.assertIn(k, m["reproducibility"])
         self.assertNotIn(BIG[:40].decode(), json.dumps(m))
         head = subprocess.run(["git", "-C", paths.REPO_ROOT, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         self.assertEqual(m["reproducibility"]["repo_commit"], head or None)
+
+    def test_manifest_without_repo_fields_still_verifies(self):
+        self.make()
+        m = self.manifest()
+        del m["reproducibility"]["repo_commit"], m["reproducibility"]["repo_dirty"]   # as older packages were written
+        with open(os.path.join(self.pdir, "MANIFEST.json"), "w") as fh:
+            json.dump(m, fh)
+        self.assertEqual(pkgverify.verify(self.pdir), [])
 
     def test_reproducibility_provenance_recorded(self):
         self.make(provenance={"toolkit_commit": "c0ffee", "toolchain": "docker", "toolchain_image": "img:1",

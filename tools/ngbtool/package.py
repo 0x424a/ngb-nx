@@ -222,7 +222,7 @@ def assemble(work_dir: str, nro: Optional[str] = None, game_files: Optional[str]
             "game_compression": packed,
             "files": rep.files,
             "bytes": rep.bytes,
-            "provenance": provenance or {},
+            "provenance": dict(provenance or {}, repo_commit=_repo_commit(), repo_dirty=_repo_dirty()),
             "warnings": rep.warnings,
         }
         with open(os.path.join(tmp, "MANIFEST.json"), "w", encoding="utf-8") as fh:
@@ -411,13 +411,25 @@ def file_entries(root: str, rel_files: List[str]) -> List[dict]:
     return out
 
 
-def _repo_commit() -> Optional[str]:
+def _repo_git(*args: str) -> Optional[str]:
+    """git's output for this checkout; None when the tree is not one (never a surrounding repository) or git fails."""
+    if not os.path.exists(os.path.join(paths.REPO_ROOT, ".git")):
+        return None
     try:
-        r = subprocess.run(["git", "-C", paths.REPO_ROOT, "rev-parse", "HEAD"], capture_output=True, text=True,
-                           timeout=20)
-        return r.stdout.strip() or None if r.returncode == 0 else None
+        r = subprocess.run(["git", "-C", paths.REPO_ROOT] + list(args), capture_output=True, text=True, timeout=60)
+        return r.stdout.strip() if r.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def _repo_commit() -> Optional[str]:
+    return _repo_git("rev-parse", "HEAD") or None
+
+
+def _repo_dirty() -> Optional[bool]:
+    """True: the tree has local changes (untracked files included), so repo_commit alone does not describe it."""
+    status = _repo_git("status", "--porcelain")
+    return None if status is None else bool(status)
 
 
 @dataclass
@@ -635,6 +647,7 @@ def assemble_console(package_dir: str, nro: str, game_files: str, compress: bool
             "reproducibility": {
                 "nro_sha256": nro_sha,
                 "repo_commit": _repo_commit(),
+                "repo_dirty": _repo_dirty(),
                 "toolkit_commit": prov.get("toolkit_commit"),
                 "toolchain": prov.get("toolchain"),
                 "toolchain_image": prov.get("toolchain_image"),
