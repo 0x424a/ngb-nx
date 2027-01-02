@@ -52,6 +52,23 @@ On by default. `NGB_DIAG_EVENTS=0` in `ngb-env.txt` turns off the event log and 
   cost on the console's GPU; `=all`: every frame. That cost is in the GPU time the resolution governor sees, so near a threshold it can
   change the scale; this is why it is off. The GPU time per frame, the scale, the target and the `limited` counts in `SUM` do not need it.
 
+## Loads and the watchdog
+
+The log thread looks four times a second, from outside, and writes:
+
+- `INCIDENT <kind> ms=` and, under `STATE for`, everything known at that moment; `INCIDENT_OVER` with the whole duration when it ends.
+  Kinds: `no-present` 8 s, `no-game-frame` 15 s, `long-load` 45 s, `stuck-load` 20 s (a load request waits, its room is not in
+  memory and nothing around it changes). One report per incident. Time does not count during start-up, in our menu, in the HOME
+  menu or in sleep, and building pipelines holds the first two back for up to 120 s.
+- With a load map: `STAGE`, `ROOM` (where the player is), `ROOM_IN`, `ROOM_OUT`, `ROOM_LOCK`, `ROOM_UNLOCK`, `LOAD_SLOW` (2 s or more),
+  `LOAD_NO_SPACE`, and `SUM_LOAD` every 10 s with the free space of the title's room memory and its largest hole. The stage and room then
+  also stand in every event (`st=`, `rm=`) and in the crash report.
+
+The load map says where one title keeps this state (`src/platform/load_map.hpp` has the format). Like a cheat table it holds addresses in the
+game, so it is the player's own file and never in this repository or a public build: `<root>/diagmap.toml` on the card, else
+`romfs:/ngb/diagmap.toml` from `tools/ngbtool/titlensp.py --diag-map FILE` (private NSP). It is refused when its `title` is not the SHA-1 of the
+loaded game image; `LOAD_MAP source= rows= use=` in the log says what happened. Without it everything else still works.
+
 ## What can still be lost
 
 - A crash or a hang: nothing from the event ring (the report reads it from memory, and the flusher keeps running in a hang). Up to 3 s of

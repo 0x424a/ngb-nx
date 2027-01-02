@@ -94,6 +94,7 @@
 #include "slot_restore.hpp"  // stdout/stderr back after a console screen (RC16.1)
 #include <sys/iosupport.h>
 #include "frame_split.hpp"
+#include "log_watch.hpp"
 #include "background_thread.hpp"   // threads without std::thread::detach (ENOSYS on the console)
 #include "perf_backend.hpp"
 #include "perf_config.hpp"
@@ -1296,6 +1297,31 @@ int main(int argc, char** argv) {
             const std::int64_t g = thread_cpu_ns(g_guest_thread.load(std::memory_order_acquire));
             return g_main_turns.load(std::memory_order_relaxed) * 16 + static_cast<std::uint64_t>(g > 0 ? g / 1000000 : 0);
         };
+        // The load map (load_map.hpp): the player's own file on the card, else the one a private NSP packs; optional.
+        if (evlog::on()) {
+            platform::LogWatch::Hooks wh;
+            wh.title = [] {
+                char id[48];
+                return std::string(ngb_boot_game_image_hash(id, sizeof id) > 0 ? id : "");
+            };
+            wh.guest = [](std::uint32_t va, std::uint32_t n) -> const std::uint8_t* { return ngb_boot_guest_ptr(va, n); };
+            wh.parked = [] { return ngb_boot_parked() != 0; };
+            wh.progress = [](platform::ProgressIn* in) {
+                unsigned long long c[NGB_BOOT_LIVE_COUNTERS] = {};
+                ngb_boot_live_counters(c, NGB_BOOT_LIVE_COUNTERS);
+                in->presents = ngb::prof::g_presents.load(std::memory_order_relaxed);
+                in->flips = c[6];
+                if (boot::GameFrames* f = g_frames.load(std::memory_order_acquire)) {
+                    const boot::GameFrames::PipeCounters pc = f->pipe_counters();
+                    in->builds = pc.built + pc.uber_built + pc.prewarmed;
+                }
+                in->playing = boot_progress_get().stage == BootStage::Done && in->presents > 0;
+            };
+            wh.probe = &stall_probe;
+            static platform::LogWatch log_watch(logs, std::move(wh),
+                                                platform::choose_load_map(root + "/diagmap.toml", romfs_mounted ? "romfs:/ngb/diagmap.toml" : ""));
+            h.poll = [](std::uint64_t t) { log_watch.poll(t); };
+        }
         log_flusher.start(std::move(h));
     }
     if (!diag_name.empty()) platform::set_boot_log_target(&logs.boot);   // no logs/ folder: boot.log is written directly

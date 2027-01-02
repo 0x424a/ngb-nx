@@ -29,6 +29,7 @@
 #include "vblank.hpp"  // ADR 0040: --realtime
 #include "diag_event.hpp"      // NGB_HOST_DIAG_EVENTS
 #include "diag_session.hpp"
+#include "log_watch.hpp"
 #include "load_timeline.hpp"  // --load-tl (LOAD_TL)
 #include "io_model_vfs.hpp"  // --io-model / NGB_HOST_IO_MODEL, NGB_HOST_IO_TRACE
 #ifdef NGB_HOST_PGRAPH
@@ -1238,7 +1239,23 @@ int main(int argc, char** argv) {
             return 2;
         }
         ngb::evlog::enable(true);
-        ev_flusher.start({});
+        // NGB_HOST_DIAG_MAP=<file>: the load map too (log_watch.hpp). Guest time runs faster than the host's here, so the
+        // watchdog's limits mean host seconds.
+        ngb::platform::LogWatch::Hooks wh;
+        wh.title = [] { return ngb::boot::game_image_hash(); };
+        wh.guest = [](std::uint32_t va, std::uint32_t n) -> const std::uint8_t* { return ngb::boot::guest_ptr(va, n); };
+        wh.parked = [] { return false; };
+        wh.progress = [](ngb::platform::ProgressIn* in) {
+            const ngb::boot::LiveCounters c = ngb::boot::live_counters();
+            in->presents = in->flips = c.nv2a_flips;
+            in->playing = c.nv2a_flips > 0;
+        };
+        wh.probe = [] { return "flips=" + std::to_string(ngb::boot::live_counters().nv2a_flips) + "\n"; };
+        const char* em = std::getenv("NGB_HOST_DIAG_MAP");
+        static ngb::platform::LogWatch ev_watch(ev_session, std::move(wh), ngb::platform::choose_load_map(em ? em : "", ""));
+        ngb::platform::LogFlusher::Hooks eh;
+        eh.poll = [](std::uint64_t t) { ev_watch.poll(t); };
+        ev_flusher.start(std::move(eh));
         ngb::platform::set_boot_log_target(&ev_session.boot);
     }
     const int rc = ngb::boot::run(o, r);
