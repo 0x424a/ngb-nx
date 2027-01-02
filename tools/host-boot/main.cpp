@@ -1165,14 +1165,25 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "--load-tl: refused, %s is inside a git checkout\n", load_tl_path.c_str());
             return 2;
         }
+#if defined(__APPLE__)
         static const thread_act_t tl_guest_port = pthread_mach_thread_np(pthread_self());   // the guest runs on this thread
+#else
+        static const pthread_t tl_guest_thread = pthread_self();   // Linux: the PGO training harness
+#endif
         tl_thread = std::thread([]() {
             const auto t0 = std::chrono::steady_clock::now();
             auto cpu_ms = []() -> double {
+#if defined(__APPLE__)
                 thread_basic_info_data_t bi;
                 mach_msg_type_number_t n = THREAD_BASIC_INFO_COUNT;
                 if (thread_info(tl_guest_port, THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&bi), &n) != KERN_SUCCESS) return -1.0;
                 return ((bi.user_time.seconds + bi.system_time.seconds) * 1000000.0 + bi.user_time.microseconds + bi.system_time.microseconds) / 1000.0;
+#else
+                clockid_t clk;
+                timespec ts;
+                if (pthread_getcpuclockid(tl_guest_thread, &clk) != 0 || clock_gettime(clk, &ts) != 0) return -1.0;
+                return static_cast<double>(ts.tv_sec) * 1000.0 + static_cast<double>(ts.tv_nsec) / 1e6;
+#endif
             };
             auto sample = [&](bool force) {
                 const double wall = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
