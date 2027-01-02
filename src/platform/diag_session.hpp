@@ -69,7 +69,8 @@ private:
 };
 
 // The thread. poll() runs every poll_ms with the time the process was really running: a gap between two polls longer
-// than kSuspendGapMs (HOME menu, sleep) is not counted and is logged as a resume.
+// than kSuspendGapMs is a suspend (HOME menu, sleep), not counted and logged as RESUME, unless the process ran meanwhile
+// (ran_ms): then this thread was starved, by a guest in an endless loop for example. That time counts, so the watchdog fires.
 class LogFlusher {
 public:
     static constexpr std::uint64_t kSuspendGapMs = 3000;
@@ -77,6 +78,7 @@ public:
         std::function<void()> on_start;                       // thread priority and core
         std::function<void(std::uint64_t active_ms)> poll;    // may append to the session's files
         std::function<std::uint64_t()> now_ms;                // tests; default: steady clock
+        std::function<std::uint64_t()> ran_ms;                // grows about as fast as time while the process runs, never in a suspend
     };
     explicit LogFlusher(LogSession& s) : s_(s) {}
     ~LogFlusher() { stop(); }
@@ -96,6 +98,7 @@ private:
     Hooks h_;
     unsigned poll_ms_ = 250, flush_ms_ = 3000;
     std::atomic<bool> want_{false}, running_{false};
+    std::uint64_t last_ran_ = 0;
     std::uint64_t last_ms_ = 0, active_ms_ = 0, flushed_at_ = 0, report_at_ = 60000;
     Stats st_;
     std::thread th_;

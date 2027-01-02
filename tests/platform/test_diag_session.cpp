@@ -6,7 +6,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <mutex>
 #include <sstream>
@@ -238,6 +240,83 @@ TEST(flusher_writes_on_time_on_request_and_notes_a_suspend) {
     CHECK(has(slurp(p), "RESUME after 600.0 s"));
     for (int i = 0; i < 300; ++i) now += 250, f.step();
     CHECK(has(slurp(p), "LOG_IO flushes="));
+}
+
+TEST(starved_log_thread_is_not_a_suspend) {
+    Tmp t;
+    ev::reset_for_test();
+    ev::enable(true);
+    DiagLog diag;
+    LogSession s(diag);
+    s.open(t.d);
+    LogFlusher f(s);
+    static std::uint64_t now, ran;
+    now = 1000, ran = 0;
+    std::uint64_t active = 0;
+    LogFlusher::Hooks h;
+    h.now_ms = [] { return now; };
+    h.ran_ms = [] { return ran; };
+    h.poll = [&](std::uint64_t a) { active = a; };
+    f.configure(h, 3000);
+    f.step();
+    now += 20000, ran += 20000;   // the guest kept its core busy, this thread did not run
+    f.step();
+    CHECK(active == 20000);       // the watchdog sees the whole time
+    now += 600000, ran += 500;    // ten minutes in HOME, then half a second of frames before this thread's turn
+    f.step();
+    CHECK(active == 20000);
+    f.request();
+    now += 250, ran += 250;
+    f.step();
+    const std::string e = slurp(s.dir() + "/events-001.txt");
+    CHECK(count(e, "LOG_STARVED 20.0 s") == 1 && count(e, "RESUME after 600.0 s") == 1);
+}
+
+// The writer is taken off its core while it holds the buffer: a waiter must sleep (on the console that also lends the writer
+// its priority), not spin. Spinning shows as CPU time of the waiting thread.
+TEST(a_waiter_sleeps_while_the_holder_is_descheduled) {
+    Tmp t;
+    DiagLog l;
+    CHECK(l.open(t.d + "/diag-001.txt"));
+    l.append("before");
+    std::atomic<bool> done{false};
+    double cpu_ms = -1, wall_ms = -1;
+    l.buffer_mutex_for_test().lock();
+    std::thread waiter([&] {
+        timespec a{}, b{};
+        const auto w0 = std::chrono::steady_clock::now();
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &a);
+        l.append("waited");
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &b);
+        cpu_ms = (b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6;
+        wall_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - w0).count();
+        done = true;
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    CHECK(!done.load());
+    std::thread fault([&] { l.crash("CRASH while the buffer is held"); });   // must not wait
+    fault.join();
+    CHECK(has(slurp(t.d + "/diag-001.txt"), "CRASH while the buffer is held\n"));
+    l.buffer_mutex_for_test().unlock();
+    waiter.join();
+    CHECK(wall_ms >= 300 && cpu_ms < 50);
+    CHECK(l.flush());
+    CHECK(has(slurp(t.d + "/diag-001.txt"), "before\nwaited\n"));
+}
+
+TEST(a_failed_write_is_kept_in_order) {
+    Tmp t;
+    DiagLog l(4000);
+    CHECK(::mkdir((t.d + "/x").c_str(), 0777) == 0 && l.open(t.d + "/x/d.txt"));
+    std::system(("rm -rf " + t.d + "/x").c_str());
+    l.append("one");
+    CHECK(!l.flush());
+    l.append("two");
+    CHECK(!l.flush());
+    CHECK(::mkdir((t.d + "/x").c_str(), 0777) == 0);
+    l.append("three");
+    CHECK(l.flush());
+    CHECK(slurp(t.d + "/x/d.txt") == "one\ntwo\nthree\n");
 }
 
 TEST(flusher_thread_drains_at_stop) {

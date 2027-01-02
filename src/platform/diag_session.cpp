@@ -194,8 +194,13 @@ void LogFlusher::step() {
     const std::uint64_t now = h_.now_ms ? h_.now_ms() : static_cast<std::uint64_t>(evlog::clock_ns() / 1000000);
     const std::uint64_t dt = last_ms_ && now > last_ms_ ? now - last_ms_ : 0;
     last_ms_ = now;
-    if (dt > kSuspendGapMs) evlog::note(evlog::Area::Sys, "RESUME after %.1f s without running (HOME menu, sleep or a long stop)", dt / 1e3);
-    else active_ms_ += dt;
+    const std::uint64_t ran = h_.ran_ms ? h_.ran_ms() : 0, d_ran = ran > last_ran_ ? ran - last_ran_ : 0;
+    last_ran_ = ran;
+    if (dt <= kSuspendGapMs) active_ms_ += dt;
+    else if (d_ran >= dt / 4) {   // a quarter: a few frames right after a resume do not make a suspend look like running
+        active_ms_ += dt;
+        evlog::note(evlog::Area::Sys, "LOG_STARVED %.1f s: the process ran, the log thread did not", dt / 1e3);
+    } else evlog::note(evlog::Area::Sys, "RESUME after %.1f s without running (HOME menu or sleep)", dt / 1e3);
     if (h_.poll) h_.poll(active_ms_);
     s_.drain();
     const bool want = want_.exchange(false, std::memory_order_acq_rel);

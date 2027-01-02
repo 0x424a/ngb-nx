@@ -258,6 +258,8 @@ bool DiagLog::open(const std::string& path) {
         return false;
     }
     std::fclose(f);
+    pending_.reserve(kReserve);
+    out_.reserve(kReserve);
     return true;
 }
 
@@ -268,15 +270,14 @@ void DiagLog::close() {
 
 void DiagLog::append(std::string_view text) {
     if (path_.empty() || text.empty()) return;
-    while (busy_.test_and_set(std::memory_order_acquire)) {}
+    std::lock_guard<std::mutex> g(mu_);
     pending_.append(text);
     if (text.back() != '\n') pending_ += '\n';
-    if (pending_.size() > max_) {   // never grow without bound if flushing keeps failing: drop the oldest text
-        const size_t cut = pending_.size() - max_;
+    if (pending_.size() > max_) {   // never grow without bound if flushing keeps failing: drop the oldest quarter at once
+        const size_t cut = pending_.size() - max_ + max_ / 4;
         const size_t nl = pending_.find('\n', cut);
         pending_.erase(0, nl == std::string::npos ? cut : nl + 1);
     }
-    busy_.clear(std::memory_order_release);
 }
 
 void DiagLog::rotate() {
@@ -288,12 +289,12 @@ void DiagLog::rotate() {
 }
 
 void DiagLog::set_header(const std::string& text) {
-    lock_buffer();
-    const bool had = !header_.empty();
-    header_ = text;
-    if (!header_.empty() && header_.back() != '\n') header_ += '\n';
-    if (!had) pending_.insert(0, header_);
-    busy_.clear(std::memory_order_release);
+    std::string h = text.substr(0, sizeof header_ - 2);
+    if (!h.empty() && h.back() != '\n') h += '\n';
+    std::lock_guard<std::mutex> g(mu_);
+    const bool had = header_[0] != 0;
+    std::memcpy(header_, h.c_str(), h.size() + 1);
+    if (!had) pending_.insert(0, h);
 }
 
 void DiagLog::set_mirror(const std::string& path, size_t max_bytes) {
@@ -307,7 +308,14 @@ bool DiagLog::write_out(const std::string& s) {
     if (file_bytes_ + s.size() > max_ && file_bytes_ > 0) rotate(), fresh = true;
     FILE* f = std::fopen(path_.c_str(), "ab");
     if (!f) return false;
-    if (fresh && !header_.empty()) file_bytes_ += std::fwrite(header_.data(), 1, header_.size(), f);
+    if (fresh) {
+        char h[sizeof header_] = {};
+        if (mu_.try_lock()) {   // also on the crash path, where the owner may never let go
+            std::memcpy(h, header_, sizeof h);
+            mu_.unlock();
+        }
+        file_bytes_ += std::fwrite(h, 1, std::strlen(h), f);
+    }
     const size_t w = std::fwrite(s.data(), 1, s.size(), f);
     std::fflush(f);
     std::fclose(f);
@@ -326,16 +334,17 @@ bool DiagLog::write_out(const std::string& s) {
 
 bool DiagLog::flush() {
     if (io_.test_and_set(std::memory_order_acquire)) return false;   // someone else is in; the next tick retries
-    std::string out;
-    lock_buffer();
-    out.swap(pending_);
-    busy_.clear(std::memory_order_release);
-    const bool ok = write_out(out);
-    if (!ok) {   // keep it for the next try, in order and bounded
-        lock_buffer();
-        if (out.size() + pending_.size() <= max_) pending_.insert(0, out);
-        busy_.clear(std::memory_order_release);
+    out_.clear();
+    {
+        std::lock_guard<std::mutex> g(mu_);
+        out_.swap(pending_);
     }
+    if (!unsent_.empty()) {   // what the last try could not write goes first, bounded
+        if (unsent_.size() + out_.size() <= max_) out_.insert(0, unsent_);
+        unsent_.clear();
+    }
+    const bool ok = write_out(out_);
+    if (!ok) unsent_ = out_;
     io_.clear(std::memory_order_release);
     return ok;
 }
@@ -345,13 +354,14 @@ void DiagLog::crash(std::string_view line) {
     std::string s(line);
     if (s.empty() || s.back() != '\n') s += '\n';
     if (!io_.test_and_set(std::memory_order_acquire)) {
-        if (!busy_.test_and_set(std::memory_order_acquire)) {
+        if (mu_.try_lock()) {
             pending_ += s;
             s.swap(pending_);
             pending_.clear();
-            busy_.clear(std::memory_order_release);
+            mu_.unlock();
         }
-        write_out(s);
+        write_out(unsent_ + s);
+        unsent_.clear();
         io_.clear(std::memory_order_release);
         return;
     }

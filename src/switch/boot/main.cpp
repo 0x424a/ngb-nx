@@ -428,6 +428,8 @@ std::int64_t now_ns() { return static_cast<std::int64_t>(armTicksToNs(armGetSyst
 // (svcGetInfo ThreadTickCount, 13.0.0+; the deprecated id before that; libnx svc.h). Unverified on a console: -1 when
 // the kernel refuses, and the readout then shows no work time (the Enhanced gate stays closed).
 std::atomic<Handle> g_render_thread{INVALID_HANDLE};
+std::atomic<Handle> g_guest_thread{INVALID_HANDLE};
+std::atomic<std::uint64_t> g_main_turns{0};   // main loop passes; the log thread's sign of life
 std::int64_t thread_cpu_ns(Handle h) {
     if (h == INVALID_HANDLE) return -1;
     u64 t = 0;
@@ -1227,6 +1229,11 @@ int main(int argc, char** argv) {
             if (core >= 0 && R_SUCCEEDED(svcGetInfo(&mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)))
                 svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, static_cast<u32>(mask));
         };
+        // Proof that the process ran: the main loop's turns (about 16 ms each) and the guest thread's CPU time.
+        h.ran_ms = [] {
+            const std::int64_t g = thread_cpu_ns(g_guest_thread.load(std::memory_order_acquire));
+            return g_main_turns.load(std::memory_order_relaxed) * 16 + static_cast<std::uint64_t>(g > 0 ? g / 1000000 : 0);
+        };
         log_flusher.start(std::move(h));
     }
     if (!diag_name.empty()) platform::set_boot_log_target(&logs.boot);   // no logs/ folder: boot.log is written directly
@@ -1361,6 +1368,7 @@ int main(int argc, char** argv) {
         thread_rc = threadCreate(&boot_thread, boot_thread_main, &job, nullptr, kBootStack, 0x2C, boot_core >= 0 ? boot_core : -2);
         if (R_SUCCEEDED(thread_rc)) {
             thread_rc = threadStart(&boot_thread);
+            g_guest_thread.store(boot_thread.handle, std::memory_order_release);
             threaded = R_SUCCEEDED(thread_rc);
         }
     }
@@ -3077,6 +3085,7 @@ int main(int argc, char** argv) {
     };
 #endif
     while (appletMainLoop()) {
+        g_main_turns.fetch_add(1, std::memory_order_relaxed);
         if (remote_svc) remote_svc->run_main_tasks();   // ngb-remote: menu, Lab, export, quit requests (main thread)
 #if NGB_HAVE_DEKO3D
         if (g_dkb) g_dkb->heartbeat(static_cast<std::int64_t>(now_ms()));

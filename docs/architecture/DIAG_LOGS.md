@@ -27,6 +27,9 @@ On by default. `NGB_DIAG_EVENTS=0` in `ngb-env.txt` turns off the event log and 
   250 ms when asked. It has the lowest application priority (0x3B) and prefers the guest's core: core 1 carries the renderer and the
   pusher, core 2 the presenter, audio, I/O and compile threads. All cores stay allowed, so a guest that never yields cannot starve it.
   Its own cost is in the log: `LOG_IO flushes= failed= avg_ms= max_ms=`.
+- The buffers it shares with the other threads are behind a sleeping lock with priority inheritance, held only for an append or a swap;
+  nobody ever spins on it. A long gap in its own polls counts as a suspend (`RESUME`) only if the process did not run either; otherwise
+  the line is `LOG_STARVED` and the time counts for the watchdog.
 - The crash report uses a static buffer and the file system service directly: no heap, no lock of ours.
 - Never in a log: keys, serial numbers, account or user names, EEPROM or save contents, game data. Settings go through
   `redacted_settings`; `ngb-env.txt` keys are named without their values.
