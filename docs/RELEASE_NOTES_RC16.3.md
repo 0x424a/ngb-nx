@@ -52,3 +52,21 @@ Menu, cheats and SD card (merged after the list above was written)
   stays off unless the expected bytes match). Cheats are still off at every launch, and no cheat table ships with the game
 - #622: the data-folder migration lists the new folder before removing it, and leaves a folder it cannot read alone
 - #623, #624: roadmap status and tests only
+
+Final build additions
+
+Chapter 11 cave areas
+- Three functions of the game were missing from the translation, so per-frame updates and drawing in those areas were
+  skipped: 5,124 skipped calls in a 250 s test run before, 0 after. Checked on the Mac harness, not on a console. This may
+  also explain a hang seen once in testing (not confirmed).
+- #630: `ngb lift-gaps` finds this kind of gap. The new entries are not in the published annotation set, so if you build
+  your own copy you need them in your own local set: run `lift-gaps` after a build, add what it lists to a copy of the set
+  outside the repository ([FINAL_BUILD.md](FINAL_BUILD.md), section 4) and build again. Its output is game-derived: keep it
+  local.
+
+Other
+- #627: a private package can carry your own cheat table (a cheats.toml on the SD card still comes first). Public builds
+  never include one, and cheats are still off at every launch
+- #628: package manifests record the repository commit the package was made from, and whether it had local changes
+- #629: the game's folder removal checks that the folder is empty first
+- #631: the same check for old pipeline cache folders
