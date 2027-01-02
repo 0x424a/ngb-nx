@@ -860,10 +860,11 @@ int main(int argc, char** argv) {
     dk.close();
     check(!dk.memory_blocks().valid, "memory_blocks: nothing once closed");
     // RC16 hang experiments (dk_experiments.hpp): all off by default, so the run above is the unchanged renderer.
-    check(!dk.experiments().any() && dk.experiments().line().empty() && dk.bisect_ops() == 0 && dk.take_log_lines().empty(),
+    check(!dk.experiments().any() && dk.experiments().line().empty() && dk.bisect_ops() == 0 && dk.take_log_lines().empty() &&
+              !dk.dk_perf(),
           "hang experiments: every switch off by default, no DK_BISECT lines");
-    {   // NGB_DK_PERF=1 (dk_perf.hpp): the scenes' GPU time by draw class, one line per period, reset after it is taken
-        setenv("NGB_DK_PERF", "1", 1);
+    {   // NGB_DK_PERF=all (dk_perf.hpp): the scenes' GPU time by draw class, one line per period, reset after it is taken
+        setenv("NGB_DK_PERF", "all", 1);
         ngb::sw::DkNvRenderer dpf;
         const bool opened = dpf.open();
         unsetenv("NGB_DK_PERF");
@@ -879,7 +880,8 @@ int main(int argc, char** argv) {
               "DK_PERF: per draw class (pass, ff, vp) per flip, reset once taken", l);
         dpf.close();
     }
-    {   // DK_PERF by default: one frame in kDkPerfSampleEvery carries the reports; off alone with NGB_DK_PERF=0
+    {   // NGB_DK_PERF=1: one frame in kDkPerfSampleEvery carries the reports
+        setenv("NGB_DK_PERF", "1", 1);
         ngb::sw::DkNvRenderer dps;
         bool ok = dps.open() && dps.dk_perf() && !dps.gpu_pass_profiling();
         for (int round = 0; round < 3; ++round)
@@ -890,12 +892,18 @@ int main(int argc, char** argv) {
             }
         const std::string l = dps.take_perf_line();
         check(ok && !dps.fatal() && l.rfind("DK_PERF v=1 flips=", 0) == 0 && l.find(" sampled=1/8 marked_ms=") != std::string::npos,
-              "DK_PERF: sampled by default, with the cost of the reports themselves", l);
+              "NGB_DK_PERF=1: sampled, with the cost of the reports themselves", l);
         dps.close();
-        setenv("NGB_DK_PERF", "0", 1);
-        ngb::sw::DkNvRenderer dpo;
-        check(dpo.open() && !dpo.dk_perf() && !dpo.gpu_pass_profiling(), "NGB_DK_PERF=0: no segment reports");
         unsetenv("NGB_DK_PERF");
+        ngb::sw::DkNvRenderer dpo;   // the default: no segment reports, and the GPU time per list is still measured
+        ok = dpo.open() && !dpo.dk_perf() && !dpo.gpu_pass_profiling();
+        for (ngbt_nv::Stream& s : ngbt_nv::all_scenes()) {
+            if (!ok || kGaps.count(s.name)) continue;
+            Image img;
+            ok = ngbt_nv::run(s, dpo, &img);
+        }
+        check(ok && dpo.take_perf_line().empty() && dpo.work().gpu_ms > 0 && dpo.work().gpu_submits > 0,
+              "DK_PERF off by default: no line, GPU time still there", "gpu_ms " + std::to_string(dpo.work().gpu_ms));
         dpo.close();
     }
     {   // NGB_DK_VP=lowmem: the rewritten VP interpreter (its test SPIR-V on the stand-in) renders every scene, no error

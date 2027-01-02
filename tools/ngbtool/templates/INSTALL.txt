@@ -89,8 +89,8 @@ back to RC16 or older afterwards: they look for ngb-switch). Marks: [on] on by d
   - [on] deko3d with the Performance preset (30 fps): smoother pacing defaults (no sync fallback at 30, 33 ms flip
     timeout, a 29.2 ms dynamic-resolution budget); each has an off-switch in Settings > Lab.
   - [on] Overclock stands down when another app keeps setting the clocks.
-  - Renderer timing in the logs is on for one frame in 8: NGB_DK_PERF=0 turns it off, =1 times every frame.
-  - [opt-in] NGB_DK_VP=lowmem (test), off by default.
+  - [opt-in] NGB_DK_PERF=1 (GPU time per draw class in the logs, one frame in 8; =all every frame) and NGB_DK_VP=lowmem (test), both off
+    by default.
   - Settings > Lab "DK-BISECT run all (deko3d)" (test): a self-contained renderer test; a normal start never runs it.
   - Saves from rc13-RC16 keep loading.
 

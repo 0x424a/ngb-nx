@@ -5,9 +5,10 @@
 // "pass", fixed function "ff", the vertex-program interpreter "vp") times the fragment kind (plain, "bump" env-map,
 // "shadow" map sampling). Transfers keep their own classes. Averaged per presented flip into one diag line:
 //   DK_PERF v=1 flips=<n> gpu_ms=<per flip> segs=<per flip> overflow=<n> <class>=<ms per flip>/<draws per flip> ...
-// By default one frame in kDkPerfSampleEvery carries the reports, and the line ends with sampled=1/N and the GPU time per flip
-// (whole lists, from the two reports every list has anyway) of the frames with and without them: marked_ms - plain_ms is what
-// the reports themselves cost on this GPU. NGB_DK_PERF=1: every frame. NGB_DK_PERF=0: none.
+// Off by default. NGB_DK_PERF=1: one frame in kDkPerfSampleEvery carries the reports, and the line ends with sampled=1/N and the GPU
+// time per flip (whole lists, from the two reports every list has anyway) of the frames with and without them: marked_ms -
+// plain_ms is what the reports themselves cost on this GPU. That cost is part of the GPU time the resolution governor sees.
+// NGB_DK_PERF=all: every frame.
 // Only classes with time or draws are listed. The presenter's own queue (compositor, overlay) is not in it. Pure
 // bookkeeping, host-tested (tests/pgraph/test_dksh_info.cpp).
 #pragma once

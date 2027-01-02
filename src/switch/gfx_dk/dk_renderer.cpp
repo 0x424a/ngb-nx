@@ -319,10 +319,12 @@ bool DkNvRenderer::open() {
     {
         const char* pe = std::getenv("NGB_PGRAPH_GPU_PASSES");
         const char* pf = std::getenv("NGB_DK_PERF");   // DK_PERF (dk_perf.hpp) rides on the same segment timestamps
-        // Unset: every kDkPerfSampleEvery-th frame (reports only, no wait and no flush); =1 every frame; =0 off.
+        // Off unless asked for: its reports cost GPU time the resolution governor would see. =1: one frame in
+        // kDkPerfSampleEvery; =all: every frame.
         const bool passes = pe && pe[0] == '1';
-        perf_every_ = pf && pf[0] == '0' ? 0 : (pf && pf[0] == '1') || passes ? 1 : kDkPerfSampleEvery;
-        perf_on_ = perf_every_ > 1 || (pf && pf[0] == '1');
+        const bool every = pf && !std::strcmp(pf, "all"), sampled = pf && !std::strcmp(pf, "1");
+        perf_on_ = every || sampled;
+        perf_every_ = every || passes ? 1 : sampled ? kDkPerfSampleEvery : 0;
         pass_marks_ = passes || perf_on_ ? kPassMarks : 0;
         for (auto& v : seg_cls_) v.clear();
         std::lock_guard<std::mutex> g(perf_mu_);

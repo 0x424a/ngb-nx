@@ -47,9 +47,10 @@ On by default. `NGB_DIAG_EVENTS=0` in `ngb-env.txt` turns off the event log and 
 - `SUM_AUDIO`, `SUM_GFX`, `SUM_IO`, `SUM_CALL`: differences since the line before. `SUM_MEM`: free memory now and the lowest so far; the
   GPU's memory comes from the C heap, so `heap_free` is the number that runs out.
 - `THREADS`: preferred core, allowed cores and priority of each main thread, at the start and when one changes.
-- `DK_PERF` (in `diag-NNN.txt`, deko3d): GPU time per draw class with the scale and the governor's target. One frame in 8 carries
-  the timestamps (five command words each, no wait, no flush); `marked_ms - plain_ms` is their cost on the console's GPU.
-  `NGB_DK_PERF=0` turns only this off, `=1` times every frame.
+- `DK_PERF` (in `diag-NNN.txt`, deko3d, off by default): GPU time per draw class with the scale and the governor's target. `NGB_DK_PERF=1` in
+  `ngb-env.txt`: one frame in 8 carries the timestamps (five command words each, no wait, no flush), and `marked_ms - plain_ms` is their
+  cost on the console's GPU; `=all`: every frame. That cost is in the GPU time the resolution governor sees, so near a threshold it can
+  change the scale; this is why it is off. The GPU time per frame, the scale, the target and the `limited` counts in `SUM` do not need it.
 
 ## What can still be lost
 
