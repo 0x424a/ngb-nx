@@ -11,33 +11,50 @@ is in [USER_BUILD_FLOW.md](architecture/USER_BUILD_FLOW.md) and [ADR 0010](adr/0
 > send any of it, not even "just the `.nro`". Share only logs, photos and hashes. This is not legal advice; see
 > [LEGAL.md](LEGAL.md). Nothing here is published by the project, and nothing here is a release.
 
-## What you get today (December 2026)
+## The short version
 
-`tools/ngb build` ends with `dist/sd/switch/ngb-nx/ngb-switch.nro`, the **game NRO**. It boots
-`game/default.xbe` through the kernel shim (ADR 0023) on its own thread and runs until the title ends, stops at the
-first kernel service that is not implemented, or reaches the 60 s guest-time limit. Around it:
+Two results are possible. Both are made from your own disc, on your own computer:
 
-- **Presenter** (ADR 0024): Vulkan on NXVK when built with `--vulkan` (section 5), the libnx framebuffer otherwise
-  or when the Vulkan device refuses. 1280x720 handheld, 1920x1080 docked.
-- **Renderer** (ADR 0025, first slice): the title's NV2A methods are decoded on a render thread and drawn by the
-  Vulkan renderer on the presenter's device (Vulkan builds with the compiled shaders) or by the CPU reference
-  renderer. Every flip is shown with the overlay on top. Until the first flip, the boot status screen stands in.
-  Slow bring-up code: expect low frame rates.
-- **Settings overlay** (M6): Minus+R opens it, `settings.toml` lives next to the `.nro`, and an open menu parks the
-  game at the scheduler's 60 Hz service tick (`GAME_PAUSE ... parked=1` in `boot-ui.log`).
-- **Input**: the pad, after the overlay, goes to the Xbox gamepad bridge (`src/platform/xbox_pad_bridge.hpp`). The
-  USB/XID device model that hands it to the game is still being built (M4 agent), so the title does not see the pad
-  yet; rumble is wired back to the pad.
-- **Save paths**: `saves/` (E:\), `saves/TDATA/<title id>` (T:\) and `saves/UDATA/<title id>` (U:\) are created
-  next to the `.nro` before the boot (PLATFORM_CODE.md section 4).
-- Logs next to the `.nro`: `boot-ui.log` (milestones, shareable) and `boot.log` (detailed, local only).
+- **A `switch/` folder** for the SD card: the program (`ngb-switch.nro`), your game files and default settings. It starts
+  from the homebrew menu.
+- **One installable file (NSP)** with the program and the game in it. It starts from the HOME menu. It also needs the
+  `prod.keys` of your own console.
 
-The **hello NRO** (section 7) is still the simplest presenter and overlay check in the console checklist.
+```sh
+# once: tools (section 1) and the toolchain image (from the repository root; it takes a while)
+docker buildx build --platform linux/amd64 --load -t ngb-switch-toolchain:nxvk-c3abea1e docker/
+
+tools/ngb doctor
+tools/ngb verify-input ~/ngb-local/disc/NGB.iso          # must say MATCH
+tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir ~/ngb-switch-package --vulkan
+
+# the switch/ folder is ready: copy the contents of ~/ngb-switch-package/switch-sd/ to the card (section 6)
+# or, for one installable file (section 6, "The one-file install"):
+tools/ngb nsp --package-dir ~/ngb-switch-package --prod-keys <your prod.keys>
+```
+
+Always pass `--vulkan`. It builds both renderers, deko3d (the default) and Vulkan (the fallback), and stops when the
+image is missing. Without the image and without the option you get a program that draws on the CPU, far too slow to play.
+
+### What the maintainer's builds have that yours starts without
+
+The code, the address list and the translated program are the same: on the USA disc this repository gives the same lift
+as the RC16.3 test build (the hash in the log header, `lift=`). Most of these extras come from the game, so they are never
+published. All are optional, and you can make the first three yourself:
+
+| Extra | Without it | How to make your own |
+|---|---|---|
+| Shader list, and the deko3d shader pack built from it | The first start prepares nothing. deko3d draws every material with one general, slower shader | "Shader list" in section 5 |
+| Pipeline cache seed | The first start with Vulkan takes longer. Only a console can make one | `--pipeline-seed` with your console's `cache/pipelines/.../pipelines.bin` |
+| PGO profile | The translated code is less tuned. The gain on a console is not measured | "Profile-guided optimisation" in section 5 |
+| Cheat table, load map for the logs | No cheats. The logs name no rooms | Your own files ([CHEATS.md](architecture/CHEATS.md), [DIAG_LOGS.md](architecture/DIAG_LOGS.md)) |
+| A custom icon and start-up picture | The repository's own art | `--icon`, `--splash` |
 
 ## 1. Prerequisites (once)
 
 ```sh
-brew install cmake colima docker docker-buildx shellcheck python@3.14
+brew install cmake colima docker docker-buildx zstd python@3.14
+brew install vulkan-headers vulkan-loader molten-vk glslang    # only to record a shader list (section 5)
 # Docker finds the buildx plugin only if ~/.docker/config.json lists it; `brew info docker-buildx` prints the line:
 #   "cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]
 colima start --vm-type vz --vz-rosetta --cpus 4 --memory 12 --disk 100
@@ -47,10 +64,10 @@ docker info >/dev/null && echo "docker ok"
 - `--vm-type vz --vz-rosetta` is required: the devkitA64 image is amd64 only and runs through Rosetta. Colima shares
   only `$HOME` with the VM, so keep everything under `~/ngb-local` (which is what the defaults do) and run the repo
   from any folder.
-- `--memory 12` is our estimate: the lifted code is about 2.2 million lines of C, at about 2 GB per compile job. If
+- `--memory 12` is on the safe side; a 4 GB VM was enough for 2 compile jobs in January 2027. If
   the compiler is killed ("Killed", exit 137), raise the VM memory or run with `NGB_BUILD_JOBS=1`
   (`colima stop`, then `colima start ...` again with the new numbers).
-- `shellcheck` is only for repository checks, not for the build. Ninja is not needed on the Docker path (`doctor`
+- `zstd` packs the game files, and its headers let the smoke run read them. Ninja is not needed on the Docker path (`doctor`
   warns about it; that warning can be ignored).
 - No local devkitPro is needed. `DEVKITPRO not set; Docker is available` is the expected warning.
 
@@ -64,13 +81,13 @@ it on first use (about 1.4 GB). To pull it beforehand:
 docker pull --platform linux/amd64 devkitpro/devkita64:20260219@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
 ```
 
-### The NXVK image (for `--vulkan` and the Vulkan hello NRO)
+### The NXVK image (required for a playable build)
 
 ```sh
 docker buildx build --platform linux/amd64 --load -t ngb-switch-toolchain:nxvk-c3abea1e docker/
 ```
 
-It builds Mesa's NVK for Horizon at the pinned commit `c3abea1e` on top of the same pinned base
+The deko3d renderer needs it too: `ngb` builds deko3d in together with Vulkan. It builds Mesa's NVK for Horizon at the pinned commit `c3abea1e` on top of the same pinned base
 ([docker/README.md](../docker/README.md), ADR 0024). Run it from the repository root. It takes a while and needs
 the network once. The image also carries glslang 16.7.0 (pinned tag and commit, built in the image), and `ngb build`
 compiles the renderer's shaders with it, so nothing needs installing on the Mac and the SPIR-V is the same on every
@@ -175,6 +192,28 @@ unless it is the NXVK tag). To rebuild only the NRO with Vulkan:
 NGB_LOCAL=~/ngb-local tools/ngb build --input ~/ngb-local/disc/NGB.iso --from switch-build --vulkan
 ```
 
+### deko3d
+
+Every build with Vulkan also gets the deko3d renderer, the default in the game since RC16. The log says `deko3d backend:
+built in`. If it says `left out`, the game still works and uses Vulkan. `NGB_DEKO3D=0` leaves deko3d out on purpose.
+
+### Shader list (optional, recommended; your own recording)
+
+deko3d cannot compile shaders on the console. With a shader list, `ngb install` prepares the game's own shaders on your
+computer; without one, deko3d uses its general shader for everything. You record the list by letting the computer play
+your copy along an input route that you write:
+
+```sh
+mkdir -p ~/ngb-local/routes      # write one or more .txt routes here; the format is in BUILDING.md, "Shader recipes"
+tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir ~/ngb-switch-package --vulkan \
+  --record-recipes ~/ngb-local/routes
+```
+
+The log then ends with `N deko3d combiner programs in cache/combiner-pack-dk.bin`. The more of the game a route visits,
+the better the list. If you already played with the Vulkan renderer on your console, you can use its list as well: copy
+`switch/ngb-nx/cache/pipelines/recipes.bin` from the card and add `--recipes <that file>`. Lists and routes come from your
+game: keep them to yourself. Recording needs the second `brew install` line of section 1.
+
 ### Profile-guided optimisation (optional, local profile; ADR 0042)
 
 `switch-build` can compile the lifted C with a **training profile** from your own disc: GCC then lays out hot and cold
@@ -183,8 +222,8 @@ shows only on the console). The profile is game-derived: it stays in your `--out
 
 ```sh
 # Once per lift (about 5 minutes on an M1 under colima; Docker on an arm64 host, everything under $HOME):
-tools/host-boot/pgo-train.sh --out ~/ngb-local/build --script ~/ngb-local/input/gameplay-long.txt \
-  --cache ~/ngb-local/plain-root/cache
+# <route>.txt is an input route you wrote yourself (the format is in BUILDING.md, "Shader recipes").
+tools/host-boot/pgo-train.sh --out ~/ngb-local/build --script ~/ngb-local/routes/<route>.txt
 # Then build or install with it:
 tools/ngb install --input ~/ngb-local/disc/NGB.iso --package-dir <dir>      # uses ~/ngb-local/build/pgo
 tools/ngb pgo check --profile ~/ngb-local/build/pgo --out ~/ngb-local/build    # does it match the lift?
@@ -204,12 +243,9 @@ functions); a function whose checksum differed would be a compile error, never a
 
 ### Expected time
 
-Not measured end to end on this machine yet (the earlier stages were: `lift` about 2 minutes, `discover` about
-1.5 minutes; the first full compile of `gen/` has not been timed). Estimates, all (E): extract, parse, lint,
-discover, lift and apply-annotations together under 10 minutes; `switch-build` (about 2.2 million lines of C,
-amd64 container under Rosetta, 2 jobs) tens of minutes to a couple of hours; `package` with `copy` a couple of
-minutes, with `compress` plus 3 to 5 minutes (ADR 0020, M1, 8 threads). Plan for one long session the first time;
-later runs only redo what changed.
+Measured on an M1-class Mac with 16 GB (January 2027): about 7 minutes up to the lift, then 16 minutes for `ngb install`
+(8 to compile with 2 jobs in a 4 GB VM, the rest to pack the game files and for the smoke run). Building the NXVK image
+once comes on top; it was not timed. Later runs only redo what changed.
 
 ## 6. Output and the SD card
 
@@ -270,6 +306,25 @@ guest time is within 2 % of N, `icall_misses=0`, vblanks are at least 90 % of 60
 movie at about 85 to 90 s; a real 120 s no-input run measured 7,181 flips, 7,200 vblanks, 271 files opened). It prints `smoke PASS: guest_s=... frames=... vblanks=... flips=... faults=0` and stores
 the numbers under `smoke` in `MANIFEST.json`. `frames` is the renderer's frame count when the run had one, else the flips.
 The harness runs on a throwaway root under `$NGB_CACHE/smoke-run/` (`game/` a symlink to the package's game files, `saves/`, `cache/`, `logs/` fresh and deleted afterwards): nothing is written inside the package, and `--verify` fails if the package's `saves/`, `cache/` or `logs/` are not empty. It is local only (the harness is never built in CI) and a lift change after packaging fails the provenance check.
+
+### The one-file install (NSP)
+
+```sh
+tools/ngb nsp --package-dir "<the package folder>" --dry-run                       # checks the inputs, writes nothing
+tools/ngb nsp --package-dir "<the package folder>" --prod-keys <your prod.keys>    # writes ~/ngb-local/build/nsp/
+```
+
+It takes the program from the build folder (`--out`, default `~/ngb-local/build`) and the game files and shader list from
+the package, and writes `ngb-switch-<version>.nsp` with `INSTALL-NSP.txt` (how to install it, where saves live) and the
+licences. You need:
+
+- Docker running, a C compiler, and the network once (pinned sources, checked by SHA-256);
+- the `prod.keys` of your own console. `hacBrewPack` reads the file in place. `ngb` never copies or prints it. Default:
+  `NGB_PROD_KEYS`, then `~/.switch/prod.keys`. How to get them is not covered here;
+- about four times the game's packed size free in the work folder, about 20 GB (`--work` puts it on another disk);
+- a console with signature patches and an exFAT card. The file is larger than 4 GiB.
+
+The package must come from the same build; `ngb nsp` refuses another one. The file holds your game: never share it.
 
 ### Home-menu forwarder (optional)
 
@@ -400,6 +455,12 @@ with `gh run list --workflow bench.yml --branch main --limit 1`).
 Every other `ngb` message is in the [USER_GUIDE.md](USER_GUIDE.md) troubleshooting table.
 
 ## What was verified
+
+On 2027-01-02, on an Apple Silicon Mac, with only this repository's content and the files of a USA disc: `doctor`,
+`verify-input` (MATCH), `build --dry-run`, the lift with an empty cache, and `ngb install --vulkan` on that lift
+with the NXVK image already built; the smoke run passed. The made-up example route of BUILDING.md already gave a list of
+100 recipes and 34 deko3d programs, and `pgo-train.sh` wrote a profile that matches the lift. The lift's hash is the one of the RC16.3 test build. Not checked: building the NXVK image from nothing, `ngb nsp` past its dry run (it
+needs a console's keys), Linux and WSL2, and every result on a console.
 
 On 2026-12-15, in the repository at `origin/main` `59843bf`: `tools/ngb --help`, `build --help`, `doctor --help`,
 `package --help`, `verify-input --help`; `tools/ngb doctor` (0 failed, 2 warnings: ninja, DEVKITPRO); and

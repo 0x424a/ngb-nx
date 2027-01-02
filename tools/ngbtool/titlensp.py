@@ -1,4 +1,4 @@
-"""`make-title-nsp`: the game itself as an installable title (ADR 0044), optionally with the game files in its RomFS.
+"""`ngb nsp`: the game itself as an installable title (ADR 0044), optionally with the game files in its RomFS.
 
 Unlike the forwarder (forwarder.py) the ExeFS holds the game: main = the NSO built from the game ELF (devkitPro
 elf2nso), main.npdm from the pinned forwarder's hbl.json (application type, every service, address space 39 bit).
@@ -60,8 +60,12 @@ def npdm_json(hbl_json: str, tid: str) -> str:
 
 
 def _docker(image: str, mount: str, cmd: str) -> None:
-    r = subprocess.run(["docker", "run", "--rm", "-v", mount + ":/w", image, "sh", "-c", "cd /w && " + cmd],  # NOSONAR mount is a folder validated by checked_path
-                       capture_output=True, text=True)
+    from . import switchbuild
+    try:   # --platform: the image is amd64 only, and an arm64 host that has not pulled it yet would look for arm64
+        r = subprocess.run(["docker", "run", "--rm", "--platform", switchbuild.DOCKER_PLATFORM, "-v", mount + ":/w", image,  # NOSONAR mount is a folder validated by checked_path
+                            "sh", "-c", "cd /w && " + cmd], capture_output=True, text=True)
+    except OSError as e:
+        raise fw.ForwarderError("docker is needed for elf2nso and npdmtool: %s" % e)
     if r.returncode != 0:
         raise fw.ForwarderError("docker step failed (%s): %s" % (cmd.split()[0], (r.stdout + r.stderr)[-400:]))
 
@@ -369,6 +373,73 @@ def shipped_recipes(game_dir: Optional[str], recipes: Optional[str]) -> Optional
     except (OSError, recipes_mod.RecipeError) as e:
         raise fw.ForwarderError("bad recipe list: %s" % e)
     return recipes
+
+
+# ---- `ngb nsp`: the same from a build folder and its console package -----------------------------------------------
+
+def package_inputs(out: str, package_dir: str):
+    """(ELF, game folder) of a console package (`ngb install`) and the build folder it was made from. ForwarderError when
+    one is missing, or when the package holds another build's NRO (the ELF would then not be the packaged program)."""
+    from . import package, switchbuild
+    build_dir = os.path.join(out, "build")
+    elf = os.path.join(build_dir, "tree", switchbuild.APP + ".elf")
+    app = os.path.join(package_dir, package.CONSOLE_SD, *package.APP_DIR)
+    game = os.path.join(app, "game")
+    nros = (os.path.join(build_dir, package.NRO_NAME), os.path.join(app, package.NRO_NAME))
+    for p, why in ((elf, "run `ngb install` first, --out names its build folder"),
+                   (nros[0], "run `ngb install` first, --out names its build folder"),
+                   (nros[1], "--package-dir must be a folder `ngb install` wrote"),
+                   (os.path.join(game, "default.xbe"), "--package-dir must be a folder `ngb install` wrote")):
+        if not os.path.isfile(p):
+            raise fw.ForwarderError("no %s (%s)" % (p, why))
+    if sha256_file(nros[0]) != sha256_file(nros[1]):
+        raise fw.ForwarderError("the package was made from another build than %s: run `ngb install` again" % build_dir)
+    return elf, game
+
+
+def cmd_nsp(a) -> int:
+    out = a.out or os.path.join(paths.ngb_local(), "build")
+    try:
+        elf, game = package_inputs(out, a.package_dir)
+        dest = a.nsp_dir or os.path.join(out, "nsp")
+        if a.dry_run:
+            keys = fw.find_keys(a.prod_keys)
+            size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(game) for f in fs)
+            print("program   %s" % elf)
+            print("game      %s (%.1f GB; the work folder needs about 4x that)" % (game, size / 1e9))
+            print("cache     %s" % (", ".join(sorted(package_cache(game, None))) or "none (shaders are prepared on the console)"))
+            print("keys      %s" % ("found" if keys else "NOT FOUND (--prod-keys, NGB_PROD_KEYS or ~/.switch/prod.keys)"))
+            print("would write %s" % os.path.join(dest, NSP_NAME % fw.read_version()))
+            return 0 if keys else 1
+    except fw.ForwarderError as e:
+        print("error: %s" % e)
+        return 1
+    argv = ["--elf", elf, "--game-dir", game, "--out", dest]
+    for opt, v in (("--prod-keys", a.prod_keys), ("--icon", a.nsp_icon), ("--cache", a.cache), ("--work", a.work),
+                   ("--cheats", a.cheats), ("--diag-map", a.diag_map)):
+        if v is not None:
+            argv += [opt, v]
+    return main(argv)
+
+
+def register(sub) -> None:
+    s = sub.add_parser(
+        "nsp", help="make the one-file install (NSP) from a console package, with your own prod.keys",
+        description="Takes the program from the build folder and the game files from the console package `ngb install` "
+                    "wrote, and makes one installable file with both. It needs Docker, a C compiler, and the prod.keys of "
+                    "your own console (read in place, never copied or printed). The file holds your game: keep it to "
+                    "yourself. Exit codes: 0 done, 1 error.")
+    s.add_argument("--package-dir", required=True, help="the console package (`ngb install --package-dir`)")
+    s.add_argument("--out", help="the build folder the package was made from (default: $NGB_LOCAL/build)")
+    s.add_argument("--nsp-dir", help="where the NSP goes, outside any repository (default: <out>/nsp)")
+    s.add_argument("--prod-keys", help="your prod.keys (default: $NGB_PROD_KEYS, then ~/.switch/prod.keys)")
+    s.add_argument("--nsp-icon", help="256x256 baseline JPEG without EXIF (default: $NGB_NSP_ICON, then the repository's icon)")
+    s.add_argument("--work", help="scratch folder, about 4x the game data (default: <nsp dir>/work-title)")
+    s.add_argument("--cache", help="download and tool cache (default: $NGB_CACHE or $NGB_LOCAL/cache)")
+    s.add_argument("--cheats", metavar="FILE", help="your own cheat table (docs/architecture/CHEATS.md)")
+    s.add_argument("--diag-map", metavar="FILE", help="your own load map for the logs (docs/architecture/DIAG_LOGS.md)")
+    s.add_argument("--dry-run", action="store_true", help="check the inputs and say what would be used; write nothing")
+    s.set_defaults(func=cmd_nsp)
 
 
 def main(argv=None) -> int:

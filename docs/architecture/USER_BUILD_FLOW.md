@@ -1,10 +1,10 @@
 # User build flow
 
-Status: December 2026. Every step below exists in `tools/ngb`. `switch-build` finds the toolchain and is tested
-with a fake one, but stops until the Switch Makefile compiles `gen/` (see
+Status: January 2027. Every step below exists in `tools/ngb` and works on the USA release (see
 [RECOMP_PIPELINE.md](RECOMP_PIPELINE.md) §2 for the stage table, [ADR 0005](../adr/0005-recompiler-reuse.md) for the
 toolkit and [ADR 0010](../adr/0010-user-build-driver.md) for the driver). The player-facing walkthrough is
-[docs/USER_GUIDE.md](../USER_GUIDE.md).
+[docs/USER_GUIDE.md](../USER_GUIDE.md), and the full recipe, including the one-file install (`ngb nsp`), is
+[FINAL_BUILD.md](../FINAL_BUILD.md).
 
 The project never distributes the game or anything built from it. Each player turns **their own** copy into a Switch
 homebrew build on their own computer. Nothing is uploaded, and the generated code and the finished `.nro` stay on
@@ -44,7 +44,7 @@ that machine. This page describes that journey from the player's side.
 (plus the previous stage's fingerprint). Re-running the same command skips what is up to date and resumes at the
 first stage that changed or failed. Stage 10 compiles the lifted C with our runtime into
 `build/ngb-switch.nro` (ADR 0022); it stops with exit code 7 if no Switch toolchain is found, and everything before
-it is done and kept. The NRO links but does not boot the game yet (M4).
+it is done and kept.
 
 ```sh
 tools/ngb build --input ~/ngb-local/disc/NGB.iso --out ~/ngb-local/build --dry-run   # print the plan, write nothing
@@ -194,7 +194,7 @@ toolkit's layout is not what it expects. It then:
 Pristine copies of the edited chunks are kept in `analysis/apply-annotations/`, so a re-run gives the same result.
 It reports counts only. Both generated files stay local, like the rest of `gen/`.
 
-### 10. Switch build: toolchain ready, waits for the Makefile
+### 10. Switch build: available
 
 `tools/ngbtool/switchbuild.py` copies `Makefile` and `src/` to `<out>/build/tree/`. Running the repo's Makefile in
 place would put game-derived objects inside a git work tree. It then runs
@@ -205,8 +205,7 @@ place would put game-derived objects inside a git work tree. It then runs
 - Docker (`docker run --platform linux/amd64`, image `NGB_DEVKIT_DOCKER_IMAGE`, default the CI tag and digest).
 
 Set `NGB_SWITCH_TOOLCHAIN=native|wrapper|docker` to force one. If none is found, the stage exits with code 7 and
-says what is missing. Until the Makefile compiles `gen/` (it must mention `NGB_GEN_DIR`), the stage stops first with
-exit code 6. Expect a long, memory-hungry compile: about 2.2M lines of C, as ngbrecomp reports. Cap the jobs with
+says what is missing. With Vulkan on (`--vulkan`, needs the NXVK image) it builds both renderers, deko3d and Vulkan. Expect a long, memory-hungry compile: about 2.2M lines of C, as ngbrecomp reports. Cap the jobs with
 `NGB_BUILD_JOBS`.
 
 ### 11. Package: available
@@ -245,7 +244,7 @@ dist/
       saves/  cache/  logs/  (empty; the game fills them)
 ```
 
-`ngb-switch.toml` (settings) is created by the game on first run. Names are checked against FAT32/exFAT rules
+`settings.toml` is created by the game on first run. Names are checked against FAT32/exFAT rules
 (forbidden characters, length, trailing dot or space, case-insensitive collisions); files over 4 GiB are flagged
 because FAT32 cannot hold them. Launch from the homebrew menu started through a game title (application mode):
 other Xbox-era ports say applet mode "does not provide enough memory"

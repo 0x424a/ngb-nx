@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The opt-in deko3d backend in the Switch build (NGB_DEKO3D=1): the make argument and the shader-header step."""
+"""The deko3d backend in the Switch build (on with Vulkan, NGB_DEKO3D=0 off): the make argument and the shader-header step."""
 import os
 import sys
 import tempfile
@@ -29,6 +29,17 @@ class Deko3dBuild(unittest.TestCase):
         off = switchbuild.vulkan_fingerprint(False, {})
         self.assertEqual(off, {"want": False})
         self.assertEqual(switchbuild.vulkan_fingerprint(False, {"NGB_DK_BISECT_BUILD": "1"}), {"want": False, "dk_bisect_build": 1})
+
+    def test_on_with_vulkan_unless_switched_off(self):
+        want = switchbuild.want_deko3d
+        self.assertTrue(want({}, True))
+        self.assertFalse(want({}, False))
+        self.assertFalse(want({"NGB_DEKO3D": "0"}, True))
+        self.assertTrue(want({"NGB_DEKO3D": "1"}, False))
+        # switch-build's fingerprint: an NRO built without the backend is not reused
+        fp = lambda env: switchbuild.vulkan_fingerprint(True, env, which=lambda *_a, **_k: None)  # noqa: E731
+        self.assertEqual(fp({}).get("deko3d"), 1)
+        self.assertNotIn("deko3d", fp({"NGB_DEKO3D": "0"}))
 
     def test_make_args(self):
         self.assertFalse(any(a.startswith("NGB_DKSH_DIR") for a in switchbuild.make_args("/gen", "/toolkit", 4)))

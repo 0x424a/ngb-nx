@@ -8,7 +8,7 @@ game data. Every patch in a real table is the player's own, found on their own c
 | Piece | Where | Role |
 |---|---|---|
 | Patch table | user-local `cheats.toml` next to `settings.toml`; format and an empty example in `docs/examples/cheats.example.toml` | rows keyed by the game image hash, each with one or more `ADDRESS=bytes` patches |
-| Table in a private NSP | `make-title-nsp --cheats FILE` puts your own table at `romfs:/ngb/cheats.toml` | used only when the SD card has no `cheats.toml` |
+| Table in a private NSP | `ngb nsp --cheats FILE` puts your own table at `romfs:/ngb/cheats.toml` | used only when the SD card has no `cheats.toml` |
 | Parser, engine | `src/settings/cheats.{hpp,cpp}` | `cheats::parse` / `load_file`; `cheats::Engine` applies and reverts patches through an `IGuestPatcher` |
 | Preferences | `[cheats]` in `settings.toml` (config v19): `block_saves` (default true) and `rows` (ids last switched on) | the master switch has no key: it is off at every launch |
 | Menu | Cheats page after General (menu lane) | one-time notice, master row, one toggle per row, "Block game saves while cheats are on" |
