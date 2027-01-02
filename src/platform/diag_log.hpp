@@ -151,7 +151,13 @@ public:
     bool open(const std::string& path);          // truncates nothing: appends to an existing file
     void close();                                // flush + close
     void append(std::string_view text);          // memory only; a missing trailing newline is added
+    // Writes the buffer. The buffer lock is held only to take the text, never during the file write, so append() on
+    // another thread never waits for the card. One flushing thread at a time; a second caller returns false.
     bool flush();
+    // Text at the top of the file and again after every rotation (the old file keeps the earlier one).
+    void set_header(const std::string& text);
+    // The same lines also go to `path`, at most max_bytes of them (older readers of that path).
+    void set_mirror(const std::string& path, size_t max_bytes);
     // Crash path: appends `line` and writes everything now. Safe to call from an exception or signal handler of this
     // process: it never blocks on the buffer lock (when another thread holds it, only `line` is written, by itself).
     void crash(std::string_view line);
@@ -160,8 +166,12 @@ public:
     int rotations() const { return rotations_; }
     const std::string& path() const { return path_; }
 private:
-    bool write_out(const std::string& s);        // under the lock
+    bool write_out(const std::string& s);        // under io_
     void rotate();
+    void lock_buffer() { while (busy_.test_and_set(std::memory_order_acquire)) {} }
+    std::string header_, mirror_;
+    size_t mirror_left_ = 0;
+    std::atomic_flag io_ = ATOMIC_FLAG_INIT;     // the file (flush, crash)
     std::string path_;
     size_t max_;
     std::string pending_;

@@ -135,6 +135,32 @@ int main() {
     CHECK(log.find("STAGE Done ") != std::string::npos);
     CHECK(slurp(dir + "/boot-stage.txt").rfind("Done t=", 0) == 0);
 
+    // In the game (Done, deferral on): ordinary lines wait for the watchdog's poll, urgent ones go at once with what
+    // waited before them; the tee gets every line as it is logged.
+    {
+        static int teed = 0;
+        const std::string p3 = dir + "/b3/boot-ui.log";
+        CHECK(mkdir((dir + "/b3").c_str(), 0777) == 0);
+        boot_progress_test_reset(&fake_clock);
+        boot_progress_set_tee([](const char* l) { teed += std::strncmp(l, "LINE", 4) == 0; });
+        boot_progress_defer_when_done(true);
+        CHECK(boot_progress_open_log(p3.c_str()));
+        boot_progress_log_line("LINE boot");
+        CHECK(count(slurp(p3), "LINE boot\n") == 1);
+        boot_progress_set(BootStage::Done, "");
+        boot_progress_log_line("LINE one");
+        CHECK(count(slurp(p3), "LINE one") == 0);
+        boot_progress_watchdog_poll();
+        CHECK(count(slurp(p3), "LINE one\n") == 1);
+        boot_progress_log_line("LINE two");
+        boot_progress_log_line("LINE FAIL");
+        CHECK(slurp(p3).find("LINE one\nLINE two\nLINE FAIL\n") != std::string::npos);
+        boot_progress_log_line("LINE three");
+        boot_progress_stop();
+        CHECK(count(slurp(p3), "LINE three\n") == 1);
+        CHECK(teed == 5);
+    }
+
     // fsync policy (rc4 boot time): routine lines are only closed (the data is in the file at once), urgent lines are
     // fsynced at once, and the watchdog's poll fsyncs what is waiting, in one batch per file.
     {

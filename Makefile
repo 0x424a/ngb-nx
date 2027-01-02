@@ -186,9 +186,13 @@ NGB_GIT_HASH ?= $(strip $(shell cat $(CURDIR)/NGB_GIT_HASH 2>/dev/null || git -C
 ifeq ($(NGB_GIT_HASH),)
 NGB_GIT_HASH := unknown
 endif
-export NGB_VERSION NGB_GIT_HASH
+NGB_LIFT_HASH ?= $(strip $(shell cat $(CURDIR)/NGB_LIFT_HASH 2>/dev/null))
+ifeq ($(NGB_LIFT_HASH),)
+NGB_LIFT_HASH := unknown
+endif
+export NGB_VERSION NGB_GIT_HASH NGB_LIFT_HASH
 APP_VERSION := $(NGB_VERSION)
-DEFINES     := -DNGB_VERSION_STR=\"$(NGB_VERSION)\" -DNGB_GIT_HASH=\"$(NGB_GIT_HASH)\"
+DEFINES     := -DNGB_VERSION_STR=\"$(NGB_VERSION)\" -DNGB_GIT_HASH=\"$(NGB_GIT_HASH)\" -DNGB_LIFT_HASH=\"$(NGB_LIFT_HASH)\"
 ifeq ($(NGB_DK_BISECT_BUILD),1)
 DEFINES     += -DNGB_DK_BISECT_BUILD=1
 endif

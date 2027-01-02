@@ -19,6 +19,8 @@
 
 #include "boot_fail_log.hpp"
 #include "boot_progress.h"
+#include "diag_event.hpp"
+#include "diag_session.hpp"
 #include "boot_runtime.h"
 #include "event_trace.hpp"
 #include "kernel.hpp"
@@ -99,12 +101,22 @@ int ngb_boot_runtime_init(const char* argv0, char* status, size_t size) {
     if (o.game_speed.mode == ngb::rt::GameSpeedMode::Off) o.game_speed.mode = ngb::rt::GameSpeedMode::Measure;  // always count
     g_boot_started = true;
     g_log_path = o.root + "/boot.log";
-    // boot.log: truncated once, then every line is appended with open, write, flush, fsync, close (as boot-ui.log and
-    // diag-NNN.txt): rc2 kept it open with fflush only and the card's copy stopped before the guest's first kernel call.
+    // boot.log: truncated once. While the log flusher runs (diag_session.hpp) a line is an append to memory and the
+    // flusher writes it, to logs/boot-NNN.txt and here; without it each line is appended with open, write, flush, fsync,
+    // close: rc2 kept it open with fflush only and the card's copy stopped before the guest's first kernel call.
     if (!g_log_append)
         if (FILE* f = std::fopen(g_log_path.c_str(), "w")) std::fclose(f);
     o.log = [](const std::string& m) {
-        if (FILE* f = std::fopen(g_log_path.c_str(), "a")) {
+        // Kernel-shim warnings and runtime notes also go to the event log, with the time and the place in the game. The
+        // digits are left out of the key, so one message with changing numbers is one repeating thing.
+        if (ngb::evlog::on() && (m.compare(0, 7, "[kshim ") == 0 || m.compare(0, 8, "[ngb-rt]") == 0)) {
+            uint64_t k = ngb::evlog::key_of("");
+            for (const char c : m)
+                if (c < '0' || c > '9') k = (k ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+            ngb::evlog::limited(ngb::evlog::Area::Kernel, k, "%s", m.c_str());
+        }
+        if (ngb::platform::boot_log_append(m)) {
+        } else if (FILE* f = std::fopen(g_log_path.c_str(), "a")) {
             std::fputs(m.c_str(), f);
             std::fputc('\n', f);
             std::fflush(f);

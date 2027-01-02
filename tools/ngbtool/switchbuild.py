@@ -52,6 +52,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional
 
 from . import icon as icon_mod
+from . import smoke as smoke_mod
 from . import splash as splash_mod
 from . import version as version_mod
 
@@ -598,6 +599,9 @@ def build(repo_root: str, out_build: str, gen: str, toolkit: str, jobs: int, env
                           "without spaces, or the Docker toolchain (NGB_SWITCH_TOOLCHAIN=docker)" % tree)
     try:
         splash_rec = stage_tree(repo_root, tree, icon, splash)
+        # The log header names the lift it ran (-DNGB_LIFT_HASH, first 16 digits as in LIFT_HASH): a hash, no content.
+        with open(os.path.join(tree, "NGB_LIFT_HASH"), "w", encoding="utf-8") as fh:
+            fh.write((smoke_mod.tree_sha256(gen)[:16] if os.path.isdir(gen) else "unknown") + "\n")
     except icon_mod.IconError as e:
         raise BuildFailed("icon: %s" % e)
     except splash_mod.SplashError as e:

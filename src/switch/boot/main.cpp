@@ -49,7 +49,9 @@
 #include "clock_backend.hpp"
 #include "clock_crash_guard.hpp"
 #include "crash_context.hpp"
+#include "diag_event.hpp"
 #include "diag_log.hpp"
+#include "diag_session.hpp"
 #include "prof_sampler.hpp"
 #include "profiler.hpp"
 #include "stall_watch.hpp"   // RC12 event trace + stall watchdog, carried by the profiler toggle (docs/perf/EVENT_TRACE.md)
@@ -84,6 +86,7 @@
 #include "input_pump.hpp"
 #include "intro_skip.hpp"
 #include "io_worker.hpp"
+#include "ngb/build_id.h"
 #include "ngb/version.h"
 #include "pad_backend.hpp"
 #include "path_map.hpp"
@@ -123,6 +126,7 @@
 NGB_CLOCK_CRASH_GUARD()  // crash path: stock clocks back if the opt-in overclock was on
 
 namespace {
+ngb::platform::LogSession* g_logs = nullptr;   // this run's files in logs/ (diag_session.hpp)
 ngb::platform::DiagLog* g_oc_diag = nullptr;   // sink of the emergency OC_RESTORE lines (set once the session log is open)
 
 using namespace ngb;
@@ -1001,14 +1005,24 @@ int main(int argc, char** argv) {
     sw::MilestoneLog ml;
     // The NRO's folder first, the documented absolute path as the fallback (INSTALL.txt); the status goes to the diag
     // log below, so a card without boot-ui.log still says why.
+    // This run's files in <root>/logs (diag_session.hpp), opened first so that they also hold the earliest lines.
+    static platform::DiagLog diag_log(2u << 20);   // logs/diag-NNN.txt
+    static platform::LogSession logs(diag_log);
+    const std::string diag_name = logs.open(root);
+    logs.set_header(std::string("RUN ") + std::to_string(logs.run()) + " " + version + " lift=" NGB_LIFT_HASH);
+    g_logs = &logs;
+    boot_progress_set_tee([](const char* l) { g_logs->ui.append(l); });
     boot_progress_open_log((root + "/boot-ui.log").c_str(), (std::string(platform::kFallbackRoot) + "/boot-ui.log").c_str());
     boot_progress_set_stall_probe(&stall_probe);
     boot_progress_set(BootStage::Start, version);
     boot_progress_start_watchdog();
-    static platform::DiagLog diag_log;   // logs/diag-NNN.txt, opened below
     auto milestone = [&](const char* n, const std::string& d = std::string()) {
         ml.emit(n, d);
         boot_progress_log_line(present::milestone_line(n, d).c_str());
+        // Changes of settings, clocks, mode, cheats and renderer are all milestones: the event log gets them with the time and
+        // the place. The periodic number lines stay out of it.
+        if (!std::strstr(n, "STATS") && std::strcmp(n, "OC_SAMPLE") && std::strcmp(n, "DK_STATUS"))
+            evlog::note(evlog::Area::Sys, "%s %s", n, d.c_str());
         // Failure milestones double as crash lines in the diag log (no-ops until the log is registered below).
         if (!std::strcmp(n, "FAIL")) {
             platform::diag_crash("FAIL " + d);
@@ -1123,9 +1137,17 @@ int main(int argc, char** argv) {
 
     // Session diagnostics (logs/diag-NNN.txt): aggregated in memory, written on a ~60 s tick, at exit and by the crash
     // hooks (abort, CPU exception, out of memory, device lost). Static: the exception handler may run until the process ends.
-    const std::string diag_name = platform::diag_open_session(diag_log, root + "/logs");
     platform::diag_crash_register(&diag_log);
+    static std::string crash_path = logs.crash_path();
+    platform::crash_file_arm(crash_path.c_str(), &platform::crash_write_fs);
     platform::install_crash_hooks();
+    // The event log (diag_event.hpp): on by default, NGB_DIAG_EVENTS=0 in ngb-env.txt turns the ring and its watches off.
+    // The flusher is the only thread that writes logs/ from here on, so nothing else waits for the card.
+    {
+        const char* e = std::getenv("NGB_DIAG_EVENTS");
+        evlog::enable(!(e && e[0] == '0'));
+    }
+    static platform::LogFlusher log_flusher(logs);
     platform::FrameStatsTable frame_stats;
     auto diag_note = [&](const std::string& s) { diag_log.append(s); };
     milestone("DIAG_LOG", diag_name.empty() ? "unavailable" : "logs/" + diag_name);
@@ -1188,11 +1210,34 @@ int main(int argc, char** argv) {
         const char* pe = std::getenv("NGB_OC_PROBE");   // opt-in one-shot probe of CPU rates above 1785 MHz (sets, reads back, restores)
         sw::log_clock_platform([&](const std::string& s) { milestone("OC_DIAG", s); diag_note("OC_DIAG " + s); }, pe && pe[0] == '1');
     }
-    diag_log.flush();
+    log_flusher.request();
 
     // Core layout (R-05): this (main, presenter) thread goes on its core now; the render thread pins itself on its
     // first method, the boot thread is created on its core below.
     g_cores = choose_cores();
+    {
+        platform::LogFlusher::Hooks h;
+        // Lowest application priority, so it never takes time from a thread that wants to run. The guest's core first: the
+        // render and pusher threads fill core 1, the presenter, audio, I/O and compile threads share core 2. The other cores
+        // stay allowed: with the guest in an endless loop (the case the logs are for) the kernel can still run it elsewhere.
+        h.on_start = [] {
+            svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kLogThreadPriority);
+            u64 mask = 0;
+            const int core = g_cores.ideal(platform::ThreadRole::Guest);
+            if (core >= 0 && R_SUCCEEDED(svcGetInfo(&mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)))
+                svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, static_cast<u32>(mask));
+        };
+        log_flusher.start(std::move(h));
+    }
+    if (!diag_name.empty()) platform::set_boot_log_target(&logs.boot);   // no logs/ folder: boot.log is written directly
+    boot_progress_defer_when_done(true);
+    // Every return from main (console fallback, relaunch, exit) ends with the files written.
+    struct LogStop {
+        ~LogStop() {
+            platform::set_boot_log_target(nullptr);
+            log_flusher.stop();
+        }
+    } log_stop;
     if (const char* pc = std::getenv("NGB_PUSHER_CORE"); pc && platform::parse_pusher_core(pc, &g_pusher_core_req)) g_pusher_core_src = "env";
     {
         const Result pr = pin_current_thread(platform::ThreadRole::Presenter);
@@ -1323,7 +1368,7 @@ int main(int argc, char** argv) {
         char why[96];
         std::snprintf(why, sizeof why, "boot-thread rc=0x%x core=%d stack=%zu", (unsigned)thread_rc, boot_core, kBootStack);
         milestone(ms::kFail, why);
-        diag_log.flush();
+        log_flusher.request();
         ngb_boot_gate_unavailable(NGB_GATE_RENDERER);
         ngb_boot_gate_unavailable(NGB_GATE_AUDIO);
         ml.close();
@@ -1650,6 +1695,7 @@ int main(int argc, char** argv) {
             for (const std::string& r : lines) { milestone("OC_RESTORE", r); diag_note(r); }
         }
         ngb_boot_runtime_exit();
+        log_flusher.stop();
         diag_log.close();
         ml.close();
         boot_progress_stop();
@@ -1851,6 +1897,7 @@ int main(int argc, char** argv) {
         };
         session.menu().hooks.export_logs = [&](std::string* r) {
             diag_log.flush();   // the newest counters go into the bundle
+            logs.events.flush();
             char stamp[32];
             const std::time_t t = std::time(nullptr);
             std::tm tmv{};
@@ -2221,7 +2268,15 @@ int main(int argc, char** argv) {
         // diag read "vulkan backend=nwindow-fb" on a deko3d run, i.e. deko3d drawing, presented by the framebuffer).
         diag_note(std::string("RENDERER ") + boot::GameFrames::kind_name(frames.kind()) + " backend=" + pres->backend_name() +
                   " gpu=" + frames.gpu_backend_name() + " " + renderer_info);
-        diag_log.flush();
+        // The same facts at the head of the event log, with the settings in force (redacted_settings: no name, token or
+        // other private value), the names of the ngb-env.txt switches (never values) and the free memory.
+        logs.events.append(std::string("SESSION firmware=") + fw + " launch=" + mem::to_string(launch_mode()) + " dock=" +
+                           present::mode_name(pres->mode()) + " preset=" + preset_label + " overclock=" + oc_name() + " renderer=" +
+                           frames.gpu_backend_name() + " backend=" + pres->backend_name() + " relaunch=" + std::to_string(relaunches) +
+                           " events=" + (evlog::on() ? "on" : "off") + " env_keys=" + (env_file.keys.empty() ? std::string("none") : env_file.keys));
+        logs.events.append("SESSION " + budget_how + " used_mib=" + std::to_string(used_memory() >> 20));
+        logs.events.append(platform::redacted_settings(settings::to_toml(session.applied())));
+        log_flusher.request();
     }
     session.on_apply = [&](const settings::Settings& st, const settings::ResolvedGraphics& g) {
         audio.gain.set_percent(st.audio.master_volume);
@@ -2709,7 +2764,7 @@ int main(int argc, char** argv) {
                 }
             }
         }
-        diag_log.flush();
+        log_flusher.request();
     };
     bool game_frame_ever = false;   // latches on the first game frame; unlike have_game_frame it never resets (a path switch clears that one)
     boot::ExitMachine exit_sm;
@@ -3153,7 +3208,7 @@ int main(int argc, char** argv) {
         if (profiler && t >= prof_next) {
             prof_next = t + 10000;
             prof_flush();
-            diag_log.flush();
+            log_flusher.request();
         }
         if (t >= diag_next) {
             diag_next = t + 60000;
@@ -3666,7 +3721,7 @@ int main(int argc, char** argv) {
                 const std::string line = boot::boot_fail_line(where, job.rc, reason);
                 boot_progress_log_line(line.c_str());
                 diag_note(line);
-                diag_log.flush();
+                log_flusher.request();
             }
             // rc4: black unless a trigger fires (8 s without a game frame, stall, Y held, show_boot_details); the pad is polled above on every pass.
             present::BootUiInput ui_in;
@@ -4044,9 +4099,12 @@ int main(int argc, char** argv) {
     ngb_boot_runtime_exit();
     exit_sm.finished();
     milestone(rc == 0 ? ms::kExitOk : ms::kFail, "frames=" + std::to_string(pres->stats().frames));
+    evlog::note(evlog::Area::Sys, "EXIT rc=%d", rc);
+    boot_progress_stop();
+    platform::set_boot_log_target(nullptr);
+    log_flusher.stop();   // drains the ring and writes every file (log_stop then finds it stopped)
     diag_log.close();
     ml.close();
-    boot_progress_stop();
     if (restart_wanted && rc == 0) {   // after every shutdown step: the loader starts this NRO again (count 0: a fresh launch)
         std::fprintf(stderr, "RESTART requested from the menu: next_load=%d\n", set_next_load_self(argv0, 0) ? 1 : 0);
     }

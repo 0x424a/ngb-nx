@@ -287,26 +287,56 @@ void DiagLog::rotate() {
     ++rotations_;
 }
 
+void DiagLog::set_header(const std::string& text) {
+    lock_buffer();
+    const bool had = !header_.empty();
+    header_ = text;
+    if (!header_.empty() && header_.back() != '\n') header_ += '\n';
+    if (!had) pending_.insert(0, header_);
+    busy_.clear(std::memory_order_release);
+}
+
+void DiagLog::set_mirror(const std::string& path, size_t max_bytes) {
+    mirror_ = path;
+    mirror_left_ = max_bytes;
+}
+
 bool DiagLog::write_out(const std::string& s) {
     if (path_.empty() || s.empty()) return true;
-    if (file_bytes_ + s.size() > max_ && file_bytes_ > 0) rotate();
+    bool fresh = false;
+    if (file_bytes_ + s.size() > max_ && file_bytes_ > 0) rotate(), fresh = true;
     FILE* f = std::fopen(path_.c_str(), "ab");
     if (!f) return false;
+    if (fresh && !header_.empty()) file_bytes_ += std::fwrite(header_.data(), 1, header_.size(), f);
     const size_t w = std::fwrite(s.data(), 1, s.size(), f);
     std::fflush(f);
     std::fclose(f);
     file_bytes_ += w;
+    if (mirror_left_ > 0) {
+        if (FILE* m = std::fopen(mirror_.c_str(), "ab")) {
+            const size_t n = s.size() < mirror_left_ ? s.size() : mirror_left_;
+            std::fwrite(s.data(), 1, n, m);
+            mirror_left_ -= n;
+            if (!mirror_left_) std::fputs("\n(size limit: the rest is in logs/)\n", m);
+            std::fclose(m);
+        }
+    }
     return w == s.size();
 }
 
 bool DiagLog::flush() {
-    if (busy_.test_and_set(std::memory_order_acquire)) return false;   // someone else is in; the next tick retries
-    bool ok = true;
-    if (!pending_.empty()) {
-        ok = write_out(pending_);
-        if (ok) pending_.clear();
-    }
+    if (io_.test_and_set(std::memory_order_acquire)) return false;   // someone else is in; the next tick retries
+    std::string out;
+    lock_buffer();
+    out.swap(pending_);
     busy_.clear(std::memory_order_release);
+    const bool ok = write_out(out);
+    if (!ok) {   // keep it for the next try, in order and bounded
+        lock_buffer();
+        if (out.size() + pending_.size() <= max_) pending_.insert(0, out);
+        busy_.clear(std::memory_order_release);
+    }
+    io_.clear(std::memory_order_release);
     return ok;
 }
 
@@ -314,14 +344,18 @@ void DiagLog::crash(std::string_view line) {
     if (path_.empty()) return;
     std::string s(line);
     if (s.empty() || s.back() != '\n') s += '\n';
-    if (!busy_.test_and_set(std::memory_order_acquire)) {
-        pending_ += s;
-        const bool ok = write_out(pending_);
-        if (ok) pending_.clear();
-        busy_.clear(std::memory_order_release);
+    if (!io_.test_and_set(std::memory_order_acquire)) {
+        if (!busy_.test_and_set(std::memory_order_acquire)) {
+            pending_ += s;
+            s.swap(pending_);
+            pending_.clear();
+            busy_.clear(std::memory_order_release);
+        }
+        write_out(s);
+        io_.clear(std::memory_order_release);
         return;
     }
-    // The buffer is in use (possibly by the faulting thread itself): write the line alone, straight to the file.
+    // The file is in use (possibly by the faulting thread itself): write the line alone, straight to the file.
     FILE* f = std::fopen(path_.c_str(), "ab");
     if (!f) return;
     std::fwrite(s.data(), 1, s.size(), f);

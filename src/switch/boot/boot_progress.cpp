@@ -37,6 +37,9 @@ struct State {
     bool sync_log = false, sync_stage = false;   // lines written but not yet fsynced (the watchdog does it, off the boot path)
     uint64_t appends = 0, syncs = 0;             // counters for tests and the boot-time table
     BootStallProbe probe = nullptr;
+    void (*tee)(const char*) = nullptr;   // every line, as written (the run's own log folder)
+    bool defer_ok = false;                // once Done, ordinary lines wait for the watchdog's poll
+    std::string deferred;
 
     std::mutex wd_mu;   // watchdog thread lifetime
     std::condition_variable wd_cv;
@@ -90,9 +93,15 @@ void write_line(State& s, const char* line) {
     while (!l.empty() && l.back() == '\n') l.pop_back();
     std::memmove(s.last[0], s.last[1], sizeof s.last[0] * 2);
     std::snprintf(s.last[2], sizeof s.last[2], "%s", l.c_str());
+    if (s.tee) s.tee(l.c_str());
     if (!s.log_ok) return;
     const bool urgent = urgent_line(l);
-    append_durable(s.path, l + "\n", "ab", urgent);
+    if (!urgent && s.defer_ok && s.stage == BootStage::Done && s.deferred.size() < (64u << 10)) {
+        s.deferred += l + "\n";   // in the game: no card access on the caller's thread
+        return;
+    }
+    append_durable(s.path, s.deferred + l + "\n", "ab", urgent);
+    s.deferred.clear();
     ++s.appends;
     if (urgent) ++s.syncs;
     s.sync_log = !urgent;   // an urgent fsync covers the earlier lines of the same file
@@ -120,15 +129,20 @@ void flush_tick(State& s) {
 // Takes what is waiting for an fsync (under the lock) and does it without the lock, so the boot's own calls never wait
 // on the card. fsync of a second descriptor covers the data the earlier appends wrote.
 void sync_pending_files(State& s) {
-    std::string a, b;
+    std::string a, b, text;
     {
         std::lock_guard<std::mutex> g(s.mu);
+        if (s.log_ok && !s.deferred.empty()) {
+            text.swap(s.deferred);
+            ++s.appends;
+            s.sync_log = true;
+        }
         if (s.sync_log) a = s.path;
         if (s.sync_stage) b = s.stage_path;
         s.sync_log = s.sync_stage = false;
         s.syncs += (a.empty() ? 0 : 1) + (b.empty() ? 0 : 1);
     }
-    if (!a.empty()) append_durable(a, std::string(), "ab", true);
+    if (!a.empty()) append_durable(a, text, "ab", true);
     if (!b.empty()) append_durable(b, std::string(), "ab", true);
 }
 
@@ -293,6 +307,18 @@ void boot_progress_set_stall_probe(BootStallProbe p) {
     s.probe = p;
 }
 
+void boot_progress_set_tee(void (*tee)(const char*)) {
+    State& s = st();
+    std::lock_guard<std::mutex> g(s.mu);
+    s.tee = tee;
+}
+
+void boot_progress_defer_when_done(bool on) {
+    State& s = st();
+    std::lock_guard<std::mutex> g(s.mu);
+    s.defer_ok = on;
+}
+
 void boot_progress_sync_stats(uint64_t* appends, uint64_t* syncs) {
     State& s = st();
     std::lock_guard<std::mutex> g(s.mu);
@@ -378,6 +404,9 @@ void boot_progress_test_reset(uint64_t (*clock_ms)()) {
     s.boot_start = s.stage_start = s.last_progress = 0;
     s.last_tick_log = s.ticks_unlogged = s.last_stall_log = 0;
     s.tick_pending[0] = 0;
+    s.tee = nullptr;
+    s.defer_ok = false;
+    s.deferred.clear();
     s.detail[0] = 0;
     std::memset(s.last, 0, sizeof s.last);
     s.path.clear();

@@ -9,9 +9,11 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <new>
 
 #include "crash_context.hpp"
+#include "crash_file.hpp"
 #include "diag_log.hpp"
 #include "overclock.hpp"
 
@@ -38,6 +40,61 @@ inline uint64_t module_base() { return reinterpret_cast<uint64_t>(&_start); }
 // "CRASH data abort (desc 0x101) translation fault (unmapped) read addr 0x.. [guest va 0x..|host] pc+0x.. lr 0x.. (lr+0x..)
 // module 0x.. thread guest build <version> at host pc 0x.. after <s>s": symbolize with addr2line on the build's ELF at the
 // pc+/lr+ offsets.
+// Crash report file (crash_file.hpp) through the file system service itself: no stdio, no heap, no lock of ours.
+inline bool crash_write_fs(const char* path, const char* data, std::size_t n) {
+    FsFileSystem* fs = fsdevGetDeviceFileSystem("sdmc");
+    const char* p = std::strchr(path, ':');   // "sdmc:/switch/..." -> "/switch/..."
+    if (!fs || !p) return false;
+    static char full[FS_MAX_PATH];            // the service reads a whole path buffer
+    std::size_t i = 0;
+    for (++p; p[i] && i < sizeof full - 1; ++i) full[i] = p[i];
+    fsFsCreateFile(fs, full, static_cast<s64>(n), 0);   // an existing file is reused
+    FsFile f;
+    if (R_FAILED(fsFsOpenFile(fs, full, FsOpenMode_Write | FsOpenMode_Append, &f))) return false;
+    const bool ok = R_SUCCEEDED(fsFileWrite(&f, 0, data, n, FsWriteOption_Flush));
+    fsFileClose(&f);
+    return ok;
+}
+inline bool crash_readable(std::uint64_t a) {
+    MemoryInfo mi;
+    u32 page = 0;
+    return R_SUCCEEDED(svcQueryMemory(&mi, &page, a)) && (mi.perm & Perm_R) && a + 16 <= mi.addr + mi.size;
+}
+inline const char* crash_thread() {
+    u64 tid = 0;
+    return R_SUCCEEDED(svcGetThreadId(&tid, CUR_THREAD_HANDLE)) ? thread_role(tid) : "unknown";
+}
+inline void crash_module(CrashInfo* c) {
+    c->module = module_base();
+    MemoryInfo mi;
+    u32 page = 0;
+    c->module_size = R_SUCCEEDED(svcQueryMemory(&mi, &page, c->module)) ? mi.addr + mi.size - c->module : 0;
+    c->readable = &crash_readable;
+    c->thread = crash_thread();
+}
+inline void crash_file_exception(const ThreadExceptionDump* d) {
+    std::uint64_t r[33];
+    for (int i = 0; i < 29; ++i) r[i] = d->cpu_gprs[i].x;
+    r[29] = d->fp.x; r[30] = d->lr.x; r[31] = d->sp.x; r[32] = d->pc.x;
+    CrashInfo c;
+    c.reason = exception_name(d->error_desc);
+    c.regs = r;
+    c.nregs = 33;
+    c.fault_addr = d->far.x;
+    c.esr = d->esr;
+    c.pc = d->pc.x; c.lr = d->lr.x; c.fp = d->fp.x;
+    crash_module(&c);
+    crash_file_write(c);
+}
+inline void crash_file_abort(const char* reason) {
+    CrashInfo c;
+    c.reason = reason;
+    c.pc = reinterpret_cast<std::uint64_t>(__builtin_return_address(0));
+    c.lr = c.pc;
+    c.fp = reinterpret_cast<std::uint64_t>(__builtin_frame_address(0));
+    crash_module(&c);
+    crash_file_write(c);
+}
 inline void note_exception(const ThreadExceptionDump* d) {
     const uint64_t base = module_base();
     const uint64_t pc = d->pc.x, lr = d->lr.x, far = d->far.x;
@@ -60,8 +117,8 @@ inline void note_exception(const ThreadExceptionDump* d) {
 // Call once at start, after diag_crash_register().
 inline void install_crash_hooks() {
     // rc10.1: the clocks go back to the official stock on abort too (a clkrst rate outlives the process otherwise).
-    std::signal(SIGABRT, [](int) { diag_crash("abort (SIGABRT)"); overclock_emergency_restore("abort"); std::_Exit(134); });
-    std::set_new_handler([] { diag_crash("out of memory (operator new)"); std::abort(); });
+    std::signal(SIGABRT, [](int) { crash_file_abort("abort (SIGABRT)"); diag_crash("abort (SIGABRT)"); overclock_emergency_restore("abort"); std::_Exit(134); });
+    std::set_new_handler([] { crash_file_abort("out of memory (operator new)"); diag_crash("out of memory (operator new)"); std::abort(); });
 }
 }  // namespace ngb::platform
 
@@ -69,6 +126,7 @@ inline void install_crash_hooks() {
     alignas(16) u8 __nx_exception_stack[0x4000];                                         \
     u64 __nx_exception_stack_size = sizeof(__nx_exception_stack);                        \
     extern "C" void __libnx_exception_handler(ThreadExceptionDump* d) {                  \
-        ngb::platform::note_exception(d);                                                \
+        ngb::platform::crash_file_exception(d);   /* first: no heap, no lock */          \
         ngb::platform::overclock_emergency_restore("crash");                             \
+        ngb::platform::note_exception(d);         /* last: may allocate */               \
     }

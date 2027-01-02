@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Settings > Experiments > "Export logs": one text file to send after a test run, <root>/ngb-logs-<stamp>.txt, holding
-// the newest logs/diag-NNN.txt, boot-ui.log, boot-stage.txt, boot.log, ngb-env.txt and the self-test chain's selftest/selftest.log
+// the newest logs/diag-NNN.txt with its events-NNN.txt and crash-NNN.txt, boot-ui.log, boot-stage.txt, boot.log, ngb-env.txt and the self-test chain's selftest/selftest.log
 // and selftest/state.txt, and the Lab checks' logs/dkreplay.log and logs/dkprobe.log (numbers and results only; "(not found)" when no chain has run), each under its own header.
 // Only those files: they hold our own counters and log text (no game data). As a second guard every run of 32 or more
 // hex digits (the length of a console key) is replaced by "[hex removed]", NUL bytes are dropped, and the bundle is
@@ -8,6 +8,8 @@
 // within kLogBundleCap. The write is atomic (atomic_save.hpp).
 #pragma once
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <cstdint>
 #include <dirent.h>
 #include <string>
@@ -118,6 +120,13 @@ inline bool export_logs(IFileOps& fs, const std::string& root, const std::string
     };
     const std::string diag = newest_diag(list_dir_names(root + "/logs"));
     add(diag.empty() ? std::string("logs/diag-NNN.txt") : "logs/" + diag, diag.empty() ? std::string() : root + "/logs/" + diag);
+    if (diag.size() > 9) {   // the same run's event log and crash report, and the crash of the run before it
+        const std::string nnn = diag.substr(5, diag.size() - 9);
+        char prev[32];
+        std::snprintf(prev, sizeof prev, "%03ld", std::strtol(nnn.c_str(), nullptr, 10) - 1);
+        for (const std::string& n : {"events-" + nnn, "crash-" + nnn, "crash-" + std::string(prev)})
+            if (fs.exists(root + "/logs/" + n + ".txt")) add("logs/" + n + ".txt", root + "/logs/" + n + ".txt");
+    }
     for (const char* n : {"boot-ui.log", "boot-stage.txt", "boot.log", "ngb-env.txt", "selftest/selftest.log", "selftest/state.txt", "logs/dkreplay.log", "logs/dkprobe.log"}) add(n, root + "/" + n);
     const std::string text = bundle_logs_text(title, parts);
     const std::string path = root + "/ngb-logs-" + stamp + ".txt";

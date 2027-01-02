@@ -27,6 +27,8 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include "vblank.hpp"  // ADR 0040: --realtime
+#include "diag_event.hpp"      // NGB_HOST_DIAG_EVENTS
+#include "diag_session.hpp"
 #include "load_timeline.hpp"  // --load-tl (LOAD_TL)
 #include "io_model_vfs.hpp"  // --io-model / NGB_HOST_IO_MODEL, NGB_HOST_IO_TRACE
 #ifdef NGB_HOST_PGRAPH
@@ -1225,7 +1227,23 @@ int main(int argc, char** argv) {
             }
         });
     }
+    // NGB_HOST_DIAG_EVENTS=<folder>: the console's event log and its writer thread (src/platform/diag_session.hpp), in
+    // <folder>/logs. For the cost and identity gates with logging on; never inside a git checkout.
+    static ngb::platform::DiagLog ev_diag;
+    static ngb::platform::LogSession ev_session(ev_diag);
+    static ngb::platform::LogFlusher ev_flusher(ev_session);
+    if (const char* ed = std::getenv("NGB_HOST_DIAG_EVENTS"); ed && *ed) {
+        if (inside_git_checkout(ed) || ev_session.open(ed).empty()) {
+            std::fprintf(stderr, "NGB_HOST_DIAG_EVENTS: cannot use %s (a git checkout or not writable)\n", ed);
+            return 2;
+        }
+        ngb::evlog::enable(true);
+        ev_flusher.start({});
+        ngb::platform::set_boot_log_target(&ev_session.boot);
+    }
     const int rc = ngb::boot::run(o, r);
+    ngb::platform::set_boot_log_target(nullptr);
+    ev_flusher.stop();
     if (tl_thread.joinable()) {
         tl_stop = true;
         tl_thread.join();

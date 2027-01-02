@@ -413,7 +413,8 @@ Step 5. Where things are on the card
   /switch/ngb-nx/saves/          game saves (TDATA and UDATA folders are made at start). Back this up.
   /switch/ngb-nx/cache/          shader and scratch cache, safe to delete (shader-recipes.bin there is the list of
                                      shaders built at the first launch: "Preparing shaders N / M", B skips it)
-  /switch/ngb-nx/logs/           diag-NNN.txt: one file per run (the last 5 runs are kept), see "How to report"
+  /switch/ngb-nx/logs/           every log of the last 6 runs (at most about 30 MiB): the one folder to send, see "How to
+                                     report". NGB_DIAG_EVENTS=0 in ngb-env.txt turns the event log off.
   /switch/ngb-nx/boot-ui.log     start-up milestones (safe to share)
   /switch/ngb-nx/boot-stage.txt  one line: the boot stage reached (safe to share)
   /switch/ngb-nx/boot.log        detailed boot log (names of files only, no game data; it can name game files)
@@ -477,18 +478,23 @@ Follow TEST-CHECKLIST.txt in this folder, then see "How to report" below.
 
 How to report
 -------------
-Easiest: open the menu (hold Minus+R), go to the Lab page, choose "Export logs" and send the ngb-logs file it names
+Best: copy the whole folder /switch/ngb-nx/logs/ from the card and send it. It has the logs of the last runs, a crash
+report if the game crashed, and no keys, saves, names or game data (it can name game files).
+Without a computer: open the menu (hold Minus+R), go to the Lab page, choose "Export logs" and send the ngb-logs file it names
 (/switch/ngb-nx/ngb-logs-<date>-<time>.txt). It holds the newest diag-NNN.txt, boot-ui.log, boot-stage.txt, boot.log
 and ngb-env.txt (counters and log text only, no keys, no game data). If the game crashed or the menu cannot be opened:
 Send these, all in /switch/ngb-nx/ on the card (and ngb-env.txt if you made one) (counters, timings and file names only, no game data):
   boot-ui.log, boot-stage.txt, boot.log and logs/diag-NNN.txt (details below).
   /switch/ngb-nx/logs/diag-NNN.txt   the run's diagnostics; send the newest one, plus the one before it after a crash.
-        What it shows: the build, firmware, application or applet mode, dock state, graphics preset and overclock
+  /switch/ngb-nx/logs/events-NNN.txt   the same run as a timeline: changes, first occurrences of problems, incidents.
+  /switch/ngb-nx/logs/crash-NNN.txt    only after a crash: registers, call chain, the last events.
+  /switch/ngb-nx/logs/ui-NNN.txt, boot-NNN.txt   boot-ui.log and boot.log of that run.
+        What diag-NNN.txt shows: the build, firmware, application or applet mode, dock state, graphics preset and overclock
         profile at the start; the memory budget; every 60 seconds and at exit the memory peaks (heap, GPU, texture
         cache bytes, peak, evictions, hit rate), the file-read stalls and a frame-time histogram per preset and
         docked/handheld (n, mean, p95, p99, max and how many frames fell in each band: under 16.7, 20, 25, 33.3, 40,
         50 ms and 50 ms or more). A line starting with CRASH says why the run ended and after how many seconds.
-        Files named diag-NNN.old.txt are the older half of a run that went past 1 MiB; send those too.
+        Files named diag-NNN.old.txt are the older half of a run that went past 2 MiB; send those too.
   /switch/ngb-nx/boot-stage.txt, boot.log   the stage reached, and the detailed boot log: send them with boot-ui.log.
   /switch/ngb-nx/boot-ui.log         start-up milestones (what started, in what order, and where it stopped). Send it
         whenever the boot screen stays on one step for more than 60 seconds, and say which step it was.
