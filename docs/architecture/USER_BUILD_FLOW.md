@@ -228,11 +228,15 @@ stored bytes, seconds, encoder). The encoder is the first one found of: Python 3
 must already exist). Level 19 is slow to encode. The founder's disc took the time given in ADR 0020 on an M1 with 8
 threads. The mode stays opt-in, and `copy` stays the default, until the decoder's cost is measured on the console.
 
+Both manifests record `repo_commit` (full SHA of this repository, null outside a git checkout) and `repo_dirty` (true when
+the tree had local changes). The console package's manifest (`ngb install` / `ngb package`) omits the XBE SHA-256 on
+purpose, because it identifies the player's disc; `ngb build`'s `dist/MANIFEST.json` records it as `input_sha256`.
+
 It builds `<out>/dist/` atomically, laid out per [PLATFORM_LAYER.md](PLATFORM_LAYER.md) §4:
 
 ```
 dist/
-  MANIFEST.json            sizes, .nro SHA-256, input SHA-256, toolkit commit, warnings
+  MANIFEST.json            sizes, .nro SHA-256, input SHA-256, toolkit commit, repo commit, warnings
   README.txt               where to copy it; do not share it
   sd/                      copy the CONTENTS of this folder to the SD card root
     switch/ngb-nx/
