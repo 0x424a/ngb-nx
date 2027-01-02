@@ -7,6 +7,7 @@
 // routines are not run (reported loudly).
 // Layouts: FILE_* information classes per nxdk lib/xboxkrnl/xboxkrnl.h (CC0-1.0) offsets, written out here.
 #include "../platform/prof_hooks.hpp"
+#include "../platform/diag_event.hpp"
 #include <sys/stat.h>
 #include <time.h>
 
@@ -228,6 +229,25 @@ NTSTATUS from_vfs(VfsError e) {
 
 int64_t steady_ns_io() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// Event log (diag_event.hpp): a file by its path inside the game folder. Writable drives hold saves, whose names are the
+// player's: only the kind is named.
+constexpr int64_t kSlowIoNs = 100'000'000;
+std::string log_name(const std::string& path, bool writable) {
+    if (writable) return "(save or cache file)";
+    const size_t g = path.rfind("/game/");
+    return g == std::string::npos ? path : path.substr(g + 6);
+}
+void log_read(const std::string& host_path, bool writable, uint64_t off, uint32_t want, uint32_t got, VfsError e, int64_t ns) {
+    const bool bad = e != VfsError::Ok || got < want, slow = ns >= kSlowIoNs;
+    if ((!bad && !slow) || !evlog::on()) return;
+    const std::string n = log_name(host_path, writable);
+    if (bad)
+        evlog::limited(evlog::Area::Io, evlog::key_of(n.c_str()), "read %s: %s offset=%llu size=%u got=%u ms=%.1f %s",
+                       e != VfsError::Ok ? "failed" : "short", n.c_str(), (unsigned long long)off, want, got, ns / 1e6,
+                       e != VfsError::Ok ? to_string(e) : "");
+    else evlog::limited(evlog::Area::Io, 1, "slow read: %s offset=%llu size=%u ms=%.1f", n.c_str(), (unsigned long long)off, want, ns / 1e6);
 }
 
 char lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
@@ -611,9 +631,15 @@ NTSTATUS Kernel::create_file(uint32_t handle_va, uint32_t access, uint32_t oa_va
         int64_t t_resolved = 0, t_statted = 0, t_opened = 0;  // phase ends reached (0 = returned before)
         uint64_t lists = 0, list_ns = 0;
         bool writable = false, ok = false;
+        const std::string* name = nullptr;   // once read; for the event log
         ~OpenTimer() {
             const int64_t t1 = steady_ns_io();
             const auto ns = static_cast<uint64_t>(t1 - t0);
+            // A name the game only probes for fails too: the first ones of each are logged, the count says how often.
+            if (evlog::on() && name && (!ok || t1 - t0 >= kSlowIoNs)) {
+                const std::string n = writable ? log_name(*name, true) : *name;
+                evlog::limited(evlog::Area::Io, ok ? 2 : evlog::key_of(n.c_str()), "%s: %s ms=%.1f", ok ? "slow open" : "open failed", n.c_str(), (t1 - t0) / 1e6);
+            }
             // Phase split: each phase ends where the next starts; a return inside a phase ends it at t1.
             const int64_t r_end = t_resolved ? t_resolved : t1;
             const int64_t s_end = t_statted ? t_statted : t1;
@@ -636,6 +662,7 @@ NTSTATUS Kernel::create_file(uint32_t handle_va, uint32_t access, uint32_t oa_va
     std::string name;
     NTSTATUS err;
     if (!object_name(oa_va, name, err)) return err;
+    open_timer.name = &name;
     if (diag.wants(Sev::Debug)) diag.debug(std::string(who) + ": '" + name + "' disposition " + std::to_string(disposition));
     Resolved r = FileOps::resolve(*this, name, who);
     open_timer.lists = r.lists;
@@ -804,6 +831,8 @@ NTSTATUS Kernel::NtReadFile(uint32_t h, uint32_t event, uint32_t apc, uint32_t a
         ngb::prof::GuestScope zone(ngb::prof::kIo);
         io_slow(cfg.io_slow_us);
         const VfsError e = vfs.read(f->fd, off, dst, len, got);
+        log_read(f->host_path, f->writable_drive, off, static_cast<uint32_t>(std::min<uint64_t>(len, size - off)), got, e,
+                 std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count());
         io_record(*f, off, len, got,
                   std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(),
                   io_cpu_now() - c0, 'S');
@@ -837,6 +866,8 @@ NTSTATUS Kernel::NtWriteFile(uint32_t h, uint32_t event, uint32_t apc, uint32_t,
     if (len && !src) return st::ACCESS_VIOLATION;
     uint32_t put = 0;
     const VfsError e = vfs.write(f->fd, off, src, len, put);
+    if (e != VfsError::Ok || put < len)
+        evlog::limited(evlog::Area::Io, 3, "write failed or short: %s size=%u put=%u %s", log_name(f->host_path, true).c_str(), len, put, to_string(e));
     if (e != VfsError::Ok) return from_vfs(e);
     f->pos = off + put;
     {
@@ -1976,6 +2007,10 @@ void Kernel::complete_async_one() {
     if (io_->trace)
         std::fprintf(io_->trace, "C %llu %u %lld %lld %u %lld\n", (unsigned long long)(sched.interrupt_time() * 100),
                      r->trace_id, (long long)waited, (long long)r->work_ns, r->got, (long long)cpu);
+    if (!r->cancelled && evlog::on() && (r->err != VfsError::Ok || r->got < r->want || std::max(waited, r->work_ns) >= kSlowIoNs))
+        if (Object* fo = ob.get(r->file_body))
+            if (const auto* fs = static_cast<const FileState*>(fo->ext.get()))
+                log_read(fs->host_path, fs->writable_drive, r->off, r->want, r->got, r->err, std::max(waited, r->work_ns));
     NTSTATUS status = st::SUCCESS;
     uint32_t got = 0;
     if (r->cancelled) {

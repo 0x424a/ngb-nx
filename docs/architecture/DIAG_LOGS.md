@@ -34,6 +34,23 @@ On by default. `NGB_DIAG_EVENTS=0` in `ngb-env.txt` turns off the event log and 
 - Never in a log: keys, serial numbers, account or user names, EEPROM or save contents, game data. Settings go through
   `redacted_settings`; `ngb-env.txt` keys are named without their values.
 
+## Reading the 10 s lines
+
+- `SUM`: flips (game frames), presents and repeats, `SPIKE` count, render scale and the GPU time its governor aims at, then
+  `p50/p95/max` in ms per new game frame for: the frame, CPU time of the game thread and of the render thread, GPU time,
+  `present_wait` (the game thread held for the display clock) and `render_wait` (held for the render thread).
+- `limited cpu= gpu= present= other=` counts game frames by what limited them, first match wins (`src/platform/frame_split.hpp`):
+  present = `present_wait` is 10 % of the frame or more, so nothing was too slow; then the larger of the busiest of the two threads' CPU
+  time and the GPU time, when it fills half the frame or more; else other (file reads, compiles, locks, the system).
+  The CPU time of the game thread includes the pusher when it runs synchronously. A `SPIKE` line has the same values for one game
+  frame of 50 ms or more, at most 8 per 10 s.
+- `SUM_AUDIO`, `SUM_GFX`, `SUM_IO`, `SUM_CALL`: differences since the line before. `SUM_MEM`: free memory now and the lowest so far; the
+  GPU's memory comes from the C heap, so `heap_free` is the number that runs out.
+- `THREADS`: preferred core, allowed cores and priority of each main thread, at the start and when one changes.
+- `DK_PERF` (in `diag-NNN.txt`, deko3d): GPU time per draw class with the scale and the governor's target. One frame in 8 carries
+  the timestamps (five command words each, no wait, no flush); `marked_ms - plain_ms` is their cost on the console's GPU.
+  `NGB_DK_PERF=0` turns only this off, `=1` times every frame.
+
 ## What can still be lost
 
 - A crash or a hang: nothing from the event ring (the report reads it from memory, and the flusher keeps running in a hang). Up to 3 s of

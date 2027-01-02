@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../platform/prof_hooks.hpp"
+#include "../platform/diag_event.hpp"
 #include "kelvin.hpp"
 
 #include "hash.hpp"
@@ -1263,6 +1264,10 @@ NvTexStage Kelvin::texture_stage(int i, unsigned mode) {
     }
     if (!tex) {
         ++st_.texture_failures;
+        evlog::limited(evlog::Area::Gfx, 0x100000000ull | fmt << 24 | static_cast<std::uint32_t>(w & 0xFFF) << 12 | static_cast<std::uint32_t>(h & 0xFFF),
+                       "texture not usable: %s fmt=0x%02x size=%dx%d pitch=%d levels=%d stage=%d",
+                       !info.known ? "unknown format" : !bytes ? "bad size" : !src ? "unmapped address" : "decode failed",
+                       static_cast<unsigned>(fmt), w, h, static_cast<int>(pitch), nlev, i);
         if (!info.known) {
             ++st_.unsupported_features;
             if (unknown_tex_fmt_[fmt & 0xFF]++ == 0 && log_) {

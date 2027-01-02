@@ -93,6 +93,7 @@
 #include "atomic_save.hpp"   // platform::prepare_root (RC16.1)
 #include "slot_restore.hpp"  // stdout/stderr back after a console screen (RC16.1)
 #include <sys/iosupport.h>
+#include "frame_split.hpp"
 #include "background_thread.hpp"   // threads without std::thread::detach (ENOSYS on the console)
 #include "perf_backend.hpp"
 #include "perf_config.hpp"
@@ -123,6 +124,7 @@
 #include "vk_renderer.hpp"
 #endif
 
+extern "C" char *fake_heap_start, *fake_heap_end;   // libnx: the C heap given to the process
 NGB_CLOCK_CRASH_GUARD()  // crash path: stock clocks back if the opt-in overclock was on
 
 namespace {
@@ -142,6 +144,38 @@ platform::CorePlan choose_cores() {
     if (R_FAILED(svcGetInfo(&avail, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0))) avail = 0;   // unknown: do not pin
     g_core_avail = avail;
     return platform::plan_cores(avail, want);
+}
+
+// Where the main threads sit, for the log: each notes itself once from its start hook; thread_seats() asks the kernel for the
+// preferred core, the allowed cores and the priority, and returns text only for what changed since its last call.
+struct ThreadSeat {
+    const char* name;
+    std::atomic<Handle> h{INVALID_HANDLE};
+    s32 core = -99, prio = -1;
+    u64 mask = 0;
+    explicit ThreadSeat(const char* n) : name(n) {}
+};
+enum Seat { kSeatGuest, kSeatRender, kSeatRecord, kSeatPusher, kSeatPresenter, kSeatMixer, kSeatVoices, kSeatIo, kSeatCompile, kSeatCompileUrgent, kSeatLog, kSeats };
+ThreadSeat g_seats[kSeats] = {ThreadSeat("guest"), ThreadSeat("render"), ThreadSeat("record"), ThreadSeat("pusher"), ThreadSeat("presenter"),
+                              ThreadSeat("audio_mixer"), ThreadSeat("audio_voices"), ThreadSeat("io"), ThreadSeat("compile"),
+                              ThreadSeat("compile_urgent"), ThreadSeat("log")};
+void note_seat(Seat s) { g_seats[s].h.store(threadGetCurHandle(), std::memory_order_release); }
+std::string thread_seats() {   // main thread only
+    std::string out;
+    for (ThreadSeat& t : g_seats) {
+        const Handle h = t.h.load(std::memory_order_acquire);
+        s32 core = -99, prio = -1;
+        u64 mask = 0;
+        if (h == INVALID_HANDLE || R_FAILED(svcGetThreadCoreMask(&core, &mask, h)) || R_FAILED(svcGetThreadPriority(&prio, h))) continue;
+        if (core == t.core && mask == t.mask && prio == t.prio) continue;
+        t.core = core;
+        t.mask = mask;
+        t.prio = prio;
+        char b[96];
+        std::snprintf(b, sizeof b, " %s=core%d/mask0x%llx/prio0x%02x", t.name, (int)core, (unsigned long long)mask, (unsigned)prio);
+        out += b;
+    }
+    return out;
 }
 
 // ASYNC-2: the render thread and the async pusher never run on the guest's core. Pinned to `core` when it is not the
@@ -170,6 +204,7 @@ Result pin_current_thread(platform::ThreadRole r) {
 // I/O worker (ADR 0030 (h)/(m), src/kshim/io_worker.hpp): overlapped reads and zpack read-ahead, on the presenter's
 // core below audio and the presenter (platform::io_core, kIoThreadPriority). The kernel starts it on first use.
 void pin_io_worker() {
+    note_seat(kSeatIo);
     const int core = platform::io_core(g_cores);
     if (core >= 0) svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
     svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kIoThreadPriority);
@@ -177,6 +212,7 @@ void pin_io_worker() {
 
 // ADR 0046: the voice processor's thread runs next to the mixer, on the audio core at the audio priority.
 void pin_apu_vp() {
+    note_seat(kSeatVoices);
     const int core = platform::audio_core(g_cores);
     if (core >= 0) svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
     svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kAudioThreadPriority);
@@ -185,6 +221,7 @@ void pin_apu_vp() {
 #if NGB_HAVE_PGRAPH_VK
 // Pipeline compile worker (VkNvRenderer): the I/O worker's core, one priority step below it (kCompileThreadPriority).
 void pin_compile_worker() {
+    note_seat(kSeatCompile);
     const int core = platform::io_core(g_cores);
     if (core >= 0) svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
     // rc11 P1: the worker carries the background builds (specialised pipelines, prewarm, cache saves) below the urgent
@@ -195,6 +232,7 @@ void pin_compile_worker() {
     svcSetThreadPriority(CUR_THREAD_HANDLE, urgent ? platform::kCompileBackgroundPriority : platform::kCompileThreadPriority);
 }
 void pin_urgent_compile() {
+    note_seat(kSeatCompileUrgent);
     const int core = platform::io_core(g_cores);
     if (core >= 0) svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
     svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kCompileThreadPriority);
@@ -261,6 +299,7 @@ struct GameAudio {
         o.timeline_seconds = 0;
         o.apply(dev::ApuAbFlags::from_env());   // NGB_APU_SCALAR / NGB_APU_BINS (ngb-env.txt), default off
         o.on_thread_start = [] {
+            note_seat(kSeatMixer);
             const int core = platform::audio_core(g_cores);
             if (core >= 0) svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
             svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kAudioThreadPriority);
@@ -342,11 +381,19 @@ struct GameAudio {
         return platform::DeviceQueueMonitor::format(out.device_stats());
     }
     // The APU_RT diagnostics line (RC12 spec 4.3): the two audio threads' timing since the previous block.
-    std::string rt_line() const {
+    // The voice thread's maxima are taken by reading them: the 10 s summary takes them too, so they are merged here.
+    unsigned long long vp_seen[4] = {};
+    void take_vp(unsigned long long* v) {
+        ngb_boot_apu_vp_diag(v);
+        vp_seen[0] += v[0];
+        for (int i = 1; i < 4; ++i) vp_seen[i] = std::max(vp_seen[i], v[i]);
+    }
+    std::string rt_line() {
         if (!engine) return platform::format_apu_rt(platform::ApuRtCounters{});
         const auto st = engine->stats();
         unsigned long long v[4] = {};
-        ngb_boot_apu_vp_diag(v);
+        take_vp(v);
+        for (int i = 0; i < 4; ++i) v[i] = vp_seen[i], vp_seen[i] = 0;
         platform::ApuRtCounters c;
         c.valid = true;
         c.vp_iters = v[0]; c.vp_late_max_ns = v[1]; c.vp_lock_wait_max_ns = v[2]; c.vp_chunk_max_ns = v[3];
@@ -393,6 +440,7 @@ struct BootJob {
 
 void boot_thread_main(void* arg) {
     BootJob* j = static_cast<BootJob*>(arg);
+    note_seat(kSeatGuest);
     u64 tid = 0;
     if (R_SUCCEEDED(svcGetThreadId(&tid, CUR_THREAD_HANDLE))) platform::crash_context().guest_tid.store(tid);
     j->rc = ngb_boot_runtime_init(j->argv0.c_str(), j->status, sizeof j->status);
@@ -733,9 +781,20 @@ mem::BudgetPlan plan_memory(std::string* how) {
            " applied=targets,textures advisory=rings,zpack";
     return p;
 }
+// The C heap (all of it is given to the process at start, so the kernel's "used" number hardly moves): bytes never handed to
+// malloc yet plus the free ones inside. GPU memory comes from this heap too.
+std::atomic<u64> g_heap_free{0}, g_heap_free_low{UINT64_MAX};
 void sample_memory() {
     const struct mallinfo mi = mallinfo();
     mem::ledger().set(mem::Sub::Heap, static_cast<uint64_t>(mi.uordblks));
+    const u64 size = static_cast<u64>(fake_heap_end - fake_heap_start), arena = static_cast<u64>(mi.arena);
+    const u64 left = (size > arena ? size - arena : 0) + static_cast<u64>(mi.fordblks);
+    g_heap_free.store(left, std::memory_order_relaxed);
+    if (left < g_heap_free_low.load(std::memory_order_relaxed)) g_heap_free_low.store(left, std::memory_order_relaxed);
+}
+u64 total_memory() {
+    u64 t = 0;
+    return R_SUCCEEDED(svcGetInfo(&t, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)) ? t : 0;
 }
 u64 used_memory() {
     u64 used = 0;
@@ -782,6 +841,7 @@ boot::GameFrames* start_renderer(sw::DisplayStack& display, const std::function<
             if (g_selftest) g_selftest->on_flip(flip, static_cast<std::int64_t>(now_ms()), rd);
         };
     o.on_render_thread = [] {
+        note_seat(kSeatRender);
         pin_off_guest(g_cores.ideal(platform::ThreadRole::Render));
         g_render_thread.store(threadGetCurHandle(), std::memory_order_release);   // CPU time for the frame-time readout
         u64 tid = 0;
@@ -798,6 +858,7 @@ boot::GameFrames* start_renderer(sw::DisplayStack& display, const std::function<
         ms("RENDER_SPLIT", "on=0 reason=cores");
     }
     o.on_record_thread = [] {
+        note_seat(kSeatRecord);
         pin_off_guest(platform::record_core(g_cores));
         svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kRecordThreadPriority);
     };
@@ -1223,6 +1284,7 @@ int main(int argc, char** argv) {
         // render and pusher threads fill core 1, the presenter, audio, I/O and compile threads share core 2. The other cores
         // stay allowed: with the guest in an endless loop (the case the logs are for) the kernel can still run it elsewhere.
         h.on_start = [] {
+            note_seat(kSeatLog);
             svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kLogThreadPriority);
             u64 mask = 0;
             const int core = g_cores.ideal(platform::ThreadRole::Guest);
@@ -1295,6 +1357,7 @@ int main(int argc, char** argv) {
     // NV2A pusher thread (ADR 0033; the default since ASYNC-2, ADR 0041 amendment 3; NGB_PUSHER=sync turns it off):
     // the render core (never the guest's, platform::pusher_core), priority 0x2C, one above the renderer.
     ngb_boot_set_pusher_thread_hook([](void*) {
+        note_seat(kSeatPusher);
         pin_off_guest(pusher_core_now());
         svcSetThreadPriority(CUR_THREAD_HANDLE, platform::kPusherThreadPriority);
     }, nullptr);
@@ -2282,7 +2345,14 @@ int main(int argc, char** argv) {
                            present::mode_name(pres->mode()) + " preset=" + preset_label + " overclock=" + oc_name() + " renderer=" +
                            frames.gpu_backend_name() + " backend=" + pres->backend_name() + " relaunch=" + std::to_string(relaunches) +
                            " events=" + (evlog::on() ? "on" : "off") + " env_keys=" + (env_file.keys.empty() ? std::string("none") : env_file.keys));
-        logs.events.append("SESSION " + budget_how + " used_mib=" + std::to_string(used_memory() >> 20));
+        sample_memory();
+        logs.events.append("SESSION " + budget_how + " total_mib=" + std::to_string(total_memory() >> 20) + " used_mib=" +
+                           std::to_string(used_memory() >> 20) + " heap_free_mib=" + std::to_string(g_heap_free.load() >> 20));
+        {
+            char cm[64];
+            std::snprintf(cm, sizeof cm, "SESSION core_mask=0x%llx threads", (unsigned long long)g_core_avail);
+            logs.events.append(cm + thread_seats());   // threads that start later come in THREADS lines
+        }
         logs.events.append(platform::redacted_settings(settings::to_toml(session.applied())));
         log_flusher.request();
     }
@@ -2363,6 +2433,7 @@ int main(int argc, char** argv) {
                                 " cpu=thread-ticks");
     present::WorkMeter work;
     const Handle main_thread = threadGetCurHandle();
+    note_seat(kSeatPresenter);
     std::vector<std::int64_t> cpu_now(3);
     std::uint64_t stats_mark = 0;
     // The game's own frame rate (guest flips per wall second), apart from the presenter's: fed once a second by
@@ -2415,6 +2486,17 @@ int main(int argc, char** argv) {
         unsigned long long total = 0, unique = 0, dup = 0, dup_run = 0, dup_run_max = 0, runs_ge3 = 0;
         unsigned long long skipped = 0;   // RC16 L2: repeats not presented at all (NGB_PRESENT_NEW_ONLY)
     } present_count;
+    // FRAME_SPLIT (frame_split.hpp): what limited each new game frame. Cumulative counters, as differences between two frames the
+    // renderer finished; a menu or HOME pause in between starts over.
+    struct FrameAcc {
+        bool have = false;
+        double ms = 0, guest = -1, render = -1, gpu = 0, vblank = 0, rwait = 0, io = 0;
+        unsigned long long flips = 0, compiles = 0, uploads = 0, targets = 0;
+    } facc;
+    static platform::FrameSplit frame_split;
+    unsigned spike_events = 0;   // SPIKE events in this 10 s period
+    constexpr unsigned kSpikeEvents = 8;
+    unsigned long long spikes = 0;
     auto hitch_frame = [&](double ms) {
         const boot::GameFrames::PipeCounters pc = frames.pipe_counters();
         const boot::GameFrames::TexCounters tc = frames.tex_counters();
@@ -2448,6 +2530,42 @@ int main(int argc, char** argv) {
         hitch.busy_ms = busy_now;
         hitch.flip_wait_ms = fw_now;
         hitch.vblank_wait_ms = vw_now;
+        facc.ms += ms;
+        if (ngb_boot_parked()) facc.have = false;
+        else if (!facc.have || rph.flips != facc.flips) {
+            FrameAcc now;
+            now.have = true;
+            now.guest = cpu_now[0] >= 0 ? cpu_now[0] / 1e6 : -1;
+            now.render = cpu_now[1] >= 0 ? cpu_now[1] / 1e6 : -1;
+            now.gpu = gpu_now;
+            now.vblank = vw_now;
+            now.rwait = fw_now + rph.full_wait_us / 1e3 + hitch.split_ms;
+            now.io = io_now;
+            now.flips = rph.flips;
+            now.compiles = pc.built + pc.uber_built + pc.sync_compiles;
+            now.uploads = tc.misses;
+            now.targets = rph.targets_created;
+            if (facc.have) {
+                platform::FrameParts p;
+                p.ms = facc.ms;
+                p.guest_cpu = now.guest >= 0 && facc.guest >= 0 ? now.guest - facc.guest : -1;
+                p.render_cpu = now.render >= 0 && facc.render >= 0 ? now.render - facc.render : -1;
+                p.gpu = now.gpu - facc.gpu;
+                p.present_wait = now.vblank - facc.vblank;
+                p.render_wait = now.rwait - facc.rwait;
+                const platform::FrameLimit l = frame_split.add(p);
+                if (p.ms >= 50.0) {
+                    ++spikes;
+                    if (spike_events++ < kSpikeEvents)
+                        evlog::note(evlog::Area::Gfx, "SPIKE ms=%.1f limited=%s guest_cpu=%.1f render_cpu=%.1f gpu=%.1f present_wait=%.1f "
+                                    "render_wait=%.1f io=%.1f compiles=%llu uploads=%llu targets=%llu scale=%.3f", p.ms, platform::to_string(l),
+                                    p.guest_cpu, p.render_cpu, p.gpu, p.present_wait, p.render_wait, now.io - facc.io,
+                                    now.compiles - facc.compiles, now.uploads - facc.uploads, now.targets - facc.targets,
+                                    frames.quality_requested().scale);
+                }
+            }
+            facc = now;
+        }
         // GPU_SPIKES attribution (docs/perf/GPU_SPIKES.md): what the GPU frame held, as deltas since the previous presented frame.
         const unsigned long long d_shadow = rph.shadow_stages - hitch.shadow, d_blend = rph.blended_draws - hitch.blended,
                                  d_uber = pc.uber_draws - hitch.uber_draws;
@@ -2509,6 +2627,93 @@ int main(int argc, char** argv) {
             spike_fields(f, sizeof f);
             diag_note(std::string(b) + f);
         }
+    };
+    // The event log's 10 s summary: what moved since the last one (counts are differences, except where a word says otherwise).
+    struct SumPrev {
+        unsigned long long flips = 0, presents = 0, dup = 0, underruns = 0, starts = 0, clipped = 0, unsupported = 0, dry = 0, dropped = 0, lost = 0,
+                           ring_stale = 0, reads = 0, bytes = 0, blocked_ns = 0, opens = 0, uploads = 0, built = 0, sync = 0, skipped = 0, flip_to = 0,
+                           spikes = 0, t = 0;
+    } sp;
+    u64 sum_next = last + 10000;
+    u64 used_low = UINT64_MAX;   // smallest total - used so far
+    unsigned long long guest_high = 0;
+    auto summary = [&]() {
+        auto d = [](unsigned long long now, unsigned long long& prev) {
+            const unsigned long long x = now >= prev ? now - prev : 0;
+            prev = now;
+            return x;
+        };
+        char b[640];
+        const u64 t = now_ms();
+        const boot::GameFrames::PipeCounters pc = frames.pipe_counters();
+        const boot::GameFrames::TexCounters tc = frames.tex_counters();
+        unsigned long long lc[NGB_BOOT_LIVE_COUNTERS] = {};
+        ngb_boot_live_counters(lc, NGB_BOOT_LIVE_COUNTERS);
+        std::snprintf(b, sizeof b, "SUM t=%.0f over_s=%.1f parked=%d flips=%llu presents=%llu repeats=%llu spikes=%llu scale=%.3f governor=%s target_ms=%.1f | ",
+                      (t - diag_t0) / 1000.0, (t - (sp.t ? sp.t : diag_t0)) / 1000.0, ngb_boot_parked(), d(lc[6], sp.flips),
+                      d(present_count.total, sp.presents), d(present_count.dup, sp.dup), d(spikes, sp.spikes),
+                      dyn_res_on ? dyn_res.scale() : quality_base.scale, dyn_res_on ? "on" : "off", dyn_res_on ? dyn_res.budget_ms() : 0.0);
+        sp.t = t;
+        spike_events = 0;
+        logs.events.append(b + frame_split.take());
+        pgraph::PgraphTap::Counters tap_c;
+        if (pgraph::PgraphTap* tap = frames.tap()) tap_c = tap->counters();
+        unsigned long long io[NGB_BOOT_IO_LIVE] = {};
+        ngb_boot_io_live(io);
+        unsigned long long ic[3] = {};
+        ngb_boot_icall_counts(ic);
+        std::snprintf(b, sizeof b, "SUM_GFX uploads=%llu pipelines=%llu sync_compiles=%llu skipped_draws=%llu compile_queue=%llu flip_timeouts=%llu tex_mb=%.1f "
+                      "| SUM_IO opens=%llu reads=%llu kib=%llu blocked_ms=%.1f | SUM_CALL missing=%llu not_code=%llu stubs=%llu (since start)",
+                      d(tc.misses, sp.uploads), d(pc.built + pc.uber_built, sp.built), d(pc.sync_compiles, sp.sync), d(pc.skipped_draws, sp.skipped),
+                      (unsigned long long)pc.queued, d(tap_c.flip_timeouts, sp.flip_to), tc.bytes / 1048576.0, d(io[0], sp.opens), d(io[3], sp.reads),
+                      d(io[5], sp.bytes) / 1024, d(io[4], sp.blocked_ns) / 1e6, ic[0], ic[1], ic[2]);
+        logs.events.append(b);
+        if (audio.engine) {
+            const auto ps = audio.pacer.stats();
+            const auto st = audio.engine->stats();
+            const auto dv = audio.out.device_stats();
+            unsigned long long vp[4] = {}, fd[13] = {};
+            audio.take_vp(vp);
+            ngb_boot_apu_feed(fd);
+            const std::uint64_t low = audio.pacer.take_fill_low();
+            std::snprintf(b, sizeof b, "SUM_AUDIO underruns=%llu restarts=%llu fill_low_ms=%.1f device_dry=%llu clipped=%llu unsupported=%llu ring_stale=%llu "
+                          "voices_lost=%llu dropped=%llu late_max_ms=%.1f lock_max_ms=%.1f chunk_max_ms=%.1f",
+                          d(ps.underruns, sp.underruns), d(ps.starts, sp.starts), low == UINT64_MAX ? -1.0 : low / 48.0, d(dv.dry_polls, sp.dry),
+                          d(st.clipped_samples, sp.clipped), d(st.unsupported, sp.unsupported), d(fd[3], sp.ring_stale), d(fd[9] + fd[10] + fd[11], sp.lost),
+                          d(audio.sink.dropped(), sp.dropped), vp[1] / 1e6, vp[2] / 1e6, vp[3] / 1e6);
+            logs.events.append(b);
+        }
+        unsigned long long gc = 0, gb = 0;
+        ngb_boot_guest_memory(&gc, &gb);
+        guest_high = std::max(guest_high, gc);
+        const u64 tot = total_memory(), used = used_memory();
+        if (tot > used) used_low = std::min(used_low, tot - used);
+        const double M = 1048576.0;
+        using mem::Sub;
+        const mem::MemLedger& ml = mem::ledger();
+        std::snprintf(b, sizeof b, "SUM_MEM heap_free_mib=%.1f low=%.1f process_free_mib=%.1f low=%.1f gpu_mib=%.1f (targets=%.1f textures=%.1f rings=%.1f device_peak=%.1f) "
+                      "guest_mib=%.1f high=%.1f budget=%.1f", g_heap_free.load() / M, g_heap_free_low.load() == UINT64_MAX ? -1.0 : g_heap_free_low.load() / M,
+                      (tot > used ? tot - used : 0) / M, used_low == UINT64_MAX ? -1.0 : used_low / M,
+                      (ml.current(Sub::Targets) + ml.current(Sub::Textures) + ml.current(Sub::Rings)) / M, ml.current(Sub::Targets) / M,
+                      ml.current(Sub::Textures) / M, ml.current(Sub::Rings) / M, tc.device_peak / M, gc / M, guest_high / M, gb / M);
+        logs.events.append(b);
+        if (const std::string ts = thread_seats(); !ts.empty()) logs.events.append("THREADS" + ts);
+    };
+    // Once a second: audio trouble as an event, with its time (the summary only says how often).
+    struct { unsigned long long under = 0, dry = 0, clip = 0, unsup = 0; } ap;
+    auto audio_events = [&]() {
+        if (!audio.engine) return;
+        const auto ps = audio.pacer.stats();
+        const auto st = audio.engine->stats();
+        const auto dv = audio.out.device_stats();
+        if (ps.underruns != ap.under || dv.dry_polls != ap.dry || st.unsupported != ap.unsup || st.clipped_samples >= ap.clip + 480)
+            evlog::note(evlog::Area::Audio, "trouble underruns=+%llu device_dry=+%llu unsupported=+%llu clipped=+%llu fill_ms=%.1f playing=%d",
+                        (unsigned long long)(ps.underruns - ap.under), (unsigned long long)(dv.dry_polls - ap.dry),
+                        (unsigned long long)(st.unsupported - ap.unsup), (unsigned long long)(st.clipped_samples - ap.clip), ps.fill / 48.0, ps.playing);
+        ap.under = ps.underruns;
+        ap.dry = dv.dry_polls;
+        ap.unsup = st.unsupported;
+        ap.clip = st.clipped_samples;
     };
     // One memory/texture-cache/I-O block. Counters only; the same block is written at the periodic tick and at exit.
     auto diag_block = [&](const char* tag) {
@@ -2674,7 +2879,12 @@ int main(int argc, char** argv) {
             // NGB_DK_PERF=1 (deko3d only, dk_perf.hpp): the renderer queue's GPU time per flip by draw class since the last block.
             if (sw::DkNvRenderer* r = g_dk_r.load(std::memory_order_acquire))
                 if (r->dk_perf() && frames.kind() != boot::GameFrames::Kind::Cpu)
-                    if (const std::string pl = r->take_perf_line(); !pl.empty()) diag_note(pl);
+                    if (const std::string pl = r->take_perf_line(); !pl.empty()) {
+                        char gv[96];   // the render scale and the GPU time the resolution governor aims at
+                        std::snprintf(gv, sizeof gv, " scale=%.3f governor=%s target_ms=%.1f", dyn_res_on ? dyn_res.scale() : quality_base.scale,
+                                      dyn_res_on ? "on" : "off", dyn_res_on ? dyn_res.budget_ms() : 0.0);
+                        diag_note(pl + gv);
+                    }
 #endif
         }
         diag_note(game_ticks.format() + " (ticks/s; speed = ticks/s / 60)");
@@ -3210,6 +3420,7 @@ int main(int argc, char** argv) {
             static unsigned n = 0;
             if (n++ % 60 == 0) {
                 sample_memory();
+                audio_events();
                 used_peak = std::max<u64>(used_peak, used_memory());
                 if (used_peak > g_used_peak.load(std::memory_order_relaxed)) g_used_peak.store(used_peak, std::memory_order_relaxed);
             }
@@ -3222,6 +3433,10 @@ int main(int argc, char** argv) {
         if (t >= diag_next) {
             diag_next = t + 60000;
             diag_block("periodic");
+        }
+        if (t >= sum_next) {
+            sum_next = t + 10000;
+            summary();
         }
         // UNDER30: the first flip after a park (menu, HOME) closes an interval that is not a frame (docs/perf/UNDER30.md).
         if (pgraph::PgraphTap* tap = ngb_boot_parked() ? frames.tap() : nullptr) tap->under30().note_gap();

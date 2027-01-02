@@ -91,6 +91,8 @@ void ngb_boot_io_flush(int commit);
 // Missed indirect calls so far, one line "misses=N not_code=M" (rc11: a call to a target with no translated function is skipped with
 // eax = 0; any non-zero count in a diag names a lift gap to feed to the annotation set). Always 1.
 int ngb_boot_icall_summary(char* out, size_t size);
+// The same as numbers: calls skipped for a missing function, for a target outside the code, and unresolved direct calls.
+void ngb_boot_icall_counts(unsigned long long* out);
 
 /* rc11 stall attribution: cumulative ms the guest was blocked in file reads. */
 double ngb_boot_io_blocked_ms(void);
@@ -114,6 +116,8 @@ int ngb_boot_apu_feed(unsigned long long* out);  // 13 counters (rt_boot.hpp apu
 // The voice processor thread since the last call (rt_boot.hpp apu_vp_diag; taking resets the maxima): out[4] = {loop
 // iterations, latest wake-up ns, longest wait for the APU lock ns, longest locked chunk ns}.
 int ngb_boot_apu_vp_diag(unsigned long long* out);
+// Guest RAM committed and its budget, in bytes (rt_boot.hpp guest_memory_use).
+void ngb_boot_guest_memory(unsigned long long* committed, unsigned long long* budget);
 // The guest clock in ms (0 before the boot runs): cheap, lock-free, for the skip_intro schedule on the guest's vblank hook.
 long long ngb_boot_guest_ms(void);
 // RC13 Cheats: host pointer into guest RAM (NULL when unmapped or before the boot), the save-folder gate, and the loaded game

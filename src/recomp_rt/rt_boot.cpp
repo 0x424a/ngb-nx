@@ -1413,6 +1413,13 @@ void apu_vp_diag(uint64_t out[4]) {
     out[0] = d.iters; out[1] = d.late_max_ns; out[2] = d.lock_wait_max_ns; out[3] = d.chunk_max_ns;
 }
 
+void guest_memory_use(uint64_t* committed, uint64_t* budget) {
+    *committed = *budget = 0;
+    if (!g || !g->kernel) return;
+    *committed = uint64_t(g->kernel->mm.committed_pages()) * 4096;
+    *budget = uint64_t(g->kernel->mm.budget_pages()) * 4096;
+}
+
 void apu_feed_counters(uint64_t out[kApuFeedCounters]) {
     for (int i = 0; i < kApuFeedCounters; ++i) out[i] = 0;
     if (!g) return;

@@ -860,8 +860,7 @@ int main(int argc, char** argv) {
     dk.close();
     check(!dk.memory_blocks().valid, "memory_blocks: nothing once closed");
     // RC16 hang experiments (dk_experiments.hpp): all off by default, so the run above is the unchanged renderer.
-    check(!dk.experiments().any() && dk.experiments().line().empty() && dk.bisect_ops() == 0 && dk.take_log_lines().empty() &&
-              !dk.dk_perf(),
+    check(!dk.experiments().any() && dk.experiments().line().empty() && dk.bisect_ops() == 0 && dk.take_log_lines().empty(),
           "hang experiments: every switch off by default, no DK_BISECT lines");
     {   // NGB_DK_PERF=1 (dk_perf.hpp): the scenes' GPU time by draw class, one line per period, reset after it is taken
         setenv("NGB_DK_PERF", "1", 1);
@@ -879,6 +878,25 @@ int main(int argc, char** argv) {
                   l.find(" ff=") != std::string::npos && l.find(" pass=") != std::string::npos && dpf.take_perf_line().empty(),
               "DK_PERF: per draw class (pass, ff, vp) per flip, reset once taken", l);
         dpf.close();
+    }
+    {   // DK_PERF by default: one frame in kDkPerfSampleEvery carries the reports; off alone with NGB_DK_PERF=0
+        ngb::sw::DkNvRenderer dps;
+        bool ok = dps.open() && dps.dk_perf() && !dps.gpu_pass_profiling();
+        for (int round = 0; round < 3; ++round)
+            for (ngbt_nv::Stream& s : ngbt_nv::all_scenes()) {
+                if (!ok || kGaps.count(s.name)) continue;
+                Image img;
+                ok = ngbt_nv::run(s, dps, &img);
+            }
+        const std::string l = dps.take_perf_line();
+        check(ok && !dps.fatal() && l.rfind("DK_PERF v=1 flips=", 0) == 0 && l.find(" sampled=1/8 marked_ms=") != std::string::npos,
+              "DK_PERF: sampled by default, with the cost of the reports themselves", l);
+        dps.close();
+        setenv("NGB_DK_PERF", "0", 1);
+        ngb::sw::DkNvRenderer dpo;
+        check(dpo.open() && !dpo.dk_perf() && !dpo.gpu_pass_profiling(), "NGB_DK_PERF=0: no segment reports");
+        unsetenv("NGB_DK_PERF");
+        dpo.close();
     }
     {   // NGB_DK_VP=lowmem: the rewritten VP interpreter (its test SPIR-V on the stand-in) renders every scene, no error
         setenv("NGB_DK_VP", "lowmem", 1);

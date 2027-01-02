@@ -125,6 +125,7 @@ public:
         fill_sum_.fetch_add(fill, std::memory_order_relaxed);
         fill_reads_.fetch_add(1, std::memory_order_relaxed);
         if (fill < fill_min_.load(std::memory_order_relaxed)) fill_min_.store(fill, std::memory_order_relaxed);
+        if (fill < fill_low_.load(std::memory_order_relaxed)) fill_low_.store(fill, std::memory_order_relaxed);
         if (fill > fill_max_.load(std::memory_order_relaxed)) fill_max_.store(fill, std::memory_order_relaxed);
         const double a = std::min(1.0, static_cast<double>(n) / (kOutputRate * std::max(0.001, c_.smooth_s)));
         ema_ += a * (static_cast<double>(fill) - ema_);
@@ -270,6 +271,8 @@ public:
         played_.fetch_add(n, std::memory_order_relaxed);
     }
 
+    // Lowest ring fill (frames) at a request since the last call, for the periodic log line; UINT64_MAX: no request while playing.
+    uint64_t take_fill_low() { return fill_low_.exchange(UINT64_MAX, std::memory_order_relaxed); }
     Stats stats() const {
         Stats s;
         s.reads = reads_.load(std::memory_order_relaxed);
@@ -377,6 +380,7 @@ private:
     int16_t last_[2] = {0, 0};
     std::atomic<uint64_t> reads_{0}, played_{0}, underruns_{0}, concealed_{0}, dropped_{0}, starts_{0}, fill_sum_{0},
         fill_reads_{0}, fill_min_{0}, fill_max_{0}, fill_{0}, replayed_{0}, synthesized_{0}, silence_{0};
+    std::atomic<uint64_t> fill_low_{UINT64_MAX};   // take_fill_low()
     std::atomic<int64_t> ratio_ppm_{0};
     std::atomic<bool> playing_flag_{false};
 };

@@ -37,7 +37,7 @@ target_sources(ngb_platform PRIVATE src/platform/input_script.cpp src/platform/s
 target_include_directories(ngb_platform PUBLIC src/platform)
 target_compile_options(ngb_platform PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(ngb_platform PUBLIC ngb_settings)
-foreach(t input audio adpcm paths save applet diag pad_bridge skip_intro input_script thread_cores input_pump renderer_guard overclock perf_config diag_log diag_session guest_rate load_timeline env_file env_edit log_bundle profiler event_trace selftest selftest_session dk_bisect)
+foreach(t input audio adpcm paths save applet diag pad_bridge skip_intro input_script thread_cores input_pump renderer_guard overclock perf_config diag_log diag_session frame_split guest_rate load_timeline env_file env_edit log_bundle profiler event_trace selftest selftest_session dk_bisect)
   add_executable(platform_${t}_test tests/platform/test_${t}.cpp)
   target_link_libraries(platform_${t}_test PRIVATE ngb_platform Threads::Threads)
   target_compile_options(platform_${t}_test PRIVATE -Wall -Wextra)

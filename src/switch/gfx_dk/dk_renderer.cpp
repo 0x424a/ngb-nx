@@ -2,6 +2,7 @@
 // See dk_renderer.hpp. Untested on hardware: every statement about deko3d behaviour below is from its headers and
 // documentation, not from a run.
 #include "../../gfx/hash.hpp"
+#include "../../platform/diag_event.hpp"
 #include "dk_renderer.hpp"
 
 #include <algorithm>
@@ -133,6 +134,8 @@ void DkNvRenderer::bisect_op(const char* kind, const std::string& fields) {
 }
 
 bool DkNvRenderer::fail(const char* step) {
+    evlog::limited(evlog::Area::Gfx, evlog::key_of(step), "deko3d failed: %s (submits=%llu completed=%llu)", step,
+                   (unsigned long long)submits_, (unsigned long long)completed_);
     if (err_.empty()) err_ = std::string("deko3d: ") + step;
     ok_ = false;
     return false;
@@ -145,6 +148,7 @@ void DkNvRenderer::debug_cb(void* user, const char* context, DkResult result, co
     char t[256];
     std::snprintf(t, sizeof t, "deko3d: %s: result %d: %s", context ? context : "?", static_cast<int>(result), message ? message : "");
     if (self->err_.empty()) self->err_ = t;
+    evlog::limited(evlog::Area::Gfx, evlog::key_of(t), "%s", t);
     self->dk_msgs_.fetch_add(1, std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> g(self->log_mu_);
@@ -315,8 +319,11 @@ bool DkNvRenderer::open() {
     {
         const char* pe = std::getenv("NGB_PGRAPH_GPU_PASSES");
         const char* pf = std::getenv("NGB_DK_PERF");   // DK_PERF (dk_perf.hpp) rides on the same segment timestamps
-        perf_on_ = pf && pf[0] == '1';
-        pass_marks_ = (pe && pe[0] == '1') || perf_on_ ? kPassMarks : 0;
+        // Unset: every kDkPerfSampleEvery-th frame (reports only, no wait and no flush); =1 every frame; =0 off.
+        const bool passes = pe && pe[0] == '1';
+        perf_every_ = pf && pf[0] == '0' ? 0 : (pf && pf[0] == '1') || passes ? 1 : kDkPerfSampleEvery;
+        perf_on_ = perf_every_ > 1 || (pf && pf[0] == '1');
+        pass_marks_ = passes || perf_on_ ? kPassMarks : 0;
         for (auto& v : seg_cls_) v.clear();
         std::lock_guard<std::mutex> g(perf_mu_);
         perf_.reset();
@@ -1049,7 +1056,8 @@ void DkNvRenderer::stamp_start() {
     segs_[cur_].clear();
     seg_cls_[cur_].clear();
     seg_color_ = seg_z_ = nullptr;
-    if (pass_marks_) gpu_mark(pgraph::GpuSeg::Other);
+    mark_on_ = pass_marks_ && (perf_every_ <= 1 || frames_ % perf_every_ == 0);
+    if (mark_on_) gpu_mark(pgraph::GpuSeg::Other);
 }
 
 // Report `which` of context `ctx`: 0 start, 1 end, 2.. segment starts.
@@ -1063,7 +1071,7 @@ DkGpuAddr DkNvRenderer::ts_addr(int ctx, std::uint32_t which) const {
 // render passes, so a report may sit between two draws of one target (an upload in between): the target's work is
 // then two segments of the same class. Off: nothing is written.
 void DkNvRenderer::gpu_mark(pgraph::GpuSeg kind, const Img* im, const Img* z) {
-    if (!pass_marks_) return;
+    if (!mark_on_) return;
     std::vector<pgraph::GpuSegMeta>& segs = segs_[cur_];
     if (segs.size() >= pass_marks_) {
         pass_stats_.note_overflow();
@@ -1202,8 +1210,13 @@ bool DkNvRenderer::wait_ctx(int i) {
     // The list's GPU time: both its reports are written once its fence signalled.
     const auto* ts = static_cast<const std::uint8_t*>(dkMemBlockGetCpuAddr(desc_mem_)) + kTsOffset +
                      static_cast<std::size_t>(i) * (2 + pass_marks_) * dkts::kReportBytes;
-    work_.gpu_ms += dkts::elapsed_ms(dkts::stamp(ts), dkts::stamp(ts + dkts::kReportBytes));
-    if (pass_marks_) collect_passes(i, ts);
+    const double list_ms = dkts::elapsed_ms(dkts::stamp(ts), dkts::stamp(ts + dkts::kReportBytes));
+    work_.gpu_ms += list_ms;
+    if (c.marked) collect_passes(i, ts);
+    if (perf_on_) {
+        std::lock_guard<std::mutex> g(perf_mu_);
+        perf_.list(c.marked, list_ms);
+    }
     ++work_.gpu_submits;
     work_.gpu_timed = true;
     return ok_;
@@ -1238,6 +1251,7 @@ bool DkNvRenderer::flush() {
         ++work_.submits;
         c.serial = submits_;
         c.pending = true;
+        c.marked = mark_on_;
         if (dkQueueIsInErrorState(queue_)) {
             fatal_ = true;
             return fail("queue in error state");
@@ -1264,7 +1278,7 @@ bool DkNvRenderer::flush() {
 
 void DkNvRenderer::bind_targets(Img* color, Img* z) {
     // A new segment when the target changes or other work (an upload) came in between.
-    if (pass_marks_ && (seg_color_ != color || seg_z_ != z)) gpu_mark(pgraph::GpuSeg::Pass, color, z);
+    if (mark_on_ && (seg_color_ != color || seg_z_ != z)) gpu_mark(pgraph::GpuSeg::Pass, color, z);
     if (bound_color_ == color && bound_z_ == z) return;
     DkImageView cv, zv;
     dkImageViewDefaults(&cv, &color->image);
@@ -1620,7 +1634,7 @@ void DkNvRenderer::draw_internal(const NvSurface& s, const gfx::NvDrawState& st,
     if (exp_.barrier == DkExperiments::kBarrierFull || (exp_.barrier == DkExperiments::kBarrierUpload && upload_since_draw_)) exp_barrier();
     barrier_after_uploads();   // RC16.3: the uploads recorded above (this draw's textures) complete before it samples them
     bind_targets(tgt, zt);
-    if (perf_on_) {   // DK_PERF: a new segment where the draw class changes (vertex program kind x bump / shadow)
+    if (perf_on_ && mark_on_) {   // DK_PERF: a new segment where the draw class changes (vertex program kind x bump / shadow)
         const DkPerfClass dc = dk_perf_draw_class(vp ? 2 : ff ? 1 : 0, any_bump, shadow_draw);
         std::vector<pgraph::GpuSegMeta>& segs = segs_[cur_];
         std::vector<DkPerfClass>& cls = seg_cls_[cur_];
@@ -1973,7 +1987,7 @@ void DkNvRenderer::end_frame() {
     ++frames_;
     if (perf_on_) {
         std::lock_guard<std::mutex> g(perf_mu_);
-        perf_.flip();
+        perf_.flip(mark_on_);
     }
     frame_draws_ = 0;
     evict_targets();

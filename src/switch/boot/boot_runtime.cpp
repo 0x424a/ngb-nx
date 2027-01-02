@@ -109,7 +109,7 @@ int ngb_boot_runtime_init(const char* argv0, char* status, size_t size) {
     o.log = [](const std::string& m) {
         // Kernel-shim warnings and runtime notes also go to the event log, with the time and the place in the game. The
         // digits are left out of the key, so one message with changing numbers is one repeating thing.
-        if (ngb::evlog::on() && (m.compare(0, 7, "[kshim ") == 0 || m.compare(0, 8, "[ngb-rt]") == 0)) {
+        if (ngb::evlog::on() && (m.compare(0, 7, "[kshim ") == 0 || (m.compare(0, 8, "[ngb-rt]") == 0 && m.compare(0, 14, "[ngb-rt] icall") != 0))) {
             uint64_t k = ngb::evlog::key_of("");
             for (const char c : m)
                 if (c < '0' || c > '9') k = (k ^ static_cast<unsigned char>(c)) * 1099511628211ull;
@@ -255,6 +255,14 @@ int ngb_boot_io_live(unsigned long long* out) {
 
 void ngb_boot_io_flush(int commit) { ngb::kshim::io_write_behind_flush(commit != 0); }
 
+void ngb_boot_icall_counts(unsigned long long* out) {
+    ngb_rt_stats st{};
+    ngb_rt_get_stats(&st);
+    out[0] = st.icall_fail;
+    out[1] = st.icall_not_code;
+    out[2] = st.stub_hits;
+}
+
 int ngb_boot_icall_summary(char* out, size_t size) {
     if (!out || !size) return 0;
     ngb_rt_stats st{};
@@ -293,6 +301,13 @@ int ngb_boot_apu_voices(unsigned long long* out) {
     ngb::boot::apu_voice_counters(v);
     for (int i = 0; i < 5; ++i) out[i] = v[i];
     return ngb::boot::live_counters().running ? 1 : 0;
+}
+
+void ngb_boot_guest_memory(unsigned long long* committed, unsigned long long* budget) {
+    uint64_t c = 0, b = 0;
+    ngb::boot::guest_memory_use(&c, &b);
+    *committed = c;
+    *budget = b;
 }
 
 int ngb_boot_apu_vp_diag(unsigned long long* out) {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mm.hpp"
+#include "../platform/diag_event.hpp"
 
 #include <algorithm>
 
@@ -62,6 +63,11 @@ uint32_t MemoryManager::find_free(uint32_t lo, uint32_t hi, uint32_t count, uint
         }
     }
     return kNone;
+}
+
+void MemoryManager::note_failed(const char* what, uint64_t bytes) const {
+    evlog::limited(evlog::Area::Mem, evlog::key_of(what) ^ bytes, "guest allocation failed: %s bytes=%llu committed_kib=%u budget_kib=%u", what,
+                   (unsigned long long)bytes, committed_ * (kPageSize / 1024), budget_ * (kPageSize / 1024));
 }
 
 void MemoryManager::take(uint32_t first, uint32_t count, MemKind kind, bool commit, uint32_t protect, uint32_t base) {
@@ -144,7 +150,7 @@ NTSTATUS MemoryManager::allocate_virtual(uint32_t& base, uint32_t& size, uint32_
         if (base == 0) {
             const uint32_t count = pages_for(size);
             first = find_free(user_lo, npages(), count, kAllocGranularity / kPageSize, (type & mem::TOP_DOWN) != 0);
-            if (first == kNone) return st::NO_MEMORY;
+            if (first == kNone) return note_failed("virtual: no free range", size), st::NO_MEMORY;
             end_bytes = uint64_t(first + count) * kPageSize;
         } else {
             const uint32_t start = base & ~(kAllocGranularity - 1);
@@ -155,7 +161,7 @@ NTSTATUS MemoryManager::allocate_virtual(uint32_t& base, uint32_t& size, uint32_
         }
         const uint32_t count = static_cast<uint32_t>(end_bytes / kPageSize) - first;
         const bool commit = (type & mem::COMMIT) != 0;
-        if (commit && committed_ + count > budget_) return st::NO_MEMORY;
+        if (commit && committed_ + count > budget_) return note_failed("virtual: over the budget", uint64_t(count) * kPageSize), st::NO_MEMORY;
         Allocation a{first * kPageSize, count * kPageSize, count * kPageSize, MemKind::Virtual, protect, false,
                      "NtAllocateVirtualMemory"};
         allocs_[a.base] = a;
@@ -175,7 +181,7 @@ NTSTATUS MemoryManager::allocate_virtual(uint32_t& base, uint32_t& size, uint32_
     const uint32_t first = start / kPageSize, count = static_cast<uint32_t>(end / kPageSize) - first;
     uint32_t fresh = 0;
     for (uint32_t i = first; i < first + count; ++i) fresh += pages_[i].committed ? 0 : 1;
-    if (committed_ + fresh > budget_) return st::NO_MEMORY;
+    if (committed_ + fresh > budget_) return note_failed("commit: over the budget", uint64_t(fresh) * kPageSize), st::NO_MEMORY;
     take(first, count, MemKind::Virtual, true, protect, a->base);
     for (uint32_t i = first; i < first + count; ++i) pages_[i].protect = protect;  // re-protect committed pages too
     base = start;
@@ -291,11 +297,13 @@ uint32_t MemoryManager::alloc_contiguous(uint32_t size, uint32_t lowest, uint32_
     const uint32_t lo = std::max<uint32_t>((lowest + kPageSize - 1) / kPageSize, kNullGuard / kPageSize);
     const uint32_t hi = static_cast<uint32_t>(hi_b / kPageSize);
     if (committed_ + count > budget_) {
+        note_failed("contiguous: over the budget", size);
         diag_.warn("MmAllocateContiguousMemory: out of guest RAM for " + std::to_string(size) + " bytes");
         return 0;
     }
     const uint32_t first = find_free(lo, hi, count, align, true);
     if (first == kNone) {
+        note_failed("contiguous: no free range", size);
         diag_.warn("MmAllocateContiguousMemory: no free physical run of " + std::to_string(size) + " bytes in [" +
                    hex32(lowest) + ", " + hex32(highest) + "] aligned " + hex32(align * kPageSize));
         return 0;
@@ -336,9 +344,9 @@ uint32_t MemoryManager::alloc_pages(uint32_t size, MemKind kind, uint32_t protec
     if (size == 0) return 0;
     if (protect == 0) protect = prot::READWRITE;
     const uint32_t count = pages_for(size);
-    if (committed_ + count > budget_) return 0;
+    if (committed_ + count > budget_) return note_failed(what, size), 0;
     const uint32_t first = find_free(kNullGuard / kPageSize, npages(), count, 1, true);
-    if (first == kNone) return 0;
+    if (first == kNone) return note_failed(what, size), 0;
     Allocation a{first * kPageSize, count * kPageSize, size, kind, protect, false, what};
     allocs_[a.base] = a;
     take(first, count, kind, true, protect, a.base);
@@ -363,9 +371,9 @@ bool MemoryManager::free_pages(uint32_t va, MemKind kind, const char* what) {
 uint32_t MemoryManager::create_stack(uint32_t size) {
     if (size == 0) size = kPageSize;
     const uint32_t count = pages_for(size) + 1;  // + guard page at the bottom
-    if (committed_ + count > budget_) return 0;
+    if (committed_ + count > budget_) return note_failed("kernel stack", size), 0;
     const uint32_t first = find_free(kNullGuard / kPageSize, npages(), count, 1, true);
-    if (first == kNone) return 0;
+    if (first == kNone) return note_failed("kernel stack", size), 0;
     Allocation a{first * kPageSize, count * kPageSize, count * kPageSize, MemKind::Stack, prot::READWRITE, false,
                  "MmCreateKernelStack"};
     allocs_[a.base] = a;
