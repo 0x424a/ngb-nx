@@ -14,6 +14,7 @@
 #include "../platform/check.hpp"
 #include "remote_proto.hpp"
 #include "remote_server.hpp"
+#include "remote_warp.hpp"
 
 using namespace ngb::remote;
 
@@ -320,4 +321,82 @@ TEST(screenshot_source_order) {
     CHECK(!ngb::sw::screenshot_falls_back("nothing presented yet"));
     CHECK(!ngb::sw::screenshot_falls_back("queue in error state: DkResult 4"));
     CHECK(!ngb::sw::screenshot_falls_back(""));
+}
+
+namespace {
+struct FakeMem : IGuestBytes {
+    std::vector<std::pair<std::uint32_t, std::uint8_t>> w;
+    bool ok = true;
+    bool write8(std::uint32_t va, std::uint8_t v) override {
+        if (!ok) return false;
+        w.emplace_back(va, v);
+        return true;
+    }
+};
+struct WarpHost : FakeHost {
+    WarpState st;
+    explicit WarpHost(WarpConfig c) : st(c) {}
+    bool warp(int ch, int area, std::string* why) override { return st.arm(ch, area, why); }
+    bool warp_off(std::string*) override { st.disarm(); return true; }
+    std::string warp_status() override { return st.status(); }
+};
+}  // namespace
+
+TEST(warp_config_parse) {
+    // Synthetic addresses only: the real ones live in a local annotations file.
+    WarpConfig c;
+    std::string why;
+    CHECK(parse_warp_config("[warp]\nchapter_va = 0x1000\narea_va = 4097\nchapters = 16\n", &c, &why));
+    CHECK(c.chapter_va == 0x1000 && c.area_va == 0x1001 && c.chapters == 16);
+    CHECK(parse_warp_config("[warp]\nchapter_va = 0x2000\n", &c, &why) && c.area_va == 0 && c.chapters == 16);
+    CHECK(!parse_warp_config("[other]\nchapter_va = 0x2000\n", &c, &why) && why.find("chapter_va") != std::string::npos);
+    CHECK(!parse_warp_config("[warp]\nchapter_va = zz\n", &c, &why));
+    CHECK(!parse_warp_config("[warp]\nchapter_va = 0x10\nchapters = 0\n", &c, &why));
+    CHECK(parse_warp_config("[warp]\nchapter_va = 0x10\nret_va = 0x2000\n", &c, &why) && c.ret_va == 0x2000);
+    CHECK(!parse_warp_config("[warp]\nchapter_va = 0x10\nret_va = q\n", &c, &why));
+    CHECK(parse_warp_config("[warp]\nchapter_va = 0x10\nskip = 3\n", &c, &why) && c.skip == 3);
+}
+
+TEST(warp_arm_apply_one_shot) {
+    WarpConfig c;
+    c.chapter_va = 0x1000;
+    c.area_va = 0x1001;
+    WarpState w(c);
+    FakeMem m;
+    std::string why;
+    CHECK(!w.apply(m) && m.w.empty());                  // nothing armed: the load is untouched
+    CHECK(!w.arm(0, -1, &why) && !w.arm(17, -1, &why) && !w.arm(3, 256, &why));
+    CHECK(w.arm(5, -1, &why) && w.status() == "armed chapter=5 area=saved applied=0");
+    CHECK(w.apply(m) && m.w.size() == 1 && m.w[0].first == 0x1000 && m.w[0].second == 4);  // 0-based in the save
+    CHECK(!w.apply(m) && w.status() == "off applied=1");  // one-shot
+    CHECK(w.peek_chapter() == 0 && w.arm(7, -1, &why) && w.peek_chapter() == 7 && w.peek_chapter() == 7);
+    w.disarm();
+    CHECK(w.arm(16, 2, &why) && w.apply(m) && m.w.size() == 3 && m.w[1].second == 15 && m.w[2] == std::make_pair(0x1001u, std::uint8_t(2)));
+    WarpConfig no_area;
+    no_area.chapter_va = 0x1000;
+    WarpState w2(no_area);
+    CHECK(!w2.arm(2, 1, &why) && why == "area not configured" && w2.arm(2, -1, &why));
+    w2.disarm();
+    CHECK(!w2.apply(m));
+}
+
+TEST(warp_command) {
+    FakeHost plain;
+    Session s0(plain, "tok");
+    run(s0, "AUTH tok");
+    CHECK(run(s0, "WARP 3") == "ERR warp not configured\n");
+    CHECK(run(s0, "WARP status") == "WARP unavailable\n");
+    WarpConfig c;
+    c.chapter_va = 0x1000;
+    c.area_va = 0x1001;
+    WarpHost h(c);
+    Session s(h, "tok");
+    CHECK(run(s, "WARP 3").rfind("ERR auth first", 0) == 0);
+    run(s, "AUTH tok");
+    CHECK(run(s, "WARP 3") == "OK warp chapter=3 (applies where the warp hook runs)\n");
+    CHECK(run(s, "WARP status") == "WARP armed chapter=3 area=saved applied=0\n");
+    CHECK(run(s, "WARP 4 1") == "OK warp chapter=4 area=1 (applies where the warp hook runs)\n");
+    CHECK(run(s, "WARP 99") == "ERR chapter must be 1..16\n");
+    CHECK(run(s, "WARP").rfind("ERR WARP <chapter>", 0) == 0 && run(s, "WARP x").rfind("ERR WARP", 0) == 0);
+    CHECK(run(s, "WARP off") == "OK warp off\n" && run(s, "WARP status") == "WARP off applied=0\n");
 }

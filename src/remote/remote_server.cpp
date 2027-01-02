@@ -113,6 +113,17 @@ std::string Session::dispatch(const Command& c, bool* close, std::vector<std::ui
         }
         return png_frame_header(binary->size());
     }
+    if (c.verb == "WARP") {
+        const char* usage = "WARP <chapter> [area] | WARP off | WARP status";
+        if (a.size() == 1 && a[0] == "status") return "WARP " + host_.warp_status() + "\n";
+        if (a.size() == 1 && a[0] == "off") return host_.warp_off(&why) ? "OK warp off\n" : err(why);
+        int ch = 0, area = -1;
+        if (a.empty() || a.size() > 2 || !parse_ms(a[0], &ch) || (a.size() == 2 && !parse_ms(a[1], &area)))
+            return err(usage);
+        if (!host_.warp(ch, area, &why)) return err(why);
+        return "OK warp chapter=" + std::to_string(ch) + (area >= 0 ? " area=" + std::to_string(area) : std::string()) +
+               " (applies where the warp hook runs)\n";
+    }
     if (c.verb == "QUIT") {
         *close = true;
         host_.quit();

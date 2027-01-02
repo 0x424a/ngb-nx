@@ -9,7 +9,7 @@ CXXFLAGS ?= -std=c++17 -O1 -g $(WARN) $(SAN)
 LDLIBS := -lpthread
 BUILD ?= build
 T := ../../tests/remote
-SRC := remote_proto.cpp remote_server.cpp remote_toml.cpp
+SRC := remote_proto.cpp remote_server.cpp remote_toml.cpp remote_warp.cpp
 HDR := $(wildcard *.hpp)
 TESTS := test_remote
 

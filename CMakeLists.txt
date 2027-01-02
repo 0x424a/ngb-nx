@@ -168,7 +168,7 @@ endif()
 
 # --- ngb-remote (RC16 B1): the LAN remote-control protocol and its POSIX TCP server (src/remote; the libnx glue is
 #     src/switch/remote). `make -C src/remote test` runs the same test under ASan/UBSan and TSan. ---
-add_library(ngb_remote STATIC src/remote/remote_proto.cpp src/remote/remote_server.cpp src/remote/remote_toml.cpp)
+add_library(ngb_remote STATIC src/remote/remote_proto.cpp src/remote/remote_server.cpp src/remote/remote_toml.cpp src/remote/remote_warp.cpp)
 target_include_directories(ngb_remote PUBLIC src/remote)
 target_compile_options(ngb_remote PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(ngb_remote PUBLIC Threads::Threads)
