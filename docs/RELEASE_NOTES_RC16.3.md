@@ -59,10 +59,9 @@ Chapter 11 cave areas
 - Three functions of the game were missing from the translation, so per-frame updates and drawing in those areas were
   skipped: 5,124 skipped calls in a 250 s test run before, 0 after. Checked on the Mac harness, not on a console. This may
   also explain a hang seen once in testing (not confirmed).
-- #630: `ngb lift-gaps` finds this kind of gap. The new entries are not in the published annotation set, so if you build
-  your own copy you need them in your own local set: run `lift-gaps` after a build, add what it lists to a copy of the set
-  outside the repository ([FINAL_BUILD.md](FINAL_BUILD.md), section 4) and build again. Its output is game-derived: keep it
-  local.
+- #630: `ngb lift-gaps` finds this kind of gap. Since 2 January 2027 these three entries, and seven found before RC16, are in
+  the published annotation set, so a build from this repository gives the same translated program. If you build from an
+  older checkout, update it first.
 
 Other
 - #627: a private package can carry your own cheat table (a cheats.toml on the SD card still comes first). Public builds
