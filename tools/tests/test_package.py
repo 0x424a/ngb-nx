@@ -3,9 +3,11 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -54,6 +56,32 @@ class Package(unittest.TestCase):
         # rebuilding replaces dist atomically, no temp folders left
         package.assemble(self.work)
         self.assertEqual(sorted(os.listdir(self.work)), ["build", "dist", "game_files"])
+
+    def test_manifest_records_repo_commit_and_local_changes(self):
+        def recorded(root):
+            with mock.patch.object(paths, "REPO_ROOT", root):
+                package.assemble(self.work)
+            with open(os.path.join(self.work, "dist", "MANIFEST.json")) as fh:
+                p = json.load(fh)["provenance"]
+            return p["repo_commit"], p["repo_dirty"]
+
+        repo = os.path.join(self.tmp, "repo")
+        os.makedirs(repo)
+        self.assertEqual(recorded(repo), (None, None))   # not a git checkout
+
+        def git(*args):
+            return subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                                   "-c", "commit.gpgsign=false"] + list(args), check=True, capture_output=True,
+                                  text=True).stdout.strip()
+
+        git("init", "-q")
+        git("commit", "-q", "--allow-empty", "-m", "synthetic")
+        head = git("rev-parse", "HEAD")
+        self.assertEqual(len(head), 40)
+        self.assertEqual(recorded(repo), (head, False))
+        with open(os.path.join(repo, "local.txt"), "w") as fh:
+            fh.write("x")
+        self.assertEqual(recorded(repo), (head, True))
 
     def test_link_and_skip(self):
         package.assemble(self.work, game_mode="link")
