@@ -9,6 +9,7 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <cstring>
 
 namespace ngb::kshim {
 
@@ -196,6 +197,23 @@ VfsError PosixVfs::remove(const std::string& path) {
     if (ro(path)) return VfsError::ReadOnly;
     struct stat s;
     if (::stat(path.c_str(), &s) != 0) return from_errno(errno);
+    // A folder is listed first: rmdir is never called on one with entries (the console returns an error, but the Ryubing
+    // emulator crashes). A failed open or read counts as not empty.
+    if (S_ISDIR(s.st_mode)) {
+        DIR* d = ::opendir(path.c_str());
+        if (!d) return from_errno(errno);
+        bool empty = true;
+        errno = 0;
+        while (const dirent* e = ::readdir(d))
+            if (std::strcmp(e->d_name, ".") != 0 && std::strcmp(e->d_name, "..") != 0) {
+                empty = false;
+                break;
+            }
+        const int read_error = empty ? errno : 0;
+        ::closedir(d);
+        if (read_error != 0) return from_errno(read_error);
+        if (!empty) return VfsError::NotEmpty;
+    }
     const int r = S_ISDIR(s.st_mode) ? ::rmdir(path.c_str()) : ::unlink(path.c_str());
     return r == 0 ? VfsError::Ok : from_errno(errno);
 }
