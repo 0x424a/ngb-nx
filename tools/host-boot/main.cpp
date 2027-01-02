@@ -615,7 +615,11 @@ void on_flip() {
         }
         double gpu_model_ms = 0;
         if (const Model* m = find(Model::GpuScale)) {
+#ifdef NGB_HOST_PGRAPH
             gpu_model_ms = std::max(m->b, m->a * ngb::pgraph::host_flip_gpu_ms());
+#else
+            gpu_model_ms = m->b;  // no renderer, no GPU time to scale
+#endif
             const int64_t sub = now_ns(), prev = g_gpu_done[(g_gpu_n + 3) & 3];
             const int64_t fin = (sub > prev ? sub : prev) + int64_t(gpu_model_ms * 1e6);
             g_gpu_done[g_gpu_n & 3] = fin;
@@ -630,7 +634,9 @@ void on_flip() {
             static int64_t prev_vbl = 0;
             constexpr int64_t kVbl = 16666667;
             const int64_t vbl = (shown + kVbl - 1) / kVbl;
+#ifdef NGB_HOST_PGRAPH
             if (prev_vbl && vbl > prev_vbl) ngb::pgraph::stable30_host_frame((vbl - prev_vbl) * (kVbl / 1e6), 0, gpu_model_ms);
+#endif
             if (vbl > prev_vbl) prev_vbl = vbl;
         }
     }
