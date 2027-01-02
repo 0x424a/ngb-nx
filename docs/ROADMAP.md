@@ -118,6 +118,7 @@ Our Horizon layer is complete enough to host the runtime, and is tested without 
     - our `platform/`.
   - Nothing is written inside the repo. The guard passes with `--all`.
   - The build manifest records the upstream SHAs, our commit and the XBE hash.
+    (Note, 2027-01-01: `ngb build`'s manifest records these; the console package's manifest omits the XBE hash on purpose.)
   - **Spike decision recorded** (ADR 0001 checkpoint): compare upstream's hook path with ngbrecomp-nx's native XDK
     boundary and standalone runtime for boot feasibility. If the base changes, write a new ADR.
 - **Owners:** recomp-engineer (lead), build-ci-engineer, legal-steward (verifies nothing game-derived is staged),

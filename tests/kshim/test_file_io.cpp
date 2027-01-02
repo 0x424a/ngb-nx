@@ -4,6 +4,9 @@
 // NtQueryFullAttributesFile, NtQueryVolumeInformationFile, NtDeleteFile, NtFlushBuffersFile, NtDeviceIoControlFile,
 // NtFsControlFile. Synthetic files only.
 #include "kshim_test.hpp"
+#include "posix_vfs.hpp"
+#include <fstream>
+#include <unistd.h>
 
 using namespace kt;
 
@@ -106,6 +109,21 @@ TEST(saves_blocked_makes_the_save_folders_read_only_and_nothing_else) {
     e.k.saves_blocked.store(false);
     CHECK(e.open(tdata + "\\b.sav", W, fa::CREATE, 0, h) == st::SUCCESS);          // cleared: back to normal
     e.k.NtClose(h);
+}
+
+TEST(posix_remove_answers_not_empty_without_touching_the_folder) {
+    char tmpl[] = "/tmp/ngb-vfs-rm-XXXXXX";
+    const char* made = mkdtemp(tmpl);
+    CHECK(made != nullptr);
+    const std::string root = made ? made : "", dir = root + "/d", file = dir + "/.hidden";
+    PosixVfs v;
+    CHECK(v.mkdir(dir) == VfsError::Ok);
+    std::ofstream(file) << "x";
+    CHECK(v.remove(dir) == VfsError::NotEmpty);
+    CHECK(::access(file.c_str(), F_OK) == 0);
+    CHECK(v.remove(file) == VfsError::Ok && v.remove(dir) == VfsError::Ok);   // a file, then the now empty folder
+    CHECK(v.remove(dir) == VfsError::NotFound);
+    ::rmdir(root.c_str());
 }
 
 TEST(NtCreateFile_dispositions) {
