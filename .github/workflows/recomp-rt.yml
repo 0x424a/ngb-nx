@@ -14,6 +14,7 @@ on:
       - "tools/tests/test_regpromote.py"
       - "tools/tests/regpromote_fuzz.py"
       - "tests/platform/check.hpp"
+      - "tools/host-boot/**"
       - "Makefile"
       - ".github/workflows/recomp-rt.yml"
   push:
@@ -27,6 +28,7 @@ on:
       - "tools/tests/test_regpromote.py"
       - "tools/tests/regpromote_fuzz.py"
       - "tests/platform/check.hpp"
+      - "tools/host-boot/**"
       - "Makefile"
       - ".github/workflows/recomp-rt.yml"
   workflow_dispatch:
@@ -57,6 +59,10 @@ jobs:
         run: make -C src/recomp_rt test CC=${{ matrix.cc }} CXX=${{ matrix.cxx }}
       - name: Same with the gate G1 perf counters built in (NGB_PERF=2, off in every other build)
         run: make -C src/recomp_rt perf-test CC=${{ matrix.cc }} CXX=${{ matrix.cxx }}
+      - name: Host boot harness main compiles on Linux (the PGO training build, tools/host-boot/pgo-train.sh)
+        run: >-
+          ${{ matrix.cxx }} -std=c++17 -fsyntax-only -Isrc/recomp_rt -Isrc/kshim -Isrc/sched -Isrc/glue -Isrc/devices
+          -Isrc/platform -Isrc/platform/mem -Isrc/core/include -Itools/host-boot tools/host-boot/main.cpp
   sse-neon-arm64:
     # ngb_gen_sse.h (ADR 0030 item 4): the NEON helpers against the x86 reference on an AArch64 host. The x86-64 jobs
     # above check that reference against the processor's own SSE (part of `make test`).
