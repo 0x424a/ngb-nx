@@ -38,5 +38,20 @@
   "start": "0x001B5EC0",
   "source": "feedback",
   "note": "host boot harness icall-miss (chapter load)"
+ },
+ {
+  "start": "0x002352D0",
+  "source": "feedback",
+  "note": "indirect-call miss in the host harness (stage 0x18); a handler named by a static table, hidden behind an inline switch table"
+ },
+ {
+  "start": "0x002351C0",
+  "source": "feedback",
+  "note": "indirect-call miss in the host harness (stage 0x18); a handler named by a static per-type table, hidden behind an inline switch table"
+ },
+ {
+  "start": "0x000F7980",
+  "source": "feedback",
+  "note": "found by scanning static tables; a callback hidden behind an inline byte table"
  }
 ]
