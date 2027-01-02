@@ -19,5 +19,7 @@ from them without your own disc. The rules are in [RECOMP_PIPELINE.md](../docs/a
 - One entry per function or variable. No instruction listings, no byte patterns, no text from the game, no logs or dumps.
 - Say in the pull request how you found the address, in your own words.
 - Run `tools/ngb lint-annotations` and `scripts/check-no-game-data.sh`. CI runs both.
+- After a build, `tools/ngb lift-gaps --xbe <default.xbe> --build <work dir>` lists functions that a stored pointer names
+  but the recompiler missed. Its output is game-derived: keep it local.
 - To try an entry before you propose it, copy the set outside the repository and point `NGB_ANNOTATIONS_ROOT` at the
   folder that holds the copy ([FINAL_BUILD.md](../docs/FINAL_BUILD.md)).
